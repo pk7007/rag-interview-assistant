@@ -22,11 +22,12 @@ security-reviewer for masking, secrets, tokens and prompt injection
 Report. Tell me: what was built, test results, known gaps, and 3 questions my manager is likely to ask, with short answers.
 Commit in small steps with clear messages. Never push unless I ask.
 Commands
-make install: install pinned dependencies
+make install: install pinned dependencies (requirements.txt)
 make ingest: build the ChromaDB knowledge base from data/question_bank.json
-make run: API and UI locally
-make test, make lint: pytest and ruff
-make eval: retrieval and scoring evaluations
+make run: API and UI locally (placeholder until Phase 2)
+make test, make lint: pytest and ruff (make test-all also runs the slow real-model test)
+make eval: retrieval evaluation now (writes results/retrieval.json); scoring eval from Phase 3
+No make on Windows: python tasks.py <target> runs the same commands.
 
 Create these in Phase 1 and keep this list accurate.
 
@@ -54,6 +55,6 @@ Phase status
 
 Update this after each phase.
 
-[ ] Phase 1: Knowledge base and retrieval
+[x] Phase 1: Knowledge base and retrieval (2026-12-08; awaiting your review)
 [ ] Phase 2: Interview flow
 [ ] Phase 3: Evaluate and hand over

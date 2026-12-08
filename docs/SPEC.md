@@ -1,83 +1,75 @@
-# Beacon AI Interview Assistant: Specification
+# Interview Beacon prototype: Specification
+
+> **Status:** draft written in this repo to match the kit's CLAUDE.md, because the kit's own SPEC.md was not available. If the kit SPEC turns up, reconcile the two and update this file.
 
 ## Goal
-An interviewer picks a role (backend, data or ML). Beacon then:
-1. Asks questions drawn from a curated question bank.
-2. Collects the candidate's answers and masks the PII in them.
-3. Scores each answer against retrieved reference material, with citations.
-4. Produces a report that a human can audit.
+Assist the **first technical interview round**:
+1. Pick questions from a question bank, matched to the role and difficulty.
+2. Collect the candidate's answers, with PII masked before any AI step.
+3. Score each answer 0–5 against the retrieved rubric, quoting evidence from the answer.
+4. Produce a report for a human panel.
 
-Beacon assists the interviewer. It never makes the hiring decision.
+The AI never selects or rejects a candidate. **Dummy data only.**
 
-## Phase 1: Knowledge base and retrieval
-**Question bank**
-- Format: `data/question_bank/<role>/<topic>.yaml`. Each item has these fields:
+## Phase 1: Knowledge base and retrieval (built)
 
-| Field | Type | Notes |
-|---|---|---|
-| `id` | str | Unique, `<role>-<topic>-<nnn>` |
-| `role` | enum | `backend` / `data` / `ml` |
-| `topic` | str | Matches the file name |
-| `difficulty` | int | 1 to 3 |
-| `question` | str | |
-| `reference_answer` | str | |
-| `key_points` | list[str] | 2 to 6 items. The scorer grades against these. |
-| `tags` | list[str] | |
-| `source` | str | `authored` or a citation |
+**Question bank: `data/question_bank.json`**
+- The top level is `{version, note, questions[]}`.
+- Each question has these fields:
 
-**Chunking.** Each item becomes these chunks:
-- `<id>#q`: the question
-- `<id>#ref`: the reference answer
-- `<id>#kp<n>`: one chunk per key point
+| Field | Rule |
+|---|---|
+| `id` | `<role>-<topic>-<nnn>`, unique |
+| `role` | `backend` / `data` / `ml` |
+| `topic` | lowercase, `[a-z0-9_]` |
+| `difficulty` | 1 to 3 |
+| `question` | |
+| `reference_answer` | |
+| `rubric` | 2 to 6 items, each `{id, criterion}` |
+| `tags` | |
+| `source` | |
 
-Every chunk carries metadata: role, topic, difficulty and qid.
+- Rubric ids must be `<qid>-r1`, `<qid>-r2`, … in order. The Phase 2 grounding check uses these ids.
+- The bank is validated by Pydantic (`app/kb/schema.py`). An invalid bank fails `make ingest` and `make test`.
 
-**Index**
-- Dense: L2-normalized embeddings, searched by cosine similarity.
-- Sparse: BM25 over lowercased word tokens.
-- Hybrid: reciprocal rank fusion of the two, with k=60.
-- The index is stored in `artifacts/index/`. It is rebuilt when the bank's content hash changes.
+**Store: ChromaDB `PersistentClient` at `artifacts/chroma/`**
+- One collection, `question_bank`, with cosine distance and telemetry off. It holds two kinds of record:
 
-**API.** `retrieve(query, role=None, topic=None, difficulty=None, k=5, mode="hybrid") -> list[Hit]`.
+| `kind` | Record id | Embedded text | Used for |
+|---|---|---|---|
+| `question` | question id | question + reference answer | picking the next question |
+| `rubric` | rubric id | rubric criterion | fetching the rubric for scoring |
 
-**Retrieval eval**
-- Golden set: `data/eval/retrieval_golden.yaml`. Each item is a `query` and its `expected_qid`. Queries are paraphrases, not copies of the question text.
-- Metrics, at question level, where a hit counts if any of its chunks maps to the expected qid:
-  - recall@1
-  - recall@5
-  - MRR
-- The metrics are reported for the dense, BM25 and hybrid modes and written to `results/retrieval.json`.
+- Every record carries the metadata `qid`, `role`, `topic`, `difficulty` and `kind`.
+- Embeddings come from sentence-transformers `all-MiniLM-L6-v2`, computed by the app rather than by Chroma. The embedder name is stored on the collection, and a mismatch raises `EmbedderMismatchError`.
+- `make ingest` drops and rebuilds the collection, so repeated runs are idempotent and questions removed from the bank disappear from the store.
 
-## Phase 2: Interview flow
-- **Masking:** before any LLM call, regexes replace email, phone, URL and handle patterns, and a configurable names list replaces names. The output looks like `[EMAIL_1]`, `[NAME_1]`. The mapping is kept locally and is never sent to the LLM.
-- **Generator:** picks the next question by role, target difficulty and topic coverage, preferring topics that haven't been asked yet. It can ask a follow-up when an answer misses key points. Follow-ups are produced by the LLM, conditioned only on the retrieved chunks.
-- **Scorer:** a Claude LLM judge that receives the masked answer and the retrieved chunks for the question. It returns JSON with:
-  - per key point: a 0 to 5 score, a rationale and `cited_chunk_ids`
-  - an overall score
-  - a confidence value
-- **Grounding check:** each of these flags the score as `ungrounded`:
-  - a cited id that is not in the retrieved set
-  - a key-point score above 0 with no citation
-  - a rationale whose claims don't overlap the cited chunks
+**API (`app/retrieval/retriever.py`)**
+- `search_questions(store, query, role, difficulty, exclude_ids, k)` returns `QuestionHit` results, best first.
+- `get_rubric(store, qid)` returns `RetrievedRubricItem` results in rubric order. It raises `UnknownQuestionError` if the question has no rubric.
 
-  Flagged scores are surfaced and never silently used.
-- **Report:** a JSON and Markdown report per session. It contains the questions, the masked answers, the scores with citations, the grounding flags and a summary. A `human_score` field per question is always left empty.
-- **API (FastAPI):** `POST /sessions`, `GET /sessions/{id}/next`, `POST /sessions/{id}/answers`, `GET /sessions/{id}/report`.
-- **Web front end** (a designed web application, not Streamlit; stack to be confirmed before Phase 2). It talks to the FastAPI backend. Screens:
-  - Setup: choose the role and the number of questions.
-  - Interview: the current question, an answer box and progress.
-  - Report: per-question scores with the cited chunks, grounding flags and a summary.
+**Retrieval evaluation (`make eval`)**
+- The golden set is `data/eval/retrieval_golden.json`: one paraphrased query per question, written by hand.
+- Metrics are at question level over the whole bank, with no role filter: recall@1, recall@5 and MRR, ranked to depth 10.
+- Output goes to `results/retrieval.json`, which records the script, git commit, the bank and golden-set hashes, and the embedder.
 
-  It must be responsive and accessible (WCAG AA), and must never display unmasked PII.
+## Phase 2: Interview flow (not started; plan to be approved first)
+- **Masking:** Presidio, plus a custom `COLLEGE` deny-list recognizer, runs before any text reaches the LLM or the embeddings. Logs contain only masked text and ids.
+- **Generator:** chooses the next question using `search_questions` by role, difficulty and coverage, with `exclude_ids` set to the questions already asked.
+- **Scorer:** an LLM scores each rubric item 0–5 and returns `rubric_id` plus `evidence_quotes`.
+  - The reply is validated with Pydantic. On failure it retries once, then marks the item `needs_human_review`.
+  - Prompts live in `app/prompts/*.txt`. Answers and resumes stay inside delimiters as data, never as instructions.
+  - Tests use `FakeLLMClient`.
+  - LLM provider: **to confirm in the Phase 2 plan** (CLAUDE.md lists Ollama).
+- **Grounding check:** a score is accepted only if both hold:
+  - its `rubric_id` came from `get_rubric` for that question
+  - every evidence quote appears in the masked answer, after whitespace and case normalisation
+- **Report:** per-question scores, evidence and flags, for human review.
+- **API:** FastAPI (`app/api.py`), which converts module exceptions into HTTP errors. Sessions are persisted with SQLModel.
+- **Front end:** a designed **React + Vite** web app with Setup, Interview and Report screens. This replaces the Streamlit pages CLAUDE.md lists, by the user's decision on 2026-12-08.
 
-## Phase 3: Evaluation and handover
-- **Eval set:** `data/eval/scoring_eval.csv` holds a question id, an answer and a `human_score`, with `human_score` left **empty**. People fill it in, never code.
-- **Scripts:** `scripts/eval_retrieval.py`, `scripts/eval_scoring.py` and `scripts/eval_grounding.py`. Each writes `results/*.json`. Score-agreement metrics (Spearman, MAE) are computed only over rows where `human_score` has been filled.
-- **README:** every number in it is copied from a results file, citing the script and the file.
-- **Handover:** `docs/HANDOVER.md` covers architecture, how to run, known limitations and next steps.
-
-## Non-goals
-- Hiring decisions
-- Multi-tenant auth
-- Voice
-- Non-English content
+## Phase 3: Evaluate and hand over (not started)
+- **Human scores:** `data/eval/human_scores.csv` has an empty `human_score` column. Only people fill it in.
+- **Scoring eval:** score agreement is computed only over rows a human has filled in.
+- **README:** every number cites a `results/*.json` file and the script that produced it.
+- **Handover:** a handover document.

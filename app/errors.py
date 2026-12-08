@@ -17,5 +17,13 @@ class EmbedderMismatchError(BeaconError):
     """The store was built with a different embedding model than the one in use."""
 
 
+class GoldenSetError(BeaconError):
+    """The retrieval golden set is missing, not valid JSON, or breaks the schema."""
+
+
+class StaleIndexError(BeaconError):
+    """The store was built from a different version of the question bank."""
+
+
 class UnknownQuestionError(BeaconError):
     """A question id was requested that is not in the store."""

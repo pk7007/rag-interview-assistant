@@ -9,6 +9,7 @@ import pytest
 
 from app.errors import EmbedderMismatchError, IndexNotBuiltError, UnknownQuestionError
 from app.kb.ingest import ingest
+from app.kb.loader import bank_fingerprint
 from app.kb.schema import QuestionBank, Role
 from app.retrieval.embedder import FakeEmbedder
 from app.retrieval.retriever import get_rubric, search_questions
@@ -78,6 +79,28 @@ def test_query_before_ingest_raises(tmp_path: Path) -> None:
         search_questions(store, "anything")
 
 
+def test_failed_rebuild_keeps_existing_store(tmp_path: Path, real_bank: QuestionBank) -> None:
+    store = VectorStore(tmp_path, FakeEmbedder(), "bank")
+    before = ingest(real_bank, store)
+
+    class BrokenEmbedder(FakeEmbedder):
+        def embed(self, texts):  # type: ignore[no-untyped-def]
+            raise RuntimeError("model download failed")
+
+    broken = VectorStore(tmp_path, BrokenEmbedder(), "bank")
+    with pytest.raises(RuntimeError):
+        ingest(real_bank, broken)
+    assert store.count() == before  # old store untouched
+
+
+def test_store_records_bank_fingerprint(tmp_path: Path, real_bank: QuestionBank) -> None:
+    store = VectorStore(tmp_path, FakeEmbedder(), "bank")
+    ingest(real_bank, store)
+    info = store.info()
+    assert info["bank_sha256"] == bank_fingerprint(real_bank)
+    assert info["embedder"] == FakeEmbedder().name
+
+
 def test_embedder_mismatch_detected(tmp_path: Path, real_bank: QuestionBank) -> None:
     ingest(real_bank, VectorStore(tmp_path, FakeEmbedder(dim=256), "bank"))
     with pytest.raises(EmbedderMismatchError):
@@ -93,10 +116,21 @@ def test_exact_question_text_ranks_first(fake_store: VectorStore) -> None:
     assert hits[0].similarity >= hits[-1].similarity  # best first
 
 
-def test_results_are_questions_only(fake_store: VectorStore) -> None:
+def test_results_are_questions_only(fake_store: VectorStore, real_bank: QuestionBank) -> None:
+    question_ids = {q.id for q in real_bank.questions}
     hits = search_questions(fake_store, "threads", k=10)
-    assert all("-r" not in h.qid for h in hits)
+    assert all(h.qid in question_ids for h in hits)
     assert len({h.qid for h in hits}) == len(hits)
+
+
+def test_hit_contains_question_but_not_reference_answer(
+    fake_store: VectorStore, real_bank: QuestionBank
+) -> None:
+    """The reference answer is embedded for matching but must never be returned."""
+    hit = search_questions(fake_store, "INNER JOIN vs LEFT JOIN", k=1)[0]
+    source = next(q for q in real_bank.questions if q.id == hit.qid)
+    assert hit.question == source.question
+    assert source.reference_answer not in hit.question
 
 
 def test_role_filter(fake_store: VectorStore) -> None:
@@ -115,6 +149,18 @@ def test_exclude_ids_skips_asked_questions(fake_store: VectorStore) -> None:
     query = "What is the difference between INNER JOIN and LEFT JOIN?"
     hits = search_questions(fake_store, query, exclude_ids={"data-sql-001"}, k=10)
     assert "data-sql-001" not in {h.qid for h in hits}
+
+
+def test_exclusions_can_leave_fewer_than_k(fake_store: VectorStore) -> None:
+    all_hard_sql = search_questions(fake_store, "sql", role="data", difficulty=3, k=50)
+    asked = {h.qid for h in all_hard_sql[:-1]}
+    left = search_questions(fake_store, "sql", role="data", difficulty=3, exclude_ids=asked, k=10)
+    assert [h.qid for h in left] == [all_hard_sql[-1].qid]
+
+
+def test_similarity_in_range(fake_store: VectorStore) -> None:
+    for h in search_questions(fake_store, "database index", k=10):
+        assert -1.0 <= h.similarity <= 1.0 + 1e-6
 
 
 def test_k_limits_results(fake_store: VectorStore) -> None:
@@ -139,10 +185,19 @@ def test_get_rubric_returns_items_in_order(
     fake_store: VectorStore, real_bank: QuestionBank
 ) -> None:
     question = next(q for q in real_bank.questions if len(q.rubric) >= 4)
-    items = get_rubric(fake_store, question.id)
-    assert [i.id for i in items] == [r.id for r in question.rubric]
-    assert [i.criterion for i in items] == [r.criterion for r in question.rubric]
-    assert all(i.qid == question.id for i in items)
+    rubric = get_rubric(fake_store, question.id)
+    assert rubric.qid == question.id
+    assert [i.id for i in rubric.items] == [r.id for r in question.rubric]
+    assert [i.criterion for i in rubric.items] == [r.criterion for r in question.rubric]
+    assert [i.position for i in rubric.items] == list(range(1, len(question.rubric) + 1))
+    assert rubric.ids == frozenset(r.id for r in question.rubric)
+
+
+def test_rubric_ids_belong_only_to_that_question(fake_store: VectorStore) -> None:
+    """The grounding check relies on this: another question's rubric id is not allowed."""
+    rubric = get_rubric(fake_store, "data-sql-001")
+    assert "data-sql-002-r1" not in rubric.ids
+    assert "data-sql-001-r1" in rubric.ids
 
 
 def test_get_rubric_unknown_question(fake_store: VectorStore) -> None:

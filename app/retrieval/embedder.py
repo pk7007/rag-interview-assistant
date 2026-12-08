@@ -7,6 +7,7 @@ FakeEmbedder: no model download, no network, fully deterministic.
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 from collections.abc import Sequence
 from typing import Any, Protocol
@@ -55,6 +56,8 @@ class SentenceTransformerEmbedder:
 
     def embed(self, texts: Sequence[str]) -> Matrix:
         if self._model is None:
+            # The model is downloaded once from Hugging Face; send no usage telemetry.
+            os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
             from sentence_transformers import SentenceTransformer
 
             self._model = SentenceTransformer(self.name)

@@ -1,8 +1,9 @@
 """Public retrieval API used by the interview flow.
 
 - search_questions(): pick the next question to ask (filtered by role/difficulty, skipping
-  ones already asked).
-- get_rubric(): fetch the rubric items for one question, with ids, for scoring + grounding.
+  ones already asked). Returns only the question text, never the reference answer.
+- get_rubric(): fetch one question's rubric. The returned RetrievedRubric is the "retrieved
+  set" that the Phase 2 grounding check validates scores against.
 """
 
 from __future__ import annotations
@@ -23,8 +24,23 @@ class QuestionHit(BaseModel):
     role: Role
     topic: str
     difficulty: int
-    text: str
+    question: str
     similarity: float
+
+
+class _QuestionMeta(BaseModel):
+    """Validates the metadata Chroma hands back, so a bad record fails loudly here."""
+
+    qid: str
+    role: Role
+    topic: str
+    difficulty: int
+    question: str
+
+
+class _RubricMeta(BaseModel):
+    qid: str
+    position: int
 
 
 class RetrievedRubricItem(BaseModel):
@@ -32,7 +48,22 @@ class RetrievedRubricItem(BaseModel):
 
     id: str
     qid: str
+    position: int
     criterion: str
+
+
+class RetrievedRubric(BaseModel):
+    """The rubric shown to the scorer for one question. Immutable on purpose."""
+
+    model_config = ConfigDict(frozen=True)
+
+    qid: str
+    items: tuple[RetrievedRubricItem, ...]
+
+    @property
+    def ids(self) -> frozenset[str]:
+        """Rubric ids a score may cite. Anything else fails the grounding check."""
+        return frozenset(item.id for item in self.items)
 
 
 def search_questions(
@@ -43,7 +74,7 @@ def search_questions(
     exclude_ids: Collection[str] = (),
     k: int = 5,
 ) -> list[QuestionHit]:
-    """Questions most similar to `query`, best first."""
+    """Questions most similar to `query`, best first. Raises ValueError for a bad role/k."""
     if k <= 0:
         raise ValueError("k must be positive")
     if not query.strip():
@@ -54,27 +85,32 @@ def search_questions(
         "difficulty": difficulty,
         "qid": {"$nin": sorted(exclude_ids)} if exclude_ids else None,
     }
-    return [
-        QuestionHit(
-            qid=h.metadata["qid"],
-            role=Role(h.metadata["role"]),
-            topic=h.metadata["topic"],
-            difficulty=h.metadata["difficulty"],
-            text=h.text,
-            similarity=h.similarity,
+    hits = []
+    for h in store.query(query, k=k, filters=filters):
+        meta = _QuestionMeta.model_validate(h.metadata)
+        hits.append(
+            QuestionHit(
+                qid=meta.qid,
+                role=meta.role,
+                topic=meta.topic,
+                difficulty=meta.difficulty,
+                question=meta.question,
+                similarity=h.similarity,
+            )
         )
-        for h in store.query(query, k=k, filters=filters)
-    ]
+    return hits
 
 
-def _rubric_number(rubric_id: str) -> int:
-    return int(rubric_id.rsplit("-r", 1)[1])
-
-
-def get_rubric(store: VectorStore, qid: str) -> list[RetrievedRubricItem]:
-    """All rubric items for `qid`, in rubric order (r1, r2, ...)."""
-    hits = store.get({"qid": qid, "kind": KIND_RUBRIC})
-    if not hits:
+def get_rubric(store: VectorStore, qid: str) -> RetrievedRubric:
+    """The rubric for `qid`, in rubric order (r1, r2, ...)."""
+    records = store.get({"qid": qid, "kind": KIND_RUBRIC})
+    if not records:
         raise UnknownQuestionError(f"no rubric found for question {qid!r}")
-    items = [RetrievedRubricItem(id=h.id, qid=qid, criterion=h.text) for h in hits]
-    return sorted(items, key=lambda r: _rubric_number(r.id))
+    items = []
+    for r in records:
+        meta = _RubricMeta.model_validate(r.metadata)
+        items.append(
+            RetrievedRubricItem(id=r.id, qid=meta.qid, position=meta.position, criterion=r.text)
+        )
+    items.sort(key=lambda item: item.position)
+    return RetrievedRubric(qid=qid, items=tuple(items))

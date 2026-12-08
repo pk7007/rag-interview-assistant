@@ -10,9 +10,10 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
+from app.config import PROJECT_ROOT, get_settings
 from app.errors import BankValidationError
 from app.kb.ingest import bank_to_records
-from app.kb.loader import load_bank
+from app.kb.loader import bank_fingerprint, load_bank
 from app.kb.schema import Question, QuestionBank, Role
 from tests.conftest import make_bank, make_question
 
@@ -130,3 +131,37 @@ def test_records_one_per_question_plus_rubric() -> None:
     assert "one thread" in records[0].text.lower()
     assert all(r.metadata["qid"] == "backend-python-001" for r in records)
     assert all(r.metadata["role"] == "backend" for r in records)
+
+
+# ---- fingerprint --------------------------------------------------------------------------
+
+
+def test_fingerprint_ignores_formatting_but_tracks_content(tmp_path: Path) -> None:
+    data = make_bank(make_question())
+    compact = load_bank(_write(tmp_path, json.dumps(data)))
+    (tmp_path / "pretty.json").write_text(json.dumps(data, indent=4), encoding="utf-8")
+    pretty = load_bank(tmp_path / "pretty.json")
+    assert bank_fingerprint(compact) == bank_fingerprint(pretty)
+
+    changed = QuestionBank.model_validate(make_bank(make_question(question="What is a GIL?")))
+    assert bank_fingerprint(changed) != bank_fingerprint(compact)
+
+
+def test_directory_instead_of_file_raises_clear_error(tmp_path: Path) -> None:
+    with pytest.raises(BankValidationError, match="cannot read"):
+        load_bank(tmp_path)
+
+
+# ---- config -------------------------------------------------------------------------------
+
+
+def test_env_path_outside_project_rejected(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("BEACON_CHROMA_DIR", str(tmp_path))
+    with pytest.raises(ValueError, match="inside the project"):
+        get_settings()
+
+
+def test_default_paths_are_inside_project() -> None:
+    s = get_settings()
+    assert s.chroma_dir.is_relative_to(PROJECT_ROOT)
+    assert s.bank_path.is_relative_to(PROJECT_ROOT)

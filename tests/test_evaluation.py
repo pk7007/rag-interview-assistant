@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 
 from app.config import get_settings
+from app.errors import GoldenSetError
 from app.kb.schema import QuestionBank
 from app.retrieval.evaluation import evaluate, load_golden, score_rankings
 from app.retrieval.store import VectorStore
@@ -48,7 +52,26 @@ def test_golden_queries_do_not_copy_question_text(real_bank: QuestionBank) -> No
 
 
 def test_evaluate_runs_end_to_end(fake_store: VectorStore) -> None:
-    golden = load_golden(get_settings().golden_path)[:5]
-    m = evaluate(fake_store, golden)
-    assert m.n == 5
-    assert 0.0 <= m.recall_at_1 <= m.recall_at_5 <= 1.0
+    golden = load_golden(get_settings().golden_path)
+    report = evaluate(fake_store, golden)
+    assert report.overall.n == len(golden)
+    assert 0.0 <= report.overall.recall_at_1 <= report.overall.recall_at_5 <= 1.0
+    assert set(report.by_role) == {"backend", "data", "ml"}
+    assert sum(m.n for m in report.by_role.values()) == len(golden)
+
+
+@pytest.mark.parametrize(
+    ("content", "match"),
+    [
+        (None, "not found"),
+        ("{oops", "golden"),
+        (json.dumps([{"query": "x"}]), "golden"),
+        ("[]", "empty"),
+    ],
+)
+def test_bad_golden_set_raises_clear_error(tmp_path: Path, content: str | None, match: str) -> None:
+    path = tmp_path / "golden.json"
+    if content is not None:
+        path.write_text(content, encoding="utf-8")
+    with pytest.raises(GoldenSetError, match=match):
+        load_golden(path)

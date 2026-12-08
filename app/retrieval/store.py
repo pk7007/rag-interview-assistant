@@ -1,18 +1,24 @@
 """The only module that talks to ChromaDB.
 
 One collection holds two kinds of records, told apart by the `kind` metadata field:
-  - "question": id = question id; text = question + reference answer (used to find questions)
-  - "rubric":   id = rubric id;   text = the rubric criterion (fetched per question for scoring)
+  - "question": id = question id; embedded text = question + reference answer
+  - "rubric":   id = rubric id;   embedded text = the rubric criterion
+
+The collection's own metadata records which embedder built it and a hash of the bank,
+so a stale or mismatched store is detected instead of silently giving wrong results.
 """
 
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 import chromadb
+from chromadb.api.models.Collection import Collection
 from chromadb.config import Settings as ChromaSettings
+from chromadb.errors import NotFoundError
 from pydantic import BaseModel, ConfigDict
 
 from app.errors import EmbedderMismatchError, IndexNotBuiltError
@@ -32,19 +38,26 @@ class Record(BaseModel):
     metadata: dict[str, str | int]
 
 
-class StoreHit(BaseModel):
+class StoredRecord(BaseModel):
+    """A row read back by id/filter (no ranking, so no similarity)."""
+
     model_config = ConfigDict(frozen=True)
 
     id: str
     text: str
     metadata: dict[str, Any]
-    similarity: float  # cosine similarity, 1.0 = same direction
+
+
+class StoreHit(StoredRecord):
+    """A row returned by a similarity search."""
+
+    similarity: float  # cosine similarity; 1.0 = same direction
 
 
 def build_where(filters: Mapping[str, Any]) -> dict[str, Any] | None:
     """Turn {"role": "ml", "qid": {"$nin": [...]}} into a Chroma `where` clause.
 
-    Chroma needs `$and` when there is more than one condition, and rejects `$and` with one.
+    None values are skipped. Chroma needs `$and` for 2+ conditions and rejects it for one.
     """
     conditions = [{key: value} for key, value in filters.items() if value is not None]
     if not conditions:
@@ -63,14 +76,16 @@ class VectorStore:
             path=str(path), settings=ChromaSettings(anonymized_telemetry=False)
         )
 
-    def _collection(self) -> Any:
+    # ---- read side ------------------------------------------------------------------------
+
+    def _collection(self) -> Collection:
         try:
             collection = self._client.get_collection(self.collection_name)
-        except Exception as exc:  # Chroma raises different types across versions
+        except NotFoundError as exc:
             raise IndexNotBuiltError(
                 f"collection {self.collection_name!r} not found. Run `make ingest`."
             ) from exc
-        built_with = (collection.metadata or {}).get("embedder")
+        built_with = (collection.metadata or {}).get("embedder", "<missing>")
         if built_with != self.embedder.name:
             raise EmbedderMismatchError(
                 f"store built with {built_with!r} but the embedder is {self.embedder.name!r}. "
@@ -78,30 +93,10 @@ class VectorStore:
             )
         return collection
 
-    def rebuild(self, records: Sequence[Record]) -> int:
-        """Drop and recreate the collection from `records`. Returns the number stored.
-
-        Rebuilding from scratch (rather than upserting) means questions removed from the
-        bank also disappear from the store, and running ingest twice gives the same result.
-        """
-        existing = {c.name if hasattr(c, "name") else c for c in self._client.list_collections()}
-        if self.collection_name in existing:
-            self._client.delete_collection(self.collection_name)
-        collection = self._client.create_collection(
-            name=self.collection_name,
-            embedding_function=None,
-            configuration={"hnsw": {"space": "cosine"}},
-            metadata={"embedder": self.embedder.name},
-        )
-        if records:
-            vectors = self.embedder.embed([r.text for r in records])
-            collection.add(
-                ids=[r.id for r in records],
-                documents=[r.text for r in records],
-                metadatas=[r.metadata for r in records],
-                embeddings=vectors.tolist(),
-            )
-        return int(collection.count())
+    def info(self) -> dict[str, Any]:
+        """The collection's metadata (embedder, bank hash) plus its record count."""
+        collection = self._collection()
+        return {**(collection.metadata or {}), "count": int(collection.count())}
 
     def count(self) -> int:
         return int(self._collection().count())
@@ -118,20 +113,53 @@ class VectorStore:
             where=build_where(filters),
             include=["documents", "metadatas", "distances"],
         )
-        ids, docs = result["ids"][0], result["documents"][0]
-        metas, dists = result["metadatas"][0], result["distances"][0]
+        ids, docs = result["ids"][0], result["documents"][0]  # type: ignore[index]
+        metas, dists = result["metadatas"][0], result["distances"][0]  # type: ignore[index]
         return [
             StoreHit(id=i, text=d, metadata=dict(m), similarity=1.0 - float(dist))
             for i, d, m, dist in zip(ids, docs, metas, dists, strict=True)
         ]
 
-    def get(self, filters: Mapping[str, Any]) -> list[StoreHit]:
-        """All records matching `filters` (no ranking), sorted by id."""
+    def get(self, filters: Mapping[str, Any]) -> list[StoredRecord]:
+        """All records matching `filters`, sorted by id."""
         result = self._collection().get(
             where=build_where(filters), include=["documents", "metadatas"]
         )
-        hits = [
-            StoreHit(id=i, text=d, metadata=dict(m), similarity=1.0)
-            for i, d, m in zip(result["ids"], result["documents"], result["metadatas"], strict=True)
+        records = [
+            StoredRecord(id=i, text=d, metadata=dict(m))
+            for i, d, m in zip(
+                result["ids"],
+                result["documents"],  # type: ignore[arg-type]
+                result["metadatas"],  # type: ignore[arg-type]
+                strict=True,
+            )
         ]
-        return sorted(hits, key=lambda h: h.id)
+        return sorted(records, key=lambda r: r.id)
+
+    # ---- write side -----------------------------------------------------------------------
+
+    def rebuild(self, records: Sequence[Record], bank_hash: str) -> int:
+        """Replace the collection with `records`. Returns the number stored.
+
+        Embeddings are computed *before* the old collection is deleted, so a failure while
+        embedding (e.g. the model cannot be downloaded) leaves the existing store intact.
+        Rebuilding from scratch also means deleted questions disappear and reruns are
+        idempotent.
+        """
+        vectors = self.embedder.embed([r.text for r in records]) if records else None
+        with contextlib.suppress(NotFoundError):  # first ingest: nothing to delete
+            self._client.delete_collection(self.collection_name)
+        collection = self._client.create_collection(
+            name=self.collection_name,
+            embedding_function=None,
+            configuration={"hnsw": {"space": "cosine"}},
+            metadata={"embedder": self.embedder.name, "bank_sha256": bank_hash},
+        )
+        if records and vectors is not None:
+            collection.add(
+                ids=[r.id for r in records],
+                documents=[r.text for r in records],
+                metadatas=[r.metadata for r in records],  # type: ignore[arg-type]
+                embeddings=vectors.tolist(),
+            )
+        return int(collection.count())

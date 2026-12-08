@@ -12,3 +12,11 @@ htmlcov/
 !.env.example
 artifacts/
 .claude/settings.local.json
+# Never commit candidate data, logs, local DBs or keys
+data/private/
+data/candidates*/
+*.log
+*.sqlite3
+*.db
+*.pem
+*.key

@@ -6,6 +6,7 @@ Candidate answers are masked in Phase 2 before they reach any model.
 
 from __future__ import annotations
 
+from app.kb.loader import bank_fingerprint
 from app.kb.schema import Question, QuestionBank
 from app.retrieval.store import KIND_QUESTION, KIND_RUBRIC, Record, VectorStore
 
@@ -23,8 +24,9 @@ def _metadata(q: Question, kind: str) -> dict[str, str | int]:
 def bank_to_records(bank: QuestionBank) -> list[Record]:
     """One record per question plus one per rubric item.
 
-    The question record embeds the question *and* its reference answer: a short question
-    alone gives the embedder little to match a paraphrased search against.
+    The question record *embeds* the question plus its reference answer, because a short
+    question alone gives the embedder little to match a paraphrased search against. The bare
+    question is kept separately in metadata, so search results never expose the answer.
     """
     records: list[Record] = []
     for q in bank.questions:
@@ -32,15 +34,20 @@ def bank_to_records(bank: QuestionBank) -> list[Record]:
             Record(
                 id=q.id,
                 text=f"{q.question}\n{q.reference_answer}",
-                metadata=_metadata(q, KIND_QUESTION),
+                metadata=_metadata(q, KIND_QUESTION) | {"question": q.question},
             )
         )
         records.extend(
-            Record(id=r.id, text=r.criterion, metadata=_metadata(q, KIND_RUBRIC)) for r in q.rubric
+            Record(
+                id=r.id,
+                text=r.criterion,
+                metadata=_metadata(q, KIND_RUBRIC) | {"position": n},
+            )
+            for n, r in enumerate(q.rubric, start=1)
         )
     return records
 
 
 def ingest(bank: QuestionBank, store: VectorStore) -> int:
     """Rebuild the store from the bank. Returns the number of records stored."""
-    return store.rebuild(bank_to_records(bank))
+    return store.rebuild(bank_to_records(bank), bank_hash=bank_fingerprint(bank))
