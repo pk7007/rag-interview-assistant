@@ -1,0 +1,46 @@
+"""Turn the question bank into store records and load them into ChromaDB (`make ingest`).
+
+The bank is dummy text we wrote, with no candidate data, so no masking is needed here.
+Candidate answers are masked in Phase 2 before they reach any model.
+"""
+
+from __future__ import annotations
+
+from app.kb.schema import Question, QuestionBank
+from app.retrieval.store import KIND_QUESTION, KIND_RUBRIC, Record, VectorStore
+
+
+def _metadata(q: Question, kind: str) -> dict[str, str | int]:
+    return {
+        "qid": q.id,
+        "role": q.role.value,
+        "topic": q.topic,
+        "difficulty": q.difficulty,
+        "kind": kind,
+    }
+
+
+def bank_to_records(bank: QuestionBank) -> list[Record]:
+    """One record per question plus one per rubric item.
+
+    The question record embeds the question *and* its reference answer: a short question
+    alone gives the embedder little to match a paraphrased search against.
+    """
+    records: list[Record] = []
+    for q in bank.questions:
+        records.append(
+            Record(
+                id=q.id,
+                text=f"{q.question}\n{q.reference_answer}",
+                metadata=_metadata(q, KIND_QUESTION),
+            )
+        )
+        records.extend(
+            Record(id=r.id, text=r.criterion, metadata=_metadata(q, KIND_RUBRIC)) for r in q.rubric
+        )
+    return records
+
+
+def ingest(bank: QuestionBank, store: VectorStore) -> int:
+    """Rebuild the store from the bank. Returns the number of records stored."""
+    return store.rebuild(bank_to_records(bank))

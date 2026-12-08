@@ -1,0 +1,1769 @@
+{
+  "version": 1,
+  "note": "Dummy data written for the prototype. No real candidate data.",
+  "questions": [
+    {
+      "id": "backend-api_design-001",
+      "role": "backend",
+      "topic": "api_design",
+      "difficulty": 1,
+      "question": "What makes an HTTP method idempotent, and which common methods are idempotent?",
+      "reference_answer": "An idempotent method produces the same server state whether called once or many times. GET, PUT, DELETE and HEAD are idempotent; POST is not. Idempotency makes retries safe after network failures.",
+      "rubric": [
+        {
+          "id": "backend-api_design-001-r1",
+          "criterion": "Repeating the request leaves the same server state"
+        },
+        {
+          "id": "backend-api_design-001-r2",
+          "criterion": "GET, PUT, DELETE and HEAD are idempotent; POST is not"
+        },
+        {
+          "id": "backend-api_design-001-r3",
+          "criterion": "Idempotency makes client retries safe"
+        }
+      ],
+      "tags": [
+        "http",
+        "rest"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "backend-api_design-002",
+      "role": "backend",
+      "topic": "api_design",
+      "difficulty": 2,
+      "question": "How would you design pagination for an API that returns a large, frequently changing list?",
+      "reference_answer": "Prefer cursor-based (keyset) pagination: the server returns an opaque cursor encoding the last seen sort key, and the next page queries rows after it. Unlike offset pagination it does not skip or duplicate items when rows are inserted, and it stays fast on deep pages because it uses an index instead of scanning skipped rows.",
+      "rubric": [
+        {
+          "id": "backend-api_design-002-r1",
+          "criterion": "Use cursor or keyset pagination with an opaque cursor"
+        },
+        {
+          "id": "backend-api_design-002-r2",
+          "criterion": "Offset pagination skips or duplicates rows when data changes"
+        },
+        {
+          "id": "backend-api_design-002-r3",
+          "criterion": "Keyset queries use an index and stay fast on deep pages"
+        },
+        {
+          "id": "backend-api_design-002-r4",
+          "criterion": "Return a next cursor and a page size limit"
+        }
+      ],
+      "tags": [
+        "pagination",
+        "performance"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "backend-api_design-003",
+      "role": "backend",
+      "topic": "api_design",
+      "difficulty": 2,
+      "question": "How do you make a payment-creating POST endpoint safe to retry?",
+      "reference_answer": "Require the client to send an idempotency key header. The server stores the key with the request result; a repeated request with the same key returns the stored result instead of charging again. Keys expire after a retention window, and concurrent duplicates are guarded with a unique constraint or lock.",
+      "rubric": [
+        {
+          "id": "backend-api_design-003-r1",
+          "criterion": "Client sends a unique idempotency key with the request"
+        },
+        {
+          "id": "backend-api_design-003-r2",
+          "criterion": "Server stores the key and the original response"
+        },
+        {
+          "id": "backend-api_design-003-r3",
+          "criterion": "Duplicate keys return the stored response without repeating the side effect"
+        },
+        {
+          "id": "backend-api_design-003-r4",
+          "criterion": "Guard concurrent duplicates with a unique constraint or lock"
+        }
+      ],
+      "tags": [
+        "idempotency",
+        "payments",
+        "reliability"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "backend-api_design-004",
+      "role": "backend",
+      "topic": "api_design",
+      "difficulty": 2,
+      "question": "What are the trade-offs between REST and GraphQL?",
+      "reference_answer": "REST exposes resources at fixed endpoints and works well with HTTP caching. GraphQL exposes a single endpoint where clients request exactly the fields they need, avoiding over- and under-fetching, but it complicates caching, rate limiting by cost, and can cause N+1 query problems on the server without batching such as dataloaders.",
+      "rubric": [
+        {
+          "id": "backend-api_design-004-r1",
+          "criterion": "REST uses resource endpoints and benefits from HTTP caching"
+        },
+        {
+          "id": "backend-api_design-004-r2",
+          "criterion": "GraphQL lets clients select exactly the fields they need"
+        },
+        {
+          "id": "backend-api_design-004-r3",
+          "criterion": "GraphQL complicates caching and query cost limiting"
+        },
+        {
+          "id": "backend-api_design-004-r4",
+          "criterion": "GraphQL resolvers risk N+1 queries without batching"
+        }
+      ],
+      "tags": [
+        "rest",
+        "graphql"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "backend-api_design-005",
+      "role": "backend",
+      "topic": "api_design",
+      "difficulty": 2,
+      "question": "How would you version a public API without breaking existing clients?",
+      "reference_answer": "Make additive, backward-compatible changes where possible. For breaking changes, introduce a new version through the URL path or a header, run old and new versions in parallel, announce a deprecation timeline, and monitor usage of the old version before removing it.",
+      "rubric": [
+        {
+          "id": "backend-api_design-005-r1",
+          "criterion": "Prefer additive, backward-compatible changes"
+        },
+        {
+          "id": "backend-api_design-005-r2",
+          "criterion": "Version breaking changes via URL path or header"
+        },
+        {
+          "id": "backend-api_design-005-r3",
+          "criterion": "Run versions in parallel with a deprecation timeline"
+        },
+        {
+          "id": "backend-api_design-005-r4",
+          "criterion": "Monitor old version usage before removal"
+        }
+      ],
+      "tags": [
+        "versioning",
+        "compatibility"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "backend-api_design-006",
+      "role": "backend",
+      "topic": "api_design",
+      "difficulty": 1,
+      "question": "When should an API return 400, 401, 403, 404 and 409 status codes?",
+      "reference_answer": "400 means the request is malformed or fails validation. 401 means the client is not authenticated. 403 means the client is authenticated but not allowed. 404 means the resource does not exist (or is hidden). 409 means a conflict with current state, such as a duplicate or a version mismatch.",
+      "rubric": [
+        {
+          "id": "backend-api_design-006-r1",
+          "criterion": "400 for malformed or invalid input"
+        },
+        {
+          "id": "backend-api_design-006-r2",
+          "criterion": "401 when authentication is missing or invalid"
+        },
+        {
+          "id": "backend-api_design-006-r3",
+          "criterion": "403 when authenticated but not authorized"
+        },
+        {
+          "id": "backend-api_design-006-r4",
+          "criterion": "404 for a missing resource, 409 for a state conflict"
+        }
+      ],
+      "tags": [
+        "http",
+        "errors"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "backend-api_design-007",
+      "role": "backend",
+      "topic": "api_design",
+      "difficulty": 3,
+      "question": "How would you implement rate limiting for an API running on many servers?",
+      "reference_answer": "Use a shared store such as Redis so all instances see the same counters. A token bucket or sliding window algorithm limits requests per client key. Updates must be atomic, for example with a Lua script. Return 429 with a Retry-After header, and consider limits per user, per IP and per endpoint.",
+      "rubric": [
+        {
+          "id": "backend-api_design-007-r1",
+          "criterion": "Keep counters in a shared store such as Redis"
+        },
+        {
+          "id": "backend-api_design-007-r2",
+          "criterion": "Use token bucket or sliding window algorithms"
+        },
+        {
+          "id": "backend-api_design-007-r3",
+          "criterion": "Update counters atomically"
+        },
+        {
+          "id": "backend-api_design-007-r4",
+          "criterion": "Return 429 with Retry-After"
+        }
+      ],
+      "tags": [
+        "rate-limiting",
+        "distributed-systems"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "backend-api_design-008",
+      "role": "backend",
+      "topic": "api_design",
+      "difficulty": 2,
+      "question": "How do access tokens and refresh tokens work together in OAuth-style authentication?",
+      "reference_answer": "The access token is short-lived and sent with each API call, limiting damage if it leaks. The refresh token is long-lived, stored securely, and used only to get new access tokens. Refresh tokens can be rotated on each use and revoked server-side.",
+      "rubric": [
+        {
+          "id": "backend-api_design-008-r1",
+          "criterion": "Access tokens are short-lived and sent on every request"
+        },
+        {
+          "id": "backend-api_design-008-r2",
+          "criterion": "Refresh tokens are long-lived and only used to obtain new access tokens"
+        },
+        {
+          "id": "backend-api_design-008-r3",
+          "criterion": "Refresh tokens are stored securely and can be rotated and revoked"
+        }
+      ],
+      "tags": [
+        "auth",
+        "oauth",
+        "security"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "backend-api_design-009",
+      "role": "backend",
+      "topic": "api_design",
+      "difficulty": 3,
+      "question": "How would you handle a long-running operation, such as generating a large report, in an HTTP API?",
+      "reference_answer": "Do not block the request. Accept the job, enqueue it for a background worker, and return 202 Accepted with a job id and a status URL. Clients poll the status endpoint or receive a webhook when the job finishes, then download the result.",
+      "rubric": [
+        {
+          "id": "backend-api_design-009-r1",
+          "criterion": "Do not block the HTTP request on long work"
+        },
+        {
+          "id": "backend-api_design-009-r2",
+          "criterion": "Enqueue the job to a background worker"
+        },
+        {
+          "id": "backend-api_design-009-r3",
+          "criterion": "Return 202 Accepted with a job id and status URL"
+        },
+        {
+          "id": "backend-api_design-009-r4",
+          "criterion": "Notify via polling or webhook when done"
+        }
+      ],
+      "tags": [
+        "async",
+        "jobs"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "backend-api_design-010",
+      "role": "backend",
+      "topic": "api_design",
+      "difficulty": 2,
+      "question": "What should a good API error response contain?",
+      "reference_answer": "Use the correct HTTP status code plus a consistent JSON body with a stable machine-readable error code, a human-readable message, field-level details for validation errors, and a request or trace id for support. Never leak stack traces or internal details.",
+      "rubric": [
+        {
+          "id": "backend-api_design-010-r1",
+          "criterion": "Correct HTTP status code"
+        },
+        {
+          "id": "backend-api_design-010-r2",
+          "criterion": "Stable machine-readable error code and readable message"
+        },
+        {
+          "id": "backend-api_design-010-r3",
+          "criterion": "Field-level validation details and a request id"
+        },
+        {
+          "id": "backend-api_design-010-r4",
+          "criterion": "No stack traces or internal details"
+        }
+      ],
+      "tags": [
+        "errors",
+        "consistency"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "backend-python-001",
+      "role": "backend",
+      "topic": "python",
+      "difficulty": 2,
+      "question": "What is the Global Interpreter Lock in CPython and how does it affect concurrency?",
+      "reference_answer": "The GIL is a mutex in CPython that allows only one thread to execute Python bytecode at a time. It simplifies memory management via reference counting. CPU-bound work does not speed up with threads, so use multiprocessing or native extensions; I/O-bound work still benefits from threads because the GIL is released during blocking I/O.",
+      "rubric": [
+        {
+          "id": "backend-python-001-r1",
+          "criterion": "Only one thread executes Python bytecode at a time in CPython"
+        },
+        {
+          "id": "backend-python-001-r2",
+          "criterion": "It protects reference counting and interpreter internals"
+        },
+        {
+          "id": "backend-python-001-r3",
+          "criterion": "CPU-bound threads do not run in parallel; use multiprocessing or C extensions"
+        },
+        {
+          "id": "backend-python-001-r4",
+          "criterion": "The GIL is released during blocking I/O, so threads help I/O-bound work"
+        }
+      ],
+      "tags": [
+        "concurrency",
+        "threading",
+        "cpython"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "backend-python-002",
+      "role": "backend",
+      "topic": "python",
+      "difficulty": 1,
+      "question": "What is the difference between a list and a tuple in Python?",
+      "reference_answer": "Lists are mutable sequences; tuples are immutable. Because tuples are immutable and their elements are hashable, tuples can be dictionary keys or set members. Tuples signal a fixed-structure record, lists a homogeneous collection that can grow.",
+      "rubric": [
+        {
+          "id": "backend-python-002-r1",
+          "criterion": "Lists are mutable, tuples are immutable"
+        },
+        {
+          "id": "backend-python-002-r2",
+          "criterion": "Tuples of hashable items are hashable and can be dict keys"
+        },
+        {
+          "id": "backend-python-002-r3",
+          "criterion": "Tuples suit fixed records, lists suit growable collections"
+        }
+      ],
+      "tags": [
+        "data-structures",
+        "basics"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "backend-python-003",
+      "role": "backend",
+      "topic": "python",
+      "difficulty": 2,
+      "question": "Explain how Python decorators work and give a practical use case.",
+      "reference_answer": "A decorator is a callable that takes a function and returns a new callable, applied with the @ syntax at definition time. It wraps behavior around the original function, for example logging, timing, caching or authorization checks. functools.wraps should be used to preserve the wrapped function's name and docstring.",
+      "rubric": [
+        {
+          "id": "backend-python-003-r1",
+          "criterion": "A decorator takes a function and returns a replacement callable"
+        },
+        {
+          "id": "backend-python-003-r2",
+          "criterion": "Applied at definition time with the @ syntax"
+        },
+        {
+          "id": "backend-python-003-r3",
+          "criterion": "Common uses are logging, caching, retries and access control"
+        },
+        {
+          "id": "backend-python-003-r4",
+          "criterion": "Use functools.wraps to preserve metadata"
+        }
+      ],
+      "tags": [
+        "functions",
+        "decorators"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "backend-python-004",
+      "role": "backend",
+      "topic": "python",
+      "difficulty": 2,
+      "question": "What are generators and when would you use them instead of returning a list?",
+      "reference_answer": "Generators are functions that use yield to produce values lazily, one at a time, keeping their state between calls. They use constant memory regardless of sequence length, so they suit large or infinite streams and pipelines. A list materializes every element up front.",
+      "rubric": [
+        {
+          "id": "backend-python-004-r1",
+          "criterion": "Generators use yield and produce values lazily"
+        },
+        {
+          "id": "backend-python-004-r2",
+          "criterion": "They keep local state between iterations"
+        },
+        {
+          "id": "backend-python-004-r3",
+          "criterion": "Memory use is constant, good for large or infinite streams"
+        },
+        {
+          "id": "backend-python-004-r4",
+          "criterion": "Can only be iterated once"
+        }
+      ],
+      "tags": [
+        "iterators",
+        "memory"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "backend-python-005",
+      "role": "backend",
+      "topic": "python",
+      "difficulty": 3,
+      "question": "How does asyncio work, and when is it a better choice than threads?",
+      "reference_answer": "asyncio runs coroutines on a single-threaded event loop. Coroutines yield control at await points, typically on I/O, letting other coroutines run. It scales to many concurrent connections with low overhead, but blocking calls stall the whole loop, so CPU-bound or blocking code must be offloaded to an executor.",
+      "rubric": [
+        {
+          "id": "backend-python-005-r1",
+          "criterion": "A single-threaded event loop schedules coroutines"
+        },
+        {
+          "id": "backend-python-005-r2",
+          "criterion": "Control switches only at await points"
+        },
+        {
+          "id": "backend-python-005-r3",
+          "criterion": "Efficient for many concurrent I/O-bound tasks"
+        },
+        {
+          "id": "backend-python-005-r4",
+          "criterion": "Blocking or CPU-bound calls freeze the loop and must be offloaded"
+        }
+      ],
+      "tags": [
+        "concurrency",
+        "async"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "backend-python-006",
+      "role": "backend",
+      "topic": "python",
+      "difficulty": 1,
+      "question": "Why is using a mutable default argument in a Python function a bug risk?",
+      "reference_answer": "Default argument values are evaluated once when the function is defined, not on each call. A mutable default such as a list is shared across calls, so mutations leak between calls. Use None as the default and create the object inside the function.",
+      "rubric": [
+        {
+          "id": "backend-python-006-r1",
+          "criterion": "Defaults are evaluated once at function definition"
+        },
+        {
+          "id": "backend-python-006-r2",
+          "criterion": "A mutable default is shared between calls"
+        },
+        {
+          "id": "backend-python-006-r3",
+          "criterion": "Use None and create the object inside the function"
+        }
+      ],
+      "tags": [
+        "gotchas",
+        "functions"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "backend-python-007",
+      "role": "backend",
+      "topic": "python",
+      "difficulty": 2,
+      "question": "What is a context manager and how do you write one?",
+      "reference_answer": "A context manager sets up and tears down a resource around a with block, guaranteeing cleanup even when an exception is raised. Write one as a class with __enter__ and __exit__, or with contextlib.contextmanager around a generator that yields once.",
+      "rubric": [
+        {
+          "id": "backend-python-007-r1",
+          "criterion": "Guarantees setup and cleanup around a with block"
+        },
+        {
+          "id": "backend-python-007-r2",
+          "criterion": "Cleanup runs even if an exception occurs"
+        },
+        {
+          "id": "backend-python-007-r3",
+          "criterion": "Implement __enter__ and __exit__, or use contextlib.contextmanager"
+        }
+      ],
+      "tags": [
+        "resources",
+        "with-statement"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "backend-python-008",
+      "role": "backend",
+      "topic": "python",
+      "difficulty": 3,
+      "question": "How does Python manage memory and garbage collection?",
+      "reference_answer": "CPython frees most objects immediately through reference counting when their count drops to zero. A separate generational cyclic garbage collector finds reference cycles that counting cannot free. Memory for small objects comes from the pymalloc allocator's pools.",
+      "rubric": [
+        {
+          "id": "backend-python-008-r1",
+          "criterion": "Reference counting frees objects when the count reaches zero"
+        },
+        {
+          "id": "backend-python-008-r2",
+          "criterion": "A generational cycle collector handles reference cycles"
+        },
+        {
+          "id": "backend-python-008-r3",
+          "criterion": "Small objects are allocated from pymalloc pools"
+        }
+      ],
+      "tags": [
+        "memory",
+        "gc",
+        "cpython"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "backend-python-009",
+      "role": "backend",
+      "topic": "python",
+      "difficulty": 2,
+      "question": "What is the difference between deep copy and shallow copy?",
+      "reference_answer": "A shallow copy creates a new container but inserts references to the same inner objects, so nested mutable objects are shared. A deep copy recursively copies nested objects so the copy is fully independent. Use copy.copy and copy.deepcopy.",
+      "rubric": [
+        {
+          "id": "backend-python-009-r1",
+          "criterion": "A shallow copy shares nested objects with the original"
+        },
+        {
+          "id": "backend-python-009-r2",
+          "criterion": "A deep copy recursively duplicates nested objects"
+        },
+        {
+          "id": "backend-python-009-r3",
+          "criterion": "copy.copy and copy.deepcopy implement them"
+        }
+      ],
+      "tags": [
+        "objects",
+        "copying"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "backend-python-010",
+      "role": "backend",
+      "topic": "python",
+      "difficulty": 2,
+      "question": "How do type hints help in a large Python codebase if they are not enforced at runtime?",
+      "reference_answer": "Type hints are not checked by the interpreter, but static checkers such as mypy or pyright use them to catch bugs before running code. They document interfaces, improve IDE completion and refactoring, and libraries like pydantic can use them for runtime validation.",
+      "rubric": [
+        {
+          "id": "backend-python-010-r1",
+          "criterion": "Hints are not enforced by the interpreter"
+        },
+        {
+          "id": "backend-python-010-r2",
+          "criterion": "Static checkers such as mypy catch type errors before runtime"
+        },
+        {
+          "id": "backend-python-010-r3",
+          "criterion": "They document interfaces and improve tooling and refactoring"
+        },
+        {
+          "id": "backend-python-010-r4",
+          "criterion": "Libraries like pydantic use them for runtime validation"
+        }
+      ],
+      "tags": [
+        "typing",
+        "tooling"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "data-pipelines-001",
+      "role": "data",
+      "topic": "pipelines",
+      "difficulty": 1,
+      "question": "What is the difference between ETL and ELT?",
+      "reference_answer": "ETL transforms data before loading it into the warehouse, often in a separate processing engine. ELT loads raw data first and transforms it inside the warehouse using its compute, which suits modern cloud warehouses and keeps raw data available for reprocessing.",
+      "rubric": [
+        {
+          "id": "data-pipelines-001-r1",
+          "criterion": "ETL transforms before loading"
+        },
+        {
+          "id": "data-pipelines-001-r2",
+          "criterion": "ELT loads raw data then transforms inside the warehouse"
+        },
+        {
+          "id": "data-pipelines-001-r3",
+          "criterion": "ELT keeps raw data for reprocessing and uses warehouse compute"
+        }
+      ],
+      "tags": [
+        "etl",
+        "warehouse"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "data-pipelines-002",
+      "role": "data",
+      "topic": "pipelines",
+      "difficulty": 2,
+      "question": "Why should data pipeline jobs be idempotent, and how do you make them so?",
+      "reference_answer": "Jobs are retried and backfilled, so running a job twice must not duplicate or corrupt data. Make loads idempotent by overwriting a partition for the run's date, using MERGE or upsert on a natural key, or deduplicating on a unique id, rather than blind appends.",
+      "rubric": [
+        {
+          "id": "data-pipelines-002-r1",
+          "criterion": "Retries and backfills must not duplicate data"
+        },
+        {
+          "id": "data-pipelines-002-r2",
+          "criterion": "Overwrite partitions per run date"
+        },
+        {
+          "id": "data-pipelines-002-r3",
+          "criterion": "Use MERGE or upsert on a key instead of appending"
+        }
+      ],
+      "tags": [
+        "idempotency",
+        "reliability"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "data-pipelines-003",
+      "role": "data",
+      "topic": "pipelines",
+      "difficulty": 2,
+      "question": "What is a slowly changing dimension, and how does a Type 2 SCD work?",
+      "reference_answer": "A slowly changing dimension holds attributes that change over time, like a customer's address. Type 1 overwrites the old value. Type 2 keeps history by inserting a new row for each change with valid-from and valid-to dates and a current-row flag, so facts can join to the version that was true at the time.",
+      "rubric": [
+        {
+          "id": "data-pipelines-003-r1",
+          "criterion": "Dimension attributes change slowly over time"
+        },
+        {
+          "id": "data-pipelines-003-r2",
+          "criterion": "Type 1 overwrites and loses history"
+        },
+        {
+          "id": "data-pipelines-003-r3",
+          "criterion": "Type 2 adds a new row per change with validity dates and a current flag"
+        }
+      ],
+      "tags": [
+        "modeling",
+        "dimensions"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "data-pipelines-004",
+      "role": "data",
+      "topic": "pipelines",
+      "difficulty": 2,
+      "question": "What is the difference between batch and stream processing?",
+      "reference_answer": "Batch processing handles bounded data sets on a schedule with high throughput and simpler correctness. Stream processing handles unbounded events continuously with low latency but must deal with late and out-of-order events using windows and watermarks.",
+      "rubric": [
+        {
+          "id": "data-pipelines-004-r1",
+          "criterion": "Batch processes bounded data on a schedule"
+        },
+        {
+          "id": "data-pipelines-004-r2",
+          "criterion": "Streaming processes unbounded events continuously with low latency"
+        },
+        {
+          "id": "data-pipelines-004-r3",
+          "criterion": "Streaming handles late events with windows and watermarks"
+        }
+      ],
+      "tags": [
+        "streaming",
+        "batch"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "data-pipelines-005",
+      "role": "data",
+      "topic": "pipelines",
+      "difficulty": 2,
+      "question": "How would you check data quality in a pipeline?",
+      "reference_answer": "Add automated checks at ingestion and after transformations: schema validation, not-null and uniqueness on keys, referential integrity, accepted value ranges, row-count and freshness checks against expectations. Failing checks should block downstream publishing and alert the owner.",
+      "rubric": [
+        {
+          "id": "data-pipelines-005-r1",
+          "criterion": "Validate schema, nulls and uniqueness on keys"
+        },
+        {
+          "id": "data-pipelines-005-r2",
+          "criterion": "Check ranges, referential integrity, row counts and freshness"
+        },
+        {
+          "id": "data-pipelines-005-r3",
+          "criterion": "Block downstream publishing and alert on failure"
+        }
+      ],
+      "tags": [
+        "data-quality",
+        "testing"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "data-pipelines-006",
+      "role": "data",
+      "topic": "pipelines",
+      "difficulty": 1,
+      "question": "What is the difference between a star schema and a snowflake schema?",
+      "reference_answer": "A star schema has a central fact table joined directly to denormalized dimension tables. A snowflake schema normalizes dimensions into sub-tables, saving storage but adding joins. Star schemas are usually simpler and faster for analytics.",
+      "rubric": [
+        {
+          "id": "data-pipelines-006-r1",
+          "criterion": "Star schema has a fact table with denormalized dimensions"
+        },
+        {
+          "id": "data-pipelines-006-r2",
+          "criterion": "Snowflake normalizes dimensions into more tables"
+        },
+        {
+          "id": "data-pipelines-006-r3",
+          "criterion": "Star is simpler and faster to query; snowflake saves storage"
+        }
+      ],
+      "tags": [
+        "modeling",
+        "warehouse"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "data-pipelines-007",
+      "role": "data",
+      "topic": "pipelines",
+      "difficulty": 3,
+      "question": "How do you handle late-arriving data in an event pipeline?",
+      "reference_answer": "Use event time rather than processing time, define windows with a watermark that tolerates a bounded lateness, and decide how to treat data arriving after the watermark: drop, send to a side output, or reprocess affected partitions in batch. Downstream aggregates must be updatable.",
+      "rubric": [
+        {
+          "id": "data-pipelines-007-r1",
+          "criterion": "Process by event time, not processing time"
+        },
+        {
+          "id": "data-pipelines-007-r2",
+          "criterion": "Watermarks bound how long to wait for late events"
+        },
+        {
+          "id": "data-pipelines-007-r3",
+          "criterion": "Route very late data to a side output or reprocess partitions"
+        },
+        {
+          "id": "data-pipelines-007-r4",
+          "criterion": "Downstream aggregates must support updates"
+        }
+      ],
+      "tags": [
+        "streaming",
+        "late-data"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "data-pipelines-008",
+      "role": "data",
+      "topic": "pipelines",
+      "difficulty": 2,
+      "question": "What is partitioning in a data lake or warehouse and how do you choose a partition key?",
+      "reference_answer": "Partitioning splits a table into separately stored chunks by a key, usually a date, so queries filtering on that key read only the relevant partitions. Choose a key that matches common filters and gives reasonably sized partitions; too many small partitions hurt performance.",
+      "rubric": [
+        {
+          "id": "data-pipelines-008-r1",
+          "criterion": "Partitions let queries skip irrelevant data"
+        },
+        {
+          "id": "data-pipelines-008-r2",
+          "criterion": "Date is the most common partition key"
+        },
+        {
+          "id": "data-pipelines-008-r3",
+          "criterion": "Match the key to common query filters"
+        },
+        {
+          "id": "data-pipelines-008-r4",
+          "criterion": "Avoid too many tiny partitions"
+        }
+      ],
+      "tags": [
+        "partitioning",
+        "performance"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "data-pipelines-009",
+      "role": "data",
+      "topic": "pipelines",
+      "difficulty": 2,
+      "question": "What does an orchestrator like Airflow do in a data platform?",
+      "reference_answer": "An orchestrator defines pipelines as DAGs of tasks with dependencies, schedules runs, retries failed tasks, supports backfills for past dates, and provides monitoring and alerting. It coordinates work but should not do heavy data processing itself.",
+      "rubric": [
+        {
+          "id": "data-pipelines-009-r1",
+          "criterion": "Pipelines are DAGs of dependent tasks"
+        },
+        {
+          "id": "data-pipelines-009-r2",
+          "criterion": "Handles scheduling, retries and backfills"
+        },
+        {
+          "id": "data-pipelines-009-r3",
+          "criterion": "Provides monitoring and alerting"
+        },
+        {
+          "id": "data-pipelines-009-r4",
+          "criterion": "Coordinates work rather than doing heavy processing"
+        }
+      ],
+      "tags": [
+        "orchestration",
+        "airflow"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "data-pipelines-010",
+      "role": "data",
+      "topic": "pipelines",
+      "difficulty": 3,
+      "question": "What is change data capture and why use it instead of periodic full extracts?",
+      "reference_answer": "Change data capture reads inserts, updates and deletes from the source database's transaction log and streams them downstream. Compared with full extracts it has lower latency, much less load on the source, and it captures deletes and intermediate changes that snapshots miss.",
+      "rubric": [
+        {
+          "id": "data-pipelines-010-r1",
+          "criterion": "CDC reads changes from the database transaction log"
+        },
+        {
+          "id": "data-pipelines-010-r2",
+          "criterion": "Lower latency and less load than full extracts"
+        },
+        {
+          "id": "data-pipelines-010-r3",
+          "criterion": "Captures deletes and intermediate updates"
+        }
+      ],
+      "tags": [
+        "cdc",
+        "ingestion"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "data-sql-001",
+      "role": "data",
+      "topic": "sql",
+      "difficulty": 1,
+      "question": "What is the difference between INNER JOIN and LEFT JOIN?",
+      "reference_answer": "INNER JOIN returns only rows with a match in both tables. LEFT JOIN returns every row from the left table, with NULLs in the right table's columns where there is no match.",
+      "rubric": [
+        {
+          "id": "data-sql-001-r1",
+          "criterion": "INNER JOIN keeps only matching rows from both tables"
+        },
+        {
+          "id": "data-sql-001-r2",
+          "criterion": "LEFT JOIN keeps all left rows"
+        },
+        {
+          "id": "data-sql-001-r3",
+          "criterion": "Unmatched right-side columns are NULL in a LEFT JOIN"
+        }
+      ],
+      "tags": [
+        "joins"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "data-sql-002",
+      "role": "data",
+      "topic": "sql",
+      "difficulty": 1,
+      "question": "What is the difference between WHERE and HAVING?",
+      "reference_answer": "WHERE filters rows before grouping and aggregation; HAVING filters groups after aggregation, so it can use aggregate functions like COUNT or SUM.",
+      "rubric": [
+        {
+          "id": "data-sql-002-r1",
+          "criterion": "WHERE filters individual rows before GROUP BY"
+        },
+        {
+          "id": "data-sql-002-r2",
+          "criterion": "HAVING filters groups after aggregation"
+        },
+        {
+          "id": "data-sql-002-r3",
+          "criterion": "Only HAVING can reference aggregate results"
+        }
+      ],
+      "tags": [
+        "aggregation",
+        "filtering"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "data-sql-003",
+      "role": "data",
+      "topic": "sql",
+      "difficulty": 2,
+      "question": "What are window functions and how do they differ from GROUP BY?",
+      "reference_answer": "Window functions compute a value across a set of rows related to the current row, defined by OVER with PARTITION BY and ORDER BY, without collapsing rows. GROUP BY collapses each group to one row. Examples are ROW_NUMBER, RANK, LAG and running SUM.",
+      "rubric": [
+        {
+          "id": "data-sql-003-r1",
+          "criterion": "Window functions use OVER with PARTITION BY and ORDER BY"
+        },
+        {
+          "id": "data-sql-003-r2",
+          "criterion": "They keep every row instead of collapsing groups"
+        },
+        {
+          "id": "data-sql-003-r3",
+          "criterion": "Examples are ROW_NUMBER, RANK, LAG and running totals"
+        }
+      ],
+      "tags": [
+        "window-functions",
+        "analytics"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "data-sql-004",
+      "role": "data",
+      "topic": "sql",
+      "difficulty": 2,
+      "question": "How would you find the second highest salary in an employees table?",
+      "reference_answer": "Use DENSE_RANK over salary descending and select rank 2, which handles ties. Alternatives are selecting the MAX salary below the overall MAX, or ORDER BY salary DESC with DISTINCT and OFFSET 1 LIMIT 1. Consider what to return when there is no second value.",
+      "rubric": [
+        {
+          "id": "data-sql-004-r1",
+          "criterion": "DENSE_RANK ordered by salary descending, filter rank 2"
+        },
+        {
+          "id": "data-sql-004-r2",
+          "criterion": "Alternative using MAX of salaries below the maximum"
+        },
+        {
+          "id": "data-sql-004-r3",
+          "criterion": "Handle ties and the case with no second value"
+        }
+      ],
+      "tags": [
+        "ranking",
+        "interview-classic"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "data-sql-005",
+      "role": "data",
+      "topic": "sql",
+      "difficulty": 2,
+      "question": "How do database indexes speed up queries, and what do they cost?",
+      "reference_answer": "A B-tree index keeps sorted keys with pointers to rows, so lookups, range scans and ordered reads avoid full table scans. Indexes cost storage and slow down inserts, updates and deletes because each index must be maintained. Composite index column order matters for which queries can use it.",
+      "rubric": [
+        {
+          "id": "data-sql-005-r1",
+          "criterion": "B-tree indexes avoid full table scans for lookups and ranges"
+        },
+        {
+          "id": "data-sql-005-r2",
+          "criterion": "Indexes add storage and slow down writes"
+        },
+        {
+          "id": "data-sql-005-r3",
+          "criterion": "Composite index column order determines usable queries"
+        }
+      ],
+      "tags": [
+        "indexes",
+        "performance"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "data-sql-006",
+      "role": "data",
+      "topic": "sql",
+      "difficulty": 2,
+      "question": "What is database normalization, and when would you denormalize?",
+      "reference_answer": "Normalization organizes tables to remove redundancy and update anomalies, typically up to third normal form, where non-key columns depend only on the key. Denormalize deliberately in analytics or read-heavy systems to avoid expensive joins, accepting redundancy and harder updates.",
+      "rubric": [
+        {
+          "id": "data-sql-006-r1",
+          "criterion": "Normalization removes redundancy and update anomalies"
+        },
+        {
+          "id": "data-sql-006-r2",
+          "criterion": "Third normal form means non-key columns depend only on the key"
+        },
+        {
+          "id": "data-sql-006-r3",
+          "criterion": "Denormalize for read-heavy or analytical workloads to avoid joins"
+        }
+      ],
+      "tags": [
+        "modeling",
+        "normalization"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "data-sql-007",
+      "role": "data",
+      "topic": "sql",
+      "difficulty": 3,
+      "question": "Explain transaction isolation levels and the anomalies they prevent.",
+      "reference_answer": "Read uncommitted allows dirty reads. Read committed prevents dirty reads but allows non-repeatable reads. Repeatable read prevents non-repeatable reads but may allow phantoms. Serializable prevents all of these, as if transactions ran one after another, at a cost in concurrency and possible serialization failures that must be retried.",
+      "rubric": [
+        {
+          "id": "data-sql-007-r1",
+          "criterion": "Read committed prevents dirty reads"
+        },
+        {
+          "id": "data-sql-007-r2",
+          "criterion": "Repeatable read prevents non-repeatable reads"
+        },
+        {
+          "id": "data-sql-007-r3",
+          "criterion": "Serializable prevents phantoms and behaves like serial execution"
+        },
+        {
+          "id": "data-sql-007-r4",
+          "criterion": "Stronger isolation reduces concurrency and may require retries"
+        }
+      ],
+      "tags": [
+        "transactions",
+        "acid",
+        "isolation"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "data-sql-008",
+      "role": "data",
+      "topic": "sql",
+      "difficulty": 2,
+      "question": "How do NULL values behave in SQL comparisons and aggregates?",
+      "reference_answer": "NULL means unknown, so comparisons with NULL using = or <> yield unknown, not true; use IS NULL or IS NOT NULL. Aggregates like SUM and AVG ignore NULLs, while COUNT(*) counts all rows and COUNT(column) skips NULLs. COALESCE replaces NULL with a default.",
+      "rubric": [
+        {
+          "id": "data-sql-008-r1",
+          "criterion": "Comparisons with NULL yield unknown; use IS NULL"
+        },
+        {
+          "id": "data-sql-008-r2",
+          "criterion": "SUM and AVG ignore NULLs"
+        },
+        {
+          "id": "data-sql-008-r3",
+          "criterion": "COUNT(*) counts rows, COUNT(column) skips NULLs"
+        },
+        {
+          "id": "data-sql-008-r4",
+          "criterion": "COALESCE supplies a default value"
+        }
+      ],
+      "tags": [
+        "nulls",
+        "gotchas"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "data-sql-009",
+      "role": "data",
+      "topic": "sql",
+      "difficulty": 3,
+      "question": "How would you diagnose and fix a slow SQL query?",
+      "reference_answer": "Run EXPLAIN or EXPLAIN ANALYZE to see the actual plan, looking for sequential scans on large tables, bad row estimates and expensive sorts or joins. Fixes include adding or adjusting indexes, rewriting the query to be sargable, updating statistics, and reducing selected columns or rows.",
+      "rubric": [
+        {
+          "id": "data-sql-009-r1",
+          "criterion": "Use EXPLAIN ANALYZE to inspect the execution plan"
+        },
+        {
+          "id": "data-sql-009-r2",
+          "criterion": "Look for full scans, misestimated rows and costly sorts or joins"
+        },
+        {
+          "id": "data-sql-009-r3",
+          "criterion": "Add or adjust indexes and make predicates sargable"
+        },
+        {
+          "id": "data-sql-009-r4",
+          "criterion": "Update statistics and select fewer columns or rows"
+        }
+      ],
+      "tags": [
+        "performance",
+        "query-plans"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "data-sql-010",
+      "role": "data",
+      "topic": "sql",
+      "difficulty": 2,
+      "question": "What is a CTE and when would you use a recursive CTE?",
+      "reference_answer": "A common table expression, written with WITH, names a subquery to make complex queries readable and reusable within the statement. A recursive CTE references itself to walk hierarchical data such as org charts or category trees, with an anchor member and a recursive member joined by UNION ALL.",
+      "rubric": [
+        {
+          "id": "data-sql-010-r1",
+          "criterion": "A CTE is a named subquery defined with WITH"
+        },
+        {
+          "id": "data-sql-010-r2",
+          "criterion": "It improves readability of complex queries"
+        },
+        {
+          "id": "data-sql-010-r3",
+          "criterion": "Recursive CTEs traverse hierarchies like org charts"
+        },
+        {
+          "id": "data-sql-010-r4",
+          "criterion": "A recursive CTE has an anchor and a recursive member joined by UNION ALL"
+        }
+      ],
+      "tags": [
+        "cte",
+        "hierarchy"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "ml-deep_learning-001",
+      "role": "ml",
+      "topic": "deep_learning",
+      "difficulty": 2,
+      "question": "What causes vanishing gradients and how are they addressed?",
+      "reference_answer": "In deep networks, gradients are products of many layer derivatives; with saturating activations like sigmoid they shrink exponentially, so early layers barely learn. Remedies are ReLU-family activations, careful initialization like He or Xavier, residual connections, and normalization layers.",
+      "rubric": [
+        {
+          "id": "ml-deep_learning-001-r1",
+          "criterion": "Backpropagated gradients shrink through many layers"
+        },
+        {
+          "id": "ml-deep_learning-001-r2",
+          "criterion": "Saturating activations like sigmoid make it worse"
+        },
+        {
+          "id": "ml-deep_learning-001-r3",
+          "criterion": "Use ReLU activations and He or Xavier initialization"
+        },
+        {
+          "id": "ml-deep_learning-001-r4",
+          "criterion": "Residual connections and normalization layers help"
+        }
+      ],
+      "tags": [
+        "training",
+        "gradients"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "ml-deep_learning-002",
+      "role": "ml",
+      "topic": "deep_learning",
+      "difficulty": 2,
+      "question": "How does dropout work and why does it reduce overfitting?",
+      "reference_answer": "During training, dropout randomly zeros a fraction of activations each step, so the network cannot rely on any single unit and learns redundant representations, acting like an ensemble of subnetworks. At inference dropout is disabled and activations are scaled accordingly.",
+      "rubric": [
+        {
+          "id": "ml-deep_learning-002-r1",
+          "criterion": "Randomly zeros activations during training"
+        },
+        {
+          "id": "ml-deep_learning-002-r2",
+          "criterion": "Prevents co-adaptation of units"
+        },
+        {
+          "id": "ml-deep_learning-002-r3",
+          "criterion": "Acts like averaging an ensemble of subnetworks"
+        },
+        {
+          "id": "ml-deep_learning-002-r4",
+          "criterion": "Disabled at inference with activation scaling"
+        }
+      ],
+      "tags": [
+        "regularization"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "ml-deep_learning-003",
+      "role": "ml",
+      "topic": "deep_learning",
+      "difficulty": 3,
+      "question": "Explain self-attention in transformers.",
+      "reference_answer": "Each token is projected into query, key and value vectors. Attention weights are the softmax of query-key dot products scaled by the square root of the key dimension, and each output is the weighted sum of values. Multi-head attention runs several of these in parallel, letting every token attend to every other token regardless of distance.",
+      "rubric": [
+        {
+          "id": "ml-deep_learning-003-r1",
+          "criterion": "Tokens are projected to queries, keys and values"
+        },
+        {
+          "id": "ml-deep_learning-003-r2",
+          "criterion": "Weights are softmax of scaled query-key dot products"
+        },
+        {
+          "id": "ml-deep_learning-003-r3",
+          "criterion": "Output is the attention-weighted sum of values"
+        },
+        {
+          "id": "ml-deep_learning-003-r4",
+          "criterion": "Multiple heads attend in parallel across all positions"
+        }
+      ],
+      "tags": [
+        "transformers",
+        "attention"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "ml-deep_learning-004",
+      "role": "ml",
+      "topic": "deep_learning",
+      "difficulty": 2,
+      "question": "What does batch normalization do and what are its drawbacks?",
+      "reference_answer": "Batch normalization normalizes each layer's activations using the mini-batch mean and variance, then applies a learned scale and shift. It stabilizes and speeds up training and allows higher learning rates. It behaves differently in training and inference and works poorly with small batches, where layer normalization is often used instead.",
+      "rubric": [
+        {
+          "id": "ml-deep_learning-004-r1",
+          "criterion": "Normalizes activations with mini-batch mean and variance"
+        },
+        {
+          "id": "ml-deep_learning-004-r2",
+          "criterion": "Learned scale and shift parameters"
+        },
+        {
+          "id": "ml-deep_learning-004-r3",
+          "criterion": "Stabilizes training and allows higher learning rates"
+        },
+        {
+          "id": "ml-deep_learning-004-r4",
+          "criterion": "Poor with small batches; layer norm is an alternative"
+        }
+      ],
+      "tags": [
+        "normalization",
+        "training"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "ml-deep_learning-005",
+      "role": "ml",
+      "topic": "deep_learning",
+      "difficulty": 1,
+      "question": "What is transfer learning and when is fine-tuning useful?",
+      "reference_answer": "Transfer learning reuses a model pretrained on a large dataset for a new task. With little labeled data you can freeze the backbone and train a new head; with more data you fine-tune some or all layers with a small learning rate. It cuts data and compute needs.",
+      "rubric": [
+        {
+          "id": "ml-deep_learning-005-r1",
+          "criterion": "Reuse a model pretrained on a large dataset"
+        },
+        {
+          "id": "ml-deep_learning-005-r2",
+          "criterion": "Freeze the backbone and train a new head with little data"
+        },
+        {
+          "id": "ml-deep_learning-005-r3",
+          "criterion": "Fine-tune more layers with a small learning rate when data allows"
+        },
+        {
+          "id": "ml-deep_learning-005-r4",
+          "criterion": "Reduces data and compute needs"
+        }
+      ],
+      "tags": [
+        "transfer-learning",
+        "fine-tuning"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "ml-deep_learning-006",
+      "role": "ml",
+      "topic": "deep_learning",
+      "difficulty": 2,
+      "question": "How do you choose a learning rate, and what is a learning rate schedule?",
+      "reference_answer": "Too high a learning rate diverges or oscillates; too low trains slowly or stalls. A learning rate range test helps pick a starting value. Schedules change the rate during training, such as warmup followed by cosine or step decay, improving stability and final accuracy.",
+      "rubric": [
+        {
+          "id": "ml-deep_learning-006-r1",
+          "criterion": "Too high diverges, too low is slow"
+        },
+        {
+          "id": "ml-deep_learning-006-r2",
+          "criterion": "Use a learning rate range test to choose a value"
+        },
+        {
+          "id": "ml-deep_learning-006-r3",
+          "criterion": "Schedules like warmup and cosine decay change the rate over training"
+        }
+      ],
+      "tags": [
+        "optimization"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "ml-deep_learning-007",
+      "role": "ml",
+      "topic": "deep_learning",
+      "difficulty": 2,
+      "question": "Why are convolutional neural networks effective for images?",
+      "reference_answer": "Convolutions use small kernels with shared weights slid across the image, exploiting local spatial structure and translation equivariance with far fewer parameters than dense layers. Stacked layers and pooling build hierarchical features from edges to object parts.",
+      "rubric": [
+        {
+          "id": "ml-deep_learning-007-r1",
+          "criterion": "Small kernels capture local spatial patterns"
+        },
+        {
+          "id": "ml-deep_learning-007-r2",
+          "criterion": "Weight sharing gives translation equivariance and fewer parameters"
+        },
+        {
+          "id": "ml-deep_learning-007-r3",
+          "criterion": "Stacked layers build hierarchical features"
+        }
+      ],
+      "tags": [
+        "cnn",
+        "vision"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "ml-deep_learning-008",
+      "role": "ml",
+      "topic": "deep_learning",
+      "difficulty": 3,
+      "question": "What is retrieval-augmented generation and why use it with large language models?",
+      "reference_answer": "RAG retrieves relevant documents from an external knowledge store, usually by embedding similarity, and inserts them into the prompt so the model answers from them. It grounds answers in current or private data, reduces hallucination, allows citing sources, and avoids retraining when knowledge changes.",
+      "rubric": [
+        {
+          "id": "ml-deep_learning-008-r1",
+          "criterion": "Retrieve relevant documents, often by embedding similarity"
+        },
+        {
+          "id": "ml-deep_learning-008-r2",
+          "criterion": "Insert retrieved context into the prompt"
+        },
+        {
+          "id": "ml-deep_learning-008-r3",
+          "criterion": "Grounds answers and reduces hallucination"
+        },
+        {
+          "id": "ml-deep_learning-008-r4",
+          "criterion": "Knowledge updates without retraining and sources can be cited"
+        }
+      ],
+      "tags": [
+        "llm",
+        "rag",
+        "retrieval"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "ml-deep_learning-009",
+      "role": "ml",
+      "topic": "deep_learning",
+      "difficulty": 2,
+      "question": "What is the difference between SGD with momentum and Adam?",
+      "reference_answer": "SGD with momentum accumulates a velocity of past gradients to smooth updates. Adam combines momentum with per-parameter adaptive learning rates from running averages of squared gradients, with bias correction. Adam converges quickly with little tuning; well-tuned SGD sometimes generalizes better.",
+      "rubric": [
+        {
+          "id": "ml-deep_learning-009-r1",
+          "criterion": "Momentum accumulates past gradients to smooth updates"
+        },
+        {
+          "id": "ml-deep_learning-009-r2",
+          "criterion": "Adam adds per-parameter adaptive learning rates"
+        },
+        {
+          "id": "ml-deep_learning-009-r3",
+          "criterion": "Adam uses running averages of squared gradients with bias correction"
+        },
+        {
+          "id": "ml-deep_learning-009-r4",
+          "criterion": "SGD can generalize better when well tuned"
+        }
+      ],
+      "tags": [
+        "optimization",
+        "optimizers"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "ml-deep_learning-010",
+      "role": "ml",
+      "topic": "deep_learning",
+      "difficulty": 2,
+      "question": "What are embeddings and how are they used?",
+      "reference_answer": "Embeddings are dense, learned vectors that represent items such as words, sentences, users or products, so that similar items lie close together. They are used as model inputs, for semantic search and recommendation via nearest-neighbor lookup, and for clustering.",
+      "rubric": [
+        {
+          "id": "ml-deep_learning-010-r1",
+          "criterion": "Dense learned vectors representing items"
+        },
+        {
+          "id": "ml-deep_learning-010-r2",
+          "criterion": "Similar items have nearby vectors"
+        },
+        {
+          "id": "ml-deep_learning-010-r3",
+          "criterion": "Used for semantic search and recommendation via nearest neighbors"
+        },
+        {
+          "id": "ml-deep_learning-010-r4",
+          "criterion": "Also used as model inputs and for clustering"
+        }
+      ],
+      "tags": [
+        "embeddings",
+        "representation"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "ml-fundamentals-001",
+      "role": "ml",
+      "topic": "fundamentals",
+      "difficulty": 1,
+      "question": "Explain the bias-variance trade-off.",
+      "reference_answer": "Bias is error from overly simple assumptions, causing underfitting. Variance is error from sensitivity to the training sample, causing overfitting. Increasing model complexity usually lowers bias and raises variance; the goal is the complexity that minimizes total generalization error.",
+      "rubric": [
+        {
+          "id": "ml-fundamentals-001-r1",
+          "criterion": "High bias means underfitting from overly simple models"
+        },
+        {
+          "id": "ml-fundamentals-001-r2",
+          "criterion": "High variance means overfitting to the training sample"
+        },
+        {
+          "id": "ml-fundamentals-001-r3",
+          "criterion": "More complexity lowers bias but raises variance"
+        },
+        {
+          "id": "ml-fundamentals-001-r4",
+          "criterion": "Choose complexity that minimizes generalization error"
+        }
+      ],
+      "tags": [
+        "generalization"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "ml-fundamentals-002",
+      "role": "ml",
+      "topic": "fundamentals",
+      "difficulty": 1,
+      "question": "How do you detect and reduce overfitting?",
+      "reference_answer": "Overfitting shows as low training error but much higher validation error. Reduce it with more data, regularization such as L1 or L2, simpler models, early stopping, dropout for neural networks, data augmentation, and cross-validation for model selection.",
+      "rubric": [
+        {
+          "id": "ml-fundamentals-002-r1",
+          "criterion": "Training error is low but validation error is high"
+        },
+        {
+          "id": "ml-fundamentals-002-r2",
+          "criterion": "Add data or augmentation"
+        },
+        {
+          "id": "ml-fundamentals-002-r3",
+          "criterion": "Use regularization, simpler models or early stopping"
+        },
+        {
+          "id": "ml-fundamentals-002-r4",
+          "criterion": "Use cross-validation for model selection"
+        }
+      ],
+      "tags": [
+        "overfitting",
+        "regularization"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "ml-fundamentals-003",
+      "role": "ml",
+      "topic": "fundamentals",
+      "difficulty": 2,
+      "question": "What is the difference between L1 and L2 regularization?",
+      "reference_answer": "L1 adds the sum of absolute weights to the loss and drives many weights exactly to zero, performing feature selection. L2 adds the sum of squared weights and shrinks weights smoothly toward zero without zeroing them, handling correlated features more stably.",
+      "rubric": [
+        {
+          "id": "ml-fundamentals-003-r1",
+          "criterion": "L1 penalizes absolute weights, L2 penalizes squared weights"
+        },
+        {
+          "id": "ml-fundamentals-003-r2",
+          "criterion": "L1 produces sparse weights and feature selection"
+        },
+        {
+          "id": "ml-fundamentals-003-r3",
+          "criterion": "L2 shrinks weights smoothly and is stable with correlated features"
+        }
+      ],
+      "tags": [
+        "regularization"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "ml-fundamentals-004",
+      "role": "ml",
+      "topic": "fundamentals",
+      "difficulty": 2,
+      "question": "When would you prefer precision over recall, and what is the F1 score?",
+      "reference_answer": "Precision is the fraction of predicted positives that are correct; recall is the fraction of actual positives that are found. Prefer precision when false positives are costly, like spam filtering; prefer recall when misses are costly, like disease screening. F1 is the harmonic mean of precision and recall.",
+      "rubric": [
+        {
+          "id": "ml-fundamentals-004-r1",
+          "criterion": "Precision is correct predicted positives over all predicted positives"
+        },
+        {
+          "id": "ml-fundamentals-004-r2",
+          "criterion": "Recall is found positives over all actual positives"
+        },
+        {
+          "id": "ml-fundamentals-004-r3",
+          "criterion": "Prefer precision when false positives are costly, recall when misses are costly"
+        },
+        {
+          "id": "ml-fundamentals-004-r4",
+          "criterion": "F1 is the harmonic mean of precision and recall"
+        }
+      ],
+      "tags": [
+        "metrics",
+        "classification"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "ml-fundamentals-005",
+      "role": "ml",
+      "topic": "fundamentals",
+      "difficulty": 2,
+      "question": "How do you handle a heavily imbalanced classification dataset?",
+      "reference_answer": "Use metrics that reflect the minority class, such as precision-recall AUC or F1, not accuracy. Rebalance with class weights, undersampling, or oversampling such as SMOTE, tune the decision threshold, and use stratified splits so validation keeps the class ratio.",
+      "rubric": [
+        {
+          "id": "ml-fundamentals-005-r1",
+          "criterion": "Accuracy is misleading; use PR-AUC, F1 or recall"
+        },
+        {
+          "id": "ml-fundamentals-005-r2",
+          "criterion": "Use class weights or resampling such as SMOTE"
+        },
+        {
+          "id": "ml-fundamentals-005-r3",
+          "criterion": "Tune the decision threshold"
+        },
+        {
+          "id": "ml-fundamentals-005-r4",
+          "criterion": "Use stratified splits"
+        }
+      ],
+      "tags": [
+        "imbalance",
+        "metrics"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "ml-fundamentals-006",
+      "role": "ml",
+      "topic": "fundamentals",
+      "difficulty": 2,
+      "question": "What is data leakage and how do you prevent it?",
+      "reference_answer": "Leakage is when information unavailable at prediction time influences training, giving optimistic validation scores that collapse in production. Prevent it by splitting before any fitting of preprocessing, fitting scalers and encoders only on training folds, using time-based splits for temporal data, and removing features derived from the target.",
+      "rubric": [
+        {
+          "id": "ml-fundamentals-006-r1",
+          "criterion": "Training uses information not available at prediction time"
+        },
+        {
+          "id": "ml-fundamentals-006-r2",
+          "criterion": "Fit preprocessing only on the training split"
+        },
+        {
+          "id": "ml-fundamentals-006-r3",
+          "criterion": "Use time-based splits for temporal data"
+        },
+        {
+          "id": "ml-fundamentals-006-r4",
+          "criterion": "Remove features derived from the target"
+        }
+      ],
+      "tags": [
+        "leakage",
+        "validation"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "ml-fundamentals-007",
+      "role": "ml",
+      "topic": "fundamentals",
+      "difficulty": 1,
+      "question": "What is k-fold cross-validation and why use it?",
+      "reference_answer": "The data is split into k folds; the model trains on k-1 folds and validates on the remaining one, rotating k times and averaging the scores. It gives a more reliable estimate of generalization than a single split and uses all data for both training and validation.",
+      "rubric": [
+        {
+          "id": "ml-fundamentals-007-r1",
+          "criterion": "Split data into k folds and rotate the validation fold"
+        },
+        {
+          "id": "ml-fundamentals-007-r2",
+          "criterion": "Average the k validation scores"
+        },
+        {
+          "id": "ml-fundamentals-007-r3",
+          "criterion": "More reliable estimate than a single split"
+        }
+      ],
+      "tags": [
+        "validation"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "ml-fundamentals-008",
+      "role": "ml",
+      "topic": "fundamentals",
+      "difficulty": 2,
+      "question": "How does a random forest differ from gradient boosted trees?",
+      "reference_answer": "A random forest trains many deep trees independently on bootstrap samples with random feature subsets and averages them, mainly reducing variance. Gradient boosting trains shallow trees sequentially, each fitting the errors of the ensemble so far, mainly reducing bias; it is often more accurate but more sensitive to hyperparameters and overfitting.",
+      "rubric": [
+        {
+          "id": "ml-fundamentals-008-r1",
+          "criterion": "Random forest trains independent trees on bootstrap samples and averages them"
+        },
+        {
+          "id": "ml-fundamentals-008-r2",
+          "criterion": "Bagging mainly reduces variance"
+        },
+        {
+          "id": "ml-fundamentals-008-r3",
+          "criterion": "Boosting trains trees sequentially on the current errors"
+        },
+        {
+          "id": "ml-fundamentals-008-r4",
+          "criterion": "Boosting reduces bias but needs careful tuning"
+        }
+      ],
+      "tags": [
+        "ensembles",
+        "trees"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "ml-fundamentals-009",
+      "role": "ml",
+      "topic": "fundamentals",
+      "difficulty": 2,
+      "question": "Why do you scale features, and which models need it?",
+      "reference_answer": "Scaling puts features on comparable ranges. Distance-based models like k-NN and SVMs, models trained by gradient descent, and regularized linear models are sensitive to scale. Tree-based models are not. Fit the scaler on training data only.",
+      "rubric": [
+        {
+          "id": "ml-fundamentals-009-r1",
+          "criterion": "Scaling puts features on comparable ranges"
+        },
+        {
+          "id": "ml-fundamentals-009-r2",
+          "criterion": "Distance-based, gradient-descent and regularized models need it"
+        },
+        {
+          "id": "ml-fundamentals-009-r3",
+          "criterion": "Tree-based models are insensitive to scaling"
+        },
+        {
+          "id": "ml-fundamentals-009-r4",
+          "criterion": "Fit the scaler on training data only"
+        }
+      ],
+      "tags": [
+        "preprocessing"
+      ],
+      "source": "authored"
+    },
+    {
+      "id": "ml-fundamentals-010",
+      "role": "ml",
+      "topic": "fundamentals",
+      "difficulty": 3,
+      "question": "How would you monitor a machine learning model after deployment?",
+      "reference_answer": "Monitor input data drift by comparing feature distributions to training, prediction drift, and model performance once ground truth labels arrive. Also track latency, errors and data quality. Set alerts and a retraining or rollback process when drift or performance degradation crosses thresholds.",
+      "rubric": [
+        {
+          "id": "ml-fundamentals-010-r1",
+          "criterion": "Track input feature drift against the training distribution"
+        },
+        {
+          "id": "ml-fundamentals-010-r2",
+          "criterion": "Track prediction distribution and performance when labels arrive"
+        },
+        {
+          "id": "ml-fundamentals-010-r3",
+          "criterion": "Monitor latency, errors and data quality"
+        },
+        {
+          "id": "ml-fundamentals-010-r4",
+          "criterion": "Alert and trigger retraining or rollback on degradation"
+        }
+      ],
+      "tags": [
+        "mlops",
+        "monitoring"
+      ],
+      "source": "authored"
+    }
+  ]
+}

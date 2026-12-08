@@ -1,0 +1,242 @@
+[
+  {
+    "query": "why don't threads make my cpu heavy python code faster",
+    "expected_qid": "backend-python-001"
+  },
+  {
+    "query": "mutable vs immutable sequence types, which can be a dict key",
+    "expected_qid": "backend-python-002"
+  },
+  {
+    "query": "wrapping a function with @ syntax to add logging",
+    "expected_qid": "backend-python-003"
+  },
+  {
+    "query": "lazy iteration with yield to save memory",
+    "expected_qid": "backend-python-004"
+  },
+  {
+    "query": "event loop and coroutines versus threading",
+    "expected_qid": "backend-python-005"
+  },
+  {
+    "query": "default parameter list shared across function calls",
+    "expected_qid": "backend-python-006"
+  },
+  {
+    "query": "with statement cleanup of resources, __enter__ and __exit__",
+    "expected_qid": "backend-python-007"
+  },
+  {
+    "query": "reference counting and cycle collection in cpython",
+    "expected_qid": "backend-python-008"
+  },
+  {
+    "query": "copying nested objects so changes do not leak",
+    "expected_qid": "backend-python-009"
+  },
+  {
+    "query": "static checking with mypy annotations",
+    "expected_qid": "backend-python-010"
+  },
+  {
+    "query": "which http verbs can be safely repeated",
+    "expected_qid": "backend-api_design-001"
+  },
+  {
+    "query": "keyset cursor paging instead of offset",
+    "expected_qid": "backend-api_design-002"
+  },
+  {
+    "query": "avoid double charging a customer when the client retries",
+    "expected_qid": "backend-api_design-003"
+  },
+  {
+    "query": "graphql pros and cons compared to resource endpoints",
+    "expected_qid": "backend-api_design-004"
+  },
+  {
+    "query": "deprecating old api versions without breaking consumers",
+    "expected_qid": "backend-api_design-005"
+  },
+  {
+    "query": "unauthorized vs forbidden vs conflict status codes",
+    "expected_qid": "backend-api_design-006"
+  },
+  {
+    "query": "throttle requests per client across a cluster with redis",
+    "expected_qid": "backend-api_design-007"
+  },
+  {
+    "query": "short lived token renewed with a long lived one",
+    "expected_qid": "backend-api_design-008"
+  },
+  {
+    "query": "return 202 and process the job in a background worker",
+    "expected_qid": "backend-api_design-009"
+  },
+  {
+    "query": "structure of json error bodies returned by a service",
+    "expected_qid": "backend-api_design-010"
+  },
+  {
+    "query": "keep rows without a match in the other table",
+    "expected_qid": "data-sql-001"
+  },
+  {
+    "query": "filter after aggregation with count",
+    "expected_qid": "data-sql-002"
+  },
+  {
+    "query": "running totals and ranking without collapsing rows",
+    "expected_qid": "data-sql-003"
+  },
+  {
+    "query": "query the 2nd largest pay with ties",
+    "expected_qid": "data-sql-004"
+  },
+  {
+    "query": "b-tree lookups and the write overhead they add",
+    "expected_qid": "data-sql-005"
+  },
+  {
+    "query": "third normal form and when redundancy is acceptable",
+    "expected_qid": "data-sql-006"
+  },
+  {
+    "query": "dirty reads phantoms and serializable",
+    "expected_qid": "data-sql-007"
+  },
+  {
+    "query": "is null vs equals null and count of a column",
+    "expected_qid": "data-sql-008"
+  },
+  {
+    "query": "explain analyze to tune a query that is too slow",
+    "expected_qid": "data-sql-009"
+  },
+  {
+    "query": "walk an org chart hierarchy with a WITH clause",
+    "expected_qid": "data-sql-010"
+  },
+  {
+    "query": "transform inside the warehouse after loading raw data",
+    "expected_qid": "data-pipelines-001"
+  },
+  {
+    "query": "rerunning a job should not create duplicate rows",
+    "expected_qid": "data-pipelines-002"
+  },
+  {
+    "query": "keep history of customer address changes with validity dates",
+    "expected_qid": "data-pipelines-003"
+  },
+  {
+    "query": "real time events versus scheduled bounded jobs",
+    "expected_qid": "data-pipelines-004"
+  },
+  {
+    "query": "null, uniqueness and freshness tests that block publishing",
+    "expected_qid": "data-pipelines-005"
+  },
+  {
+    "query": "fact table with denormalized dimensions",
+    "expected_qid": "data-pipelines-006"
+  },
+  {
+    "query": "watermarks for out of order events",
+    "expected_qid": "data-pipelines-007"
+  },
+  {
+    "query": "splitting tables by date so queries scan less",
+    "expected_qid": "data-pipelines-008"
+  },
+  {
+    "query": "dag scheduler with retries and backfills",
+    "expected_qid": "data-pipelines-009"
+  },
+  {
+    "query": "stream inserts updates deletes from the database log",
+    "expected_qid": "data-pipelines-010"
+  },
+  {
+    "query": "underfitting versus overfitting as model complexity grows",
+    "expected_qid": "ml-fundamentals-001"
+  },
+  {
+    "query": "validation loss much worse than training loss, what to do",
+    "expected_qid": "ml-fundamentals-002"
+  },
+  {
+    "query": "lasso sparsity compared to ridge shrinkage",
+    "expected_qid": "ml-fundamentals-003"
+  },
+  {
+    "query": "harmonic mean of precision and recall",
+    "expected_qid": "ml-fundamentals-004"
+  },
+  {
+    "query": "rare positive class, smote and class weights",
+    "expected_qid": "ml-fundamentals-005"
+  },
+  {
+    "query": "target information sneaking into training features",
+    "expected_qid": "ml-fundamentals-006"
+  },
+  {
+    "query": "rotating validation folds to estimate generalization",
+    "expected_qid": "ml-fundamentals-007"
+  },
+  {
+    "query": "bagging versus boosting decision trees",
+    "expected_qid": "ml-fundamentals-008"
+  },
+  {
+    "query": "standardizing inputs for knn and svm",
+    "expected_qid": "ml-fundamentals-009"
+  },
+  {
+    "query": "detecting drift in production models",
+    "expected_qid": "ml-fundamentals-010"
+  },
+  {
+    "query": "early layers stop learning in a very deep network",
+    "expected_qid": "ml-deep_learning-001"
+  },
+  {
+    "query": "randomly zeroing activations while training",
+    "expected_qid": "ml-deep_learning-002"
+  },
+  {
+    "query": "queries keys and values in transformer layers",
+    "expected_qid": "ml-deep_learning-003"
+  },
+  {
+    "query": "normalizing activations with mini-batch statistics",
+    "expected_qid": "ml-deep_learning-004"
+  },
+  {
+    "query": "reuse a pretrained backbone and train a new head",
+    "expected_qid": "ml-deep_learning-005"
+  },
+  {
+    "query": "warmup and cosine decay of the step size",
+    "expected_qid": "ml-deep_learning-006"
+  },
+  {
+    "query": "why convolution kernels work well for pictures",
+    "expected_qid": "ml-deep_learning-007"
+  },
+  {
+    "query": "ground llm answers in documents fetched from a knowledge store",
+    "expected_qid": "ml-deep_learning-008"
+  },
+  {
+    "query": "adaptive per-parameter optimizer versus momentum",
+    "expected_qid": "ml-deep_learning-009"
+  },
+  {
+    "query": "dense vectors where similar items are close together",
+    "expected_qid": "ml-deep_learning-010"
+  }
+]
