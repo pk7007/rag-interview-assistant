@@ -158,6 +158,45 @@ describe('Panel report', () => {
     expect(within(stats).getByText('1')).toBeInTheDocument()
   })
 
+  it('signing out waits for a score that is still saving, then ends the sign-in', async () => {
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const order: string[] = []
+    fakeBackend(async (call) => {
+      if (call.url === '/api/panel/login') {
+        return {
+          body: {
+            token: TOKEN,
+            expires_at: '2026-12-09T18:00:00Z',
+            panelist: { username: 'panel.asha', display_name: 'Asha (dummy)' },
+          },
+        }
+      }
+      if (call.url === '/api/sessions/s1/report') return { body: REPORT }
+      if (call.method === 'PUT') {
+        await held // the save is slow
+        order.push('save')
+        return { body: { human_scores: { 'data-sql-001-r1': 4 } } }
+      }
+      if (call.url === '/api/panel/logout') {
+        order.push('logout')
+        return { status: 204, body: null }
+      }
+      return { status: 404, body: { error: 'not_found', message: 'nope' } }
+    })
+    renderAt('/panel/s1')
+    await signIn(PASSWORD)
+    await screen.findByText(PANEL_BANNER)
+    const input = screen.getAllByLabelText('Your score')[0]!
+    fireEvent.change(input, { target: { value: '4' } })
+    fireEvent.blur(input)
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+    release()
+    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument()
+    await waitFor(() => expect(order).toEqual(['save', 'logout']))
+    expect(screen.queryByText(/session has ended/i)).not.toBeInTheDocument()
+  })
+
   it('rejects an out-of-range score without calling the server', async () => {
     const calls = panelBackend()
     renderAt('/panel/s1')

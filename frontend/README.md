@@ -6,11 +6,11 @@ React + Vite + TypeScript + Tailwind v4 + shadcn/ui. Design rules live in `../DE
 |---|---|---|
 | `/` | candidate | pick role and question count, start a session |
 | `/interview/:sessionId` | candidate | answer one question at a time; never shows scores |
-| `/panel` | panel (token) | list of sessions |
-| `/panel/:sessionId` | panel (token) | report: masked answer, highlighted evidence, rubric verdicts, human score inputs |
+| `/panel` | panelist (sign-in) | list of sessions |
+| `/panel/:sessionId` | panelist (sign-in) | report: masked answer, highlighted evidence, rubric verdicts, your score, others' scores |
 
 The dev server proxies `/api/*` to the FastAPI backend on `127.0.0.1:8000` (the `/api` prefix is stripped).
-The panel token is the backend's `BEACON_PANEL_TOKEN`; the app keeps it in memory only.
+Panelists sign in with accounts made by `python tasks.py panelist add`; the sign-in token is kept in memory only.
 
 From the repo root (or `make <target>`):
 

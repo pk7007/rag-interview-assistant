@@ -88,7 +88,7 @@ The app has two visual modes, and they never mix.
 | Mode | Screens | Width | Feel |
 |---|---|---|---|
 | **Candidate** | Setup, Interview, Thank-you | 720px max | Calm, one thing at a time, no evaluative colour at all |
-| **Panel** | Token gate, Sessions, Report | 1120px max | Dense, auditable, a two-column answer/rubric split |
+| **Panel** | Sign-in, Sessions, Report | 1120px max | Dense, auditable, a two-column answer/rubric split |
 
 ## Colors
 ### Neutral

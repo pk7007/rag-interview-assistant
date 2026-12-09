@@ -1,4 +1,14 @@
-import { createContext, useCallback, useContext, useState, type FormEvent, type ReactNode } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react'
 import { ApiError, login, logout } from '@/api/client'
 import type { PanelistOut } from '@/api/types'
 import { ErrorNotice } from '@/components/ErrorNotice'
@@ -14,8 +24,11 @@ interface PanelSession {
   token: string
   panelist: PanelistOut
   signOut: () => void
-  /** Call with any error from a panel request: a 401 returns to the sign-in form. */
-  handleAuthError: (err: unknown) => boolean
+  /** Call with any error from a panel request and the token it used. A 401 for the CURRENT
+   *  sign-in returns to the sign-in form; a late 401 for an older sign-in is ignored. */
+  handleAuthError: (err: unknown, tokenUsed: string) => boolean
+  /** Register a score save, so signing out waits for it instead of cutting it off. */
+  trackSave: (save: Promise<unknown>) => void
 }
 
 const PanelContext = createContext<PanelSession | null>(null)
@@ -30,32 +43,55 @@ export function usePanel(): PanelSession {
 export function PanelGate({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<{ token: string; panelist: PanelistOut } | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  // Refs so the callbacks below can stay stable (pages list them in effect dependencies).
+  const currentToken = useRef<string | null>(null)
+  const pendingSaves = useRef(new Set<Promise<unknown>>())
 
-  function signOut() {
-    if (session) void logout(session.token).catch(() => undefined) // ends it on the server too
+  const trackSave = useCallback((save: Promise<unknown>) => {
+    pendingSaves.current.add(save)
+    void save.finally(() => pendingSaves.current.delete(save))
+  }, [])
+
+  const signOut = useCallback(async () => {
+    const token = currentToken.current
+    // Let a score that is still saving finish with this sign-in before it is ended.
+    await Promise.allSettled([...pendingSaves.current])
+    currentToken.current = null
     setSession(null)
     setNotice(null)
-  }
+    if (token === null) return
+    try {
+      await logout(token) // ends it on the server too, not just in this browser
+    } catch {
+      setNotice('Signed out here, but the server could not be reached. The sign-in expires on its own within 8 hours.')
+    }
+  }, [])
 
-  // useCallback: pages list this in effect dependencies, so it must not change every render.
-  const handleAuthError = useCallback((err: unknown): boolean => {
+  const handleAuthError = useCallback((err: unknown, tokenUsed: string): boolean => {
     if (!(err instanceof ApiError) || err.status !== 401) return false
+    if (tokenUsed !== currentToken.current) return true // an old sign-in: nothing to end
+    currentToken.current = null
     setSession(null)
     setNotice('Your session has ended. Sign in again.')
     return true
   }, [])
 
-  if (session !== null) {
-    return (
-      <PanelContext.Provider value={{ ...session, signOut, handleAuthError }}>
-        {children}
-      </PanelContext.Provider>
-    )
+  const value = useMemo(
+    () =>
+      session === null
+        ? null
+        : { ...session, signOut: () => void signOut(), handleAuthError, trackSave },
+    [session, signOut, handleAuthError, trackSave],
+  )
+
+  if (value !== null) {
+    return <PanelContext.Provider value={value}>{children}</PanelContext.Provider>
   }
   return (
     <SignInForm
       notice={notice}
       onSignedIn={(token, panelist) => {
+        currentToken.current = token
         setNotice(null)
         setSession({ token, panelist })
       }}
@@ -74,10 +110,21 @@ function SignInForm({
   const [password, setPassword] = useState('')
   const [checking, setChecking] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const usernameRef = useRef<HTMLInputElement>(null)
+  const passwordRef = useRef<HTMLInputElement>(null)
+
+  // After "session ended" (or on arrival), start keyboard users in the username field.
+  useEffect(() => {
+    usernameRef.current?.focus()
+  }, [])
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
-    if (checking || username === '' || password === '') return
+    if (checking) return
+    if (username.trim() === '' || password === '') {
+      setError('Enter your username and password.')
+      return
+    }
     setChecking(true)
     setError(null)
     try {
@@ -93,6 +140,7 @@ function SignInForm({
         setError(err instanceof ApiError ? err.message : 'Sign-in could not be checked.')
       }
       setPassword('')
+      passwordRef.current?.focus() // focus stays in the form, ready for another try
     } finally {
       setChecking(false)
     }
@@ -112,7 +160,7 @@ function SignInForm({
           </p>
         </div>
         {notice ? (
-          <p role="status" className="border-l-2 border-ink px-4 py-2 text-sm text-ink">
+          <p role="alert" className="border-l-2 border-ink px-4 py-2 text-sm text-ink">
             {notice}
           </p>
         ) : null}
@@ -122,7 +170,10 @@ function SignInForm({
               Username
             </Label>
             <Input
+              ref={usernameRef}
               id="panel-username"
+              aria-describedby={error ? 'panel-signin-error' : undefined}
+              aria-invalid={error ? true : undefined}
               autoComplete="username"
               autoCapitalize="none"
               spellCheck={false}
@@ -136,7 +187,10 @@ function SignInForm({
               Password
             </Label>
             <Input
+              ref={passwordRef}
               id="panel-password"
+              aria-describedby={error ? 'panel-signin-error' : undefined}
+              aria-invalid={error ? true : undefined}
               type="password"
               autoComplete="current-password"
               value={password}
@@ -145,10 +199,14 @@ function SignInForm({
             />
           </div>
         </div>
-        {error ? <ErrorNotice message={error} tone="panel" /> : null}
+        {error ? (
+          <div id="panel-signin-error">
+            <ErrorNotice message={error} tone="panel" />
+          </div>
+        ) : null}
         <Button
           type="submit"
-          disabled={checking || username === '' || password === ''}
+          aria-disabled={checking || undefined}
           className="h-11 rounded-sm px-5"
         >
           {checking ? 'Signing in…' : 'Sign in'}

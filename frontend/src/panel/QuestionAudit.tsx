@@ -124,8 +124,8 @@ function OtherPanelScores({ scores }: { scores: PanelScore[] }) {
     <div className="space-y-1">
       <p className="text-xs text-ink-muted">Other panelists</p>
       <ul className="flex flex-wrap gap-x-4 gap-y-1">
-        {scores.map((h) => (
-          <li key={h.panelist} className="text-sm text-ink">
+        {scores.map((h, i) => (
+          <li key={`${h.panelist}-${i}`} className="text-sm text-ink">
             {h.panelist} <span className="font-mono">{h.score} / 5</span>
           </li>
         ))}

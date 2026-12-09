@@ -10,7 +10,7 @@ from httpx import Response
 from sqlmodel import Session
 
 from app.api import app, get_db, get_llm, get_masker_dep, get_store
-from app.auth import create_panelist
+from app.auth import create_panelist, set_active
 from app.llm.client import FakeLLMClient
 from app.masking import Masker
 from app.retrieval.store import VectorStore
@@ -328,6 +328,18 @@ def test_login_failures_look_the_same(client: TestClient) -> None:
     for r in (wrong_password, unknown_user):
         assert r.status_code == 401
         assert r.json() == {"error": "login_failed", "message": "username or password is incorrect"}
+
+
+def test_login_response_is_not_cached(client: TestClient) -> None:
+    r = client.post("/panel/login", json={"username": "panel.asha", "password": PASSWORD})
+    assert r.headers["cache-control"] == "no-store"
+
+
+def test_disabled_panelist_loses_access(
+    client: TestClient, db: Session, panel: dict[str, str]
+) -> None:
+    set_active(db, "panel.asha", False)
+    assert client.get("/sessions", headers=panel).status_code == 401
 
 
 def test_me_and_logout(client: TestClient, panel: dict[str, str]) -> None:

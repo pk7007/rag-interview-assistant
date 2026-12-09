@@ -41,7 +41,7 @@ export function ReportPage() {
         if (!cancelled) setReport(r)
       })
       .catch((err: unknown) => {
-        if (cancelled || handleAuthError(err)) return
+        if (cancelled || handleAuthError(err, token)) return
         setError(err instanceof ApiError ? err.message : 'The report could not be loaded.')
       })
     return () => {

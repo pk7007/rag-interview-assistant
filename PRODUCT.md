@@ -28,7 +28,7 @@ This is an internal, document-grade evaluation tool, not an "AI hiring" product.
 ## Operating Context
 - It's a single-user local prototype on 127.0.0.1, with dummy data only.
 - The candidate and the panel use the same machine or browser at different times.
-- Panel screens are gated by a panel token.
+- Panel screens need an individual panelist sign-in; each panelist's scores are their own.
 
 ## Capabilities and Constraints
 - The candidate never sees a score, a rubric, or a hint.

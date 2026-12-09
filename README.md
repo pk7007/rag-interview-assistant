@@ -40,7 +40,7 @@ flowchart LR
         R --> L[LLM scorer, Ollama<br/>JSON schema, temperature 0<br/>validate, retry once]
         L --> G[Grounding check]
         G --> D[(SQLite: masked answer<br/>+ grounded scores only)]
-        D --> P[Panel report, token-gated<br/>panel enters its own scores]
+        D --> P[Panel report, sign-in per panelist<br/>each enters their own scores]
     end
 ```
 
@@ -117,8 +117,14 @@ make ui-dev           # terminal 2: http://127.0.0.1:5173 (proxies /api to the A
 ```
 
 - **Candidate:** `/` picks a role and the number of questions; `/interview/<id>` asks one question at a time. It never shows a score, a rubric or a flag.
-- **Panel:** `/panel` asks for the panel token, then lists sessions. A report shows the masked answer with accepted evidence quotes highlighted, each rubric item's AI score and grounding verdict, and a 0–5 input for the panel's own score.
-- **Panel token:** set `BEACON_PANEL_TOKEN` in `.env` to a random string of at least 24 characters, for example `python -c "import secrets; print(secrets.token_urlsafe(32))"`. If it is unset or too short, every panel route answers 503 (fail closed). The browser keeps the token in memory only.
+- **Panel:** `/panel` asks each panelist to sign in, then lists sessions. A report shows the masked answer with accepted evidence quotes highlighted, each rubric item's AI score and grounding verdict, a 0–5 input for **your own** score, and other panelists' scores read-only.
+- **Panel accounts:** there is no sign-up page. Create dummy accounts from the command line; the password is typed in hidden and must be at least 12 characters:
+  ```bash
+  python tasks.py panelist add panel.asha "Asha (dummy)"   # or: make panelist ARGS='add ...'
+  python tasks.py panelist list | disable <username> | enable <username>
+  ```
+  Passwords are stored as salted scrypt hashes. Five wrong passwords lock an account for 15 minutes; `panelist enable <username>` clears a lock early. A sign-in lasts 8 hours and lives in browser memory only. The database stores only a SHA-256 of it.
+- **Upgrading an older local database:** if the API stops with `database_outdated`, delete `artifacts/beacon.sqlite3` (dummy data only) and restart.
 - **Checks:** `make ui-test`, `make ui-build` (tsc + vite build) and `make ui-check` (impeccable's design scan plus a copy lint on every rendered screen).
 
 ### API
@@ -133,7 +139,11 @@ make ui-dev           # terminal 2: http://127.0.0.1:5173 (proxies /api to the A
 | `GET` | `/sessions/{id}/report` | **Panel.** Per-item AI scores, quotes, flags, and the panel's own scores |
 | `PUT` | `/sessions/{id}/human-scores` | **Panel.** Save or clear (`null`) the panel's 0–5 score for rubric items |
 
-Panel routes need the `X-Panel-Token` header.
+| `POST` | `/panel/login` | Sign in with username and password; returns a token valid for 8 hours |
+| `POST` | `/panel/logout` | End this sign-in |
+| `GET` | `/panel/me` | Who is signed in |
+
+Panel routes need `Authorization: Bearer <token>` from `/panel/login`.
 
 ---
 
@@ -151,7 +161,8 @@ app/
   interview/panel.py  session list, report, panel's human scores
   report.py      panel report
   api.py         FastAPI app (the only place errors become HTTP codes)
-  api_panel.py   token-gated panel routes
+  api_panel.py   panel sign-in and signed-in-only routes
+  auth.py        scrypt passwords, lockout, sign-in tokens
 frontend/        React + Vite + TypeScript + Tailwind + shadcn/ui web app
 DESIGN.md        design tokens and rules; PRODUCT.md: users, jobs, non-goals
 data/            dummy question bank, golden queries, masking lists
@@ -176,7 +187,8 @@ docs/SPEC.md     full specification
   - Company names are not masked.
   - Obfuscated emails such as "name at gmail dot com" are not caught.
 - **A candidate can stuff the answer with text that matches the rubric.** Quotes are checked for presence, not for meaning, so the panel still reads every quote.
-- **Access control is one shared panel token.** There are no per-person accounts, no rate limit and no audit log. The candidate side is guarded only by the unguessable session id. That is fine for a local prototype, not for a shared deployment.
+- **A locked account says so (HTTP 423).** That tells a caller the username exists. It is accepted because panelists need to know why they cannot sign in and the API listens on 127.0.0.1 only. Anyone on the machine can also lock a known account by guessing wrong five times.
+- **Access control is basic.** Panelists sign in individually, but there are no roles, no password reset, no audit log and no per-IP rate limit (only the per-account lockout). Accounts are made from the command line. The candidate side is guarded only by the unguessable session id. That is fine for a local prototype, not for a shared deployment.
 - **Scoring is synchronous.** A slow local LLM holds a worker for up to about 2 × 120 s.
 
 ## Roadmap

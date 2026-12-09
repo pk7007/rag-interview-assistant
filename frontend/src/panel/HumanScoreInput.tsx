@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ApiError, saveHumanScore } from '@/api/client'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -15,7 +15,15 @@ type SaveState = { kind: 'idle' } | { kind: 'saving' } | { kind: 'saved' } | { k
 
 /** The panel member's own 0-5 score for one rubric item. Saves when the field loses focus. */
 export function HumanScoreInput({ sessionId, rubricId, initial, onSaved }: HumanScoreInputProps) {
-  const { token, handleAuthError } = usePanel()
+  const { token, handleAuthError, trackSave } = usePanel()
+  // The row can disappear (sign-out, leaving the page) while a save is still running.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
   const [value, setValue] = useState(initial === undefined ? '' : String(initial))
   const [state, setState] = useState<SaveState>({ kind: 'idle' })
   // Refs, not state: Enter followed by blur fires two saves before React re-renders.
@@ -43,16 +51,18 @@ export function HumanScoreInput({ sessionId, rubricId, initial, onSaved }: Human
       try {
         await saveHumanScore(sessionId, rubricId, score, token)
         saved.current = value
+        if (!mounted.current) return
         setState({ kind: 'saved' })
         onSaved(rubricId, score)
       } catch (err) {
-        if (handleAuthError(err)) return
+        if (handleAuthError(err, token) || !mounted.current) return
         setState({
           kind: 'error',
           message: err instanceof ApiError ? err.message : 'Not saved. Try again.',
         })
       }
     })
+    trackSave(queue.current)
   }
 
   return (

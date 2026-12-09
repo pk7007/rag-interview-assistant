@@ -39,6 +39,11 @@ def check_schema(engine: Engine) -> None:
         )
 
 
+def get_engine() -> Engine:
+    """The app's database engine (tables created, schema checked)."""
+    return _engine(get_settings().db_path)
+
+
 def get_db() -> Iterator[Session]:
     with Session(_engine(get_settings().db_path)) as session:
         yield session

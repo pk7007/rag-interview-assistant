@@ -66,6 +66,7 @@ The AI never selects or rejects a candidate. **Dummy data only.**
   - every evidence quote appears in the masked answer, after whitespace and case normalisation
 - **Report:** per-question scores, evidence and flags, for human review.
 - **API:** FastAPI (`app/api.py`), which converts module exceptions into HTTP errors. Sessions are persisted with SQLModel.
+- **Panel access:** individual panelist accounts (created from the command line, scrypt passwords, 5-failure lockout, 8-hour sign-in tokens stored as SHA-256). Each panelist enters their own 0–5 score per rubric item; others' scores are visible read-only.
 - **Front end:** a designed **React + Vite** web app with Setup, Interview and Report screens. This replaces the Streamlit pages CLAUDE.md lists, by the user's decision on 2026-12-08.
 
 ## Phase 3: Evaluate and hand over (not started)

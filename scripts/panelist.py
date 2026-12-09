@@ -2,7 +2,7 @@
 
     python tasks.py panelist add <username> "<Display Name>"   # asks for the password twice
     python tasks.py panelist disable <username>                # also signs them out
-    python tasks.py panelist enable <username>
+    python tasks.py panelist enable <username>                 # also clears a lockout
     python tasks.py panelist list
 
 The password is typed with getpass, so it is never shown, stored in shell history, or logged.
@@ -18,8 +18,7 @@ import sys
 from sqlmodel import Session, col, select
 
 from app.auth import MIN_PASSWORD_LEN, create_panelist, set_active
-from app.config import get_settings
-from app.db import _engine
+from app.db import get_engine
 from app.errors import BeaconError
 from app.interview.models import Panelist
 
@@ -51,8 +50,8 @@ def main(argv: list[str]) -> int:
     sub.add_parser("list", help="list accounts")
     args = parser.parse_args(argv)
 
-    with Session(_engine(get_settings().db_path)) as db:
-        try:
+    try:
+        with Session(get_engine()) as db:
             if args.command == "add":
                 _add(db, args.username, args.display_name)
             elif args.command == "list":
@@ -60,9 +59,9 @@ def main(argv: list[str]) -> int:
             else:
                 p = set_active(db, args.username, args.command == "enable")
                 print(f"{p.username}: {'active' if p.active else 'disabled'}")
-        except BeaconError as exc:
-            print(f"Error: {exc}", file=sys.stderr)
-            return 1
+    except BeaconError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
     return 0
 
 

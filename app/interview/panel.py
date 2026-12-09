@@ -49,7 +49,7 @@ def _panel_scores(db: Session, session_id: str, viewer_id: int | None) -> list[P
         select(HumanScore, Panelist)
         .join(Panelist, col(HumanScore.panelist_id) == col(Panelist.id))
         .where(HumanScore.session_id == session_id)
-        .order_by(col(Panelist.display_name))
+        .order_by(col(Panelist.display_name), col(Panelist.id), col(HumanScore.rubric_id))
     )
     return [
         PanelScore(

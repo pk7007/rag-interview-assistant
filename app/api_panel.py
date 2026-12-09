@@ -10,13 +10,14 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from sqlmodel import Session
 
-from app.auth import current_panelist, login, logout
+from app.auth import MAX_PASSWORD_LEN, current_panelist, login, logout
 from app.db import get_db
+from app.errors import PanelAuthError
 from app.interview.models import Panelist
 from app.interview.panel import SessionSummary, list_sessions, save_human_scores, session_report
 from app.report import SessionReport
@@ -29,7 +30,16 @@ BearerDep = Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)]
 
 def require_panel(db: DbDep, credentials: BearerDep) -> Panelist:
     """The signed-in panelist, or a 401 (via PanelAuthError)."""
-    return current_panelist(db, credentials.credentials if credentials else None)
+    panelist = current_panelist(db, credentials.credentials if credentials else None)
+    if panelist.id is None:  # stored rows always have an id; explicit instead of `assert`
+        raise PanelAuthError("sign in to the panel first")
+    return panelist
+
+
+def _id(panelist: Panelist) -> int:
+    if panelist.id is None:
+        raise PanelAuthError("sign in to the panel first")
+    return panelist.id
 
 
 PanelistDep = Annotated[Panelist, Depends(require_panel)]
@@ -42,7 +52,7 @@ class LoginRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     username: str = Field(min_length=1, max_length=80)
-    password: str = Field(min_length=1, max_length=256)  # cap: scrypt cost grows with length
+    password: str = Field(min_length=1, max_length=MAX_PASSWORD_LEN)
 
 
 class PanelistOut(BaseModel):
@@ -85,14 +95,16 @@ router = APIRouter(tags=["panel"])
 
 
 @auth_router.post("/login")
-def panel_login(body: LoginRequest, db: DbDep) -> LoginOut:
+def panel_login(body: LoginRequest, db: DbDep, response: Response) -> LoginOut:
     token, panelist, expires_at = login(db, body.username, body.password)
+    response.headers["Cache-Control"] = "no-store"  # the body carries a sign-in token
     return LoginOut(token=token, expires_at=expires_at, panelist=_panelist_out(panelist))
 
 
 @auth_router.post("/logout", status_code=204)
 def panel_logout(db: DbDep, credentials: BearerDep, panelist: PanelistDep) -> None:
-    assert credentials is not None  # require_panel already rejected a missing token
+    if credentials is None:  # require_panel has already refused this; kept explicit anyway
+        raise PanelAuthError("sign in to the panel first")
     logout(db, credentials.credentials)
 
 
@@ -114,16 +126,14 @@ def sessions(
 @router.get("/sessions/{session_id}/report")
 def report(session_id: str, db: DbDep, panelist: PanelistDep) -> SessionReport:
     # Database only: the report must load even if the index or the LLM is down.
-    assert panelist.id is not None
-    return session_report(db, session_id, viewer_id=panelist.id)
+    return session_report(db, session_id, viewer_id=_id(panelist))
 
 
 @router.put("/sessions/{session_id}/human-scores")
 def put_human_scores(
     session_id: str, body: HumanScoresRequest, db: DbDep, panelist: PanelistDep
 ) -> HumanScoresOut:
-    assert panelist.id is not None
     saved = save_human_scores(
-        db, session_id, panelist.id, [(s.rubric_id, s.score) for s in body.scores]
+        db, session_id, _id(panelist), [(s.rubric_id, s.score) for s in body.scores]
     )
     return HumanScoresOut(human_scores=saved)
