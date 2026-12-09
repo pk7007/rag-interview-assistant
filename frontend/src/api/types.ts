@@ -50,6 +50,14 @@ export interface GroundedItem {
   accepted: boolean
 }
 
+/** One panelist's own score for one rubric item. `mine` marks the signed-in panelist's. */
+export interface PanelScore {
+  rubric_id: string
+  panelist: string
+  score: number
+  mine: boolean
+}
+
 export interface QuestionReport {
   position: number
   qid: string
@@ -64,7 +72,7 @@ export interface QuestionReport {
   question_score: number | null
   needs_human_review: boolean
   review_reason: string | null
-  human_scores: Record<string, number>
+  human_scores: PanelScore[]
 }
 
 export interface ReportSummary {
@@ -97,6 +105,18 @@ export interface SessionSummary {
   questions_needing_review: number
 }
 
+/** The caller's own scores only, keyed by rubric id. */
 export interface HumanScoresOut {
   human_scores: Record<string, number>
+}
+
+export interface PanelistOut {
+  username: string
+  display_name: string
+}
+
+export interface LoginOut {
+  token: string
+  expires_at: string
+  panelist: PanelistOut
 }

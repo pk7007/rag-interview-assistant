@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { QuestionReport } from '@/api/types'
+import type { PanelScore, QuestionReport } from '@/api/types'
 import { Eyebrow } from '@/components/Layout'
 import { MaskedAnswer } from '@/components/MaskedAnswer'
 import { HumanScoreInput } from '@/panel/HumanScoreInput'
@@ -8,12 +8,11 @@ import { StatusBadge } from '@/panel/StatusBadge'
 interface QuestionAuditProps {
   sessionId: string
   question: QuestionReport
-  token: string
   onHumanScore: (rubricId: string, score: number | null) => void
 }
 
 /** One question: the masked answer (left) next to its rubric items and evidence (right). */
-export function QuestionAudit({ sessionId, question, token, onHumanScore }: QuestionAuditProps) {
+export function QuestionAudit({ sessionId, question, onHumanScore }: QuestionAuditProps) {
   // Hovering or focusing a rubric row highlights only that row's quotes in the answer.
   const [activeRubricId, setActiveRubricId] = useState<string | null>(null)
   const accepted = question.items.filter((i) => i.accepted)
@@ -99,11 +98,15 @@ export function QuestionAudit({ sessionId, question, token, onHumanScore }: Ques
                     <HumanScoreInput
                       sessionId={sessionId}
                       rubricId={item.rubric_id}
-                      initial={question.human_scores[item.rubric_id]}
-                      token={token}
+                      initial={
+                        question.human_scores.find((h) => h.mine && h.rubric_id === item.rubric_id)?.score
+                      }
                       onSaved={onHumanScore}
                     />
                   ) : null}
+                  <OtherPanelScores
+                    scores={question.human_scores.filter((h) => !h.mine && h.rubric_id === item.rubric_id)}
+                  />
                 </li>
               ))}
             </ol>
@@ -111,5 +114,22 @@ export function QuestionAudit({ sessionId, question, token, onHumanScore }: Ques
         </div>
       </div>
     </section>
+  )
+}
+
+/** Other panelists' scores for one rubric item: read-only, so nobody edits someone else's. */
+function OtherPanelScores({ scores }: { scores: PanelScore[] }) {
+  if (scores.length === 0) return null
+  return (
+    <div className="space-y-1">
+      <p className="text-xs text-ink-muted">Other panelists</p>
+      <ul className="flex flex-wrap gap-x-4 gap-y-1">
+        {scores.map((h) => (
+          <li key={h.panelist} className="text-sm text-ink">
+            {h.panelist} <span className="font-mono">{h.score} / 5</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }

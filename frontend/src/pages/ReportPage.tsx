@@ -1,32 +1,36 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError, getReport } from '@/api/client'
-import type { SessionReport } from '@/api/types'
+import type { PanelScore, SessionReport } from '@/api/types'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { Eyebrow, PanelLayout } from '@/components/Layout'
-import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { usePanelToken } from '@/panel/PanelToken'
+import { PanelUserBar, usePanel } from '@/panel/PanelAuth'
 import { QuestionAudit } from '@/panel/QuestionAudit'
 
 export const PANEL_BANNER = 'AI notes are evidence-grounded suggestions. Human panel decides.'
 
-function withHumanScore(report: SessionReport, rubricId: string, score: number | null): SessionReport {
+/** Replace the signed-in panelist's own score for one rubric item (others stay as they are). */
+function withMyScore(
+  report: SessionReport,
+  rubricId: string,
+  score: number | null,
+  me: string,
+): SessionReport {
   const questions = report.questions.map((q) => {
     if (!q.items.some((i) => i.rubric_id === rubricId)) return q
-    const human_scores = { ...q.human_scores }
-    if (score === null) delete human_scores[rubricId]
-    else human_scores[rubricId] = score
-    return { ...q, human_scores }
+    const others = q.human_scores.filter((h) => !(h.mine && h.rubric_id === rubricId))
+    const mine: PanelScore[] = score === null ? [] : [{ rubric_id: rubricId, panelist: me, score, mine: true }]
+    return { ...q, human_scores: [...others, ...mine] }
   })
-  const human_scored_items = questions.reduce((n, q) => n + Object.keys(q.human_scores).length, 0)
-  return { ...report, questions, summary: { ...report.summary, human_scored_items } }
+  const scoredItems = new Set(questions.flatMap((q) => q.human_scores.map((h) => h.rubric_id)))
+  return { ...report, questions, summary: { ...report.summary, human_scored_items: scoredItems.size } }
 }
 
 /** Panel report for one session: summary, then one audit card per question. */
 export function ReportPage() {
   const { sessionId = '' } = useParams()
-  const { token, signOut } = usePanelToken()
+  const { token, panelist, handleAuthError } = usePanel()
   const [report, setReport] = useState<SessionReport | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -37,12 +41,13 @@ export function ReportPage() {
         if (!cancelled) setReport(r)
       })
       .catch((err: unknown) => {
-        if (!cancelled) setError(err instanceof ApiError ? err.message : 'The report could not be loaded.')
+        if (cancelled || handleAuthError(err)) return
+        setError(err instanceof ApiError ? err.message : 'The report could not be loaded.')
       })
     return () => {
       cancelled = true
     }
-  }, [sessionId, token])
+  }, [sessionId, token, handleAuthError])
 
   const s = report?.summary
   const stats: Array<[string, string]> = s
@@ -51,21 +56,18 @@ export function ReportPage() {
         ['Accepted items', String(s.accepted_items)],
         ['Flagged items', String(s.flagged_items)],
         ['Questions for review', String(s.questions_needing_review)],
-        ['Panel scores entered', String(s.human_scored_items)],
+        ['Items scored by the panel', String(s.human_scored_items)],
       ]
     : []
 
   return (
     <PanelLayout
       actions={
-        <div className="flex items-center gap-3">
+        <PanelUserBar>
           <Link to="/panel" className="text-sm font-medium text-ink underline underline-offset-4">
             All sessions
           </Link>
-          <Button variant="outline" onClick={signOut} className="h-9 rounded-sm border-input-border">
-            Lock panel
-          </Button>
-        </div>
+        </PanelUserBar>
       }
     >
       <div className="space-y-8">
@@ -103,9 +105,10 @@ export function ReportPage() {
                   key={q.position}
                   sessionId={sessionId}
                   question={q}
-                  token={token}
                   onHumanScore={(rubricId, score) =>
-                    setReport((current) => (current ? withHumanScore(current, rubricId, score) : current))
+                    setReport((current) =>
+                      current ? withMyScore(current, rubricId, score, panelist.display_name) : current,
+                    )
                   }
                 />
               ))

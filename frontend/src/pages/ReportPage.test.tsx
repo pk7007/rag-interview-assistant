@@ -5,7 +5,8 @@ import type { SessionReport } from '@/api/types'
 import { fakeBackend, renderAt } from '@/test/helpers'
 import { PANEL_BANNER } from './ReportPage'
 
-const TOKEN = 'panel-secret'
+const TOKEN = 'signed-in-token'
+const PASSWORD = 'dummy-password-123'
 
 const REPORT: SessionReport = {
   session_id: 's1',
@@ -56,15 +57,31 @@ const REPORT: SessionReport = {
       question_score: null,
       needs_human_review: true,
       review_reason: '1 rubric item(s) flagged by the grounding check',
-      human_scores: {},
+      human_scores: [
+        { rubric_id: 'data-sql-001-r1', panelist: 'Ben (dummy)', score: 2, mine: false },
+      ],
     },
   ],
 }
 
-function panelBackend() {
+/** Fake panel backend. `expireAfterLogin` makes every panel call answer 401 (session ended). */
+function panelBackend(options: { expireAfterLogin?: boolean } = {}) {
   return fakeBackend((call) => {
-    if (call.headers['X-Panel-Token'] !== TOKEN) {
-      return { status: 401, body: { error: 'panel_auth_required', message: 'token required' } }
+    if (call.url === '/api/panel/login') {
+      const body = call.body as { username: string; password: string }
+      if (body.password !== PASSWORD) {
+        return { status: 401, body: { error: 'login_failed', message: 'username or password is incorrect' } }
+      }
+      return {
+        body: {
+          token: TOKEN,
+          expires_at: '2026-12-09T18:00:00Z',
+          panelist: { username: body.username, display_name: 'Asha (dummy)' },
+        },
+      }
+    }
+    if (options.expireAfterLogin || call.headers.Authorization !== `Bearer ${TOKEN}`) {
+      return { status: 401, body: { error: 'panel_auth_required', message: 'sign in first' } }
     }
     if (call.url === '/api/sessions' && call.method === 'GET') return { body: [] }
     if (call.url === '/api/sessions/s1/report') return { body: REPORT }
@@ -77,24 +94,45 @@ function panelBackend() {
   })
 }
 
-async function unlock(token: string) {
-  await userEvent.type(screen.getByLabelText('Panel token'), token)
-  await userEvent.click(screen.getByRole('button', { name: 'Open panel' }))
+async function signIn(password: string) {
+  await userEvent.type(screen.getByLabelText('Username'), 'panel.asha')
+  await userEvent.type(screen.getByLabelText('Password'), password)
+  await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
 }
 
 describe('Panel report', () => {
-  it('asks for the panel token and rejects a wrong one', async () => {
+  it('asks for a sign-in and rejects a wrong password', async () => {
     panelBackend()
     renderAt('/panel/s1')
-    await unlock('wrong')
-    expect(await screen.findByRole('alert')).toHaveTextContent('That panel token is not correct.')
+    await signIn('wrong-password')
+    expect(await screen.findByRole('alert')).toHaveTextContent('That username or password is not correct.')
     expect(screen.queryByText(PANEL_BANNER)).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Password')).toHaveValue('') // never kept after a failure
+  })
+
+  it('shows who is signed in, and returns to sign-in when the session has ended', async () => {
+    panelBackend({ expireAfterLogin: true })
+    renderAt('/panel/s1')
+    await signIn(PASSWORD)
+    expect(await screen.findByText('Your session has ended. Sign in again.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
+  })
+
+  it("shows other panelists' scores read-only next to your own input", async () => {
+    panelBackend()
+    renderAt('/panel/s1')
+    await signIn(PASSWORD)
+    await screen.findByText(PANEL_BANNER)
+    expect(screen.getByText(/signed in as/i)).toHaveTextContent('Asha (dummy)')
+    expect(screen.getByText('Other panelists')).toBeInTheDocument()
+    expect(screen.getByText('Ben (dummy)')).toBeInTheDocument()
+    expect(screen.getAllByLabelText('Your score')[0]).toHaveValue(null) // Ben's 2 is not yours
   })
 
   it('shows the banner, the masked answer with accepted quotes marked, and flags', async () => {
     panelBackend()
     renderAt('/panel/s1')
-    await unlock(TOKEN)
+    await signIn(PASSWORD)
     expect(await screen.findByText(PANEL_BANNER)).toBeInTheDocument()
     const marks = document.querySelectorAll('mark')
     expect([...marks].map((m) => m.textContent)).toEqual(['keeps all left rows'])
@@ -106,7 +144,7 @@ describe('Panel report', () => {
   it("saves the panel member's own score when the field loses focus", async () => {
     const calls = panelBackend()
     renderAt('/panel/s1')
-    await unlock(TOKEN)
+    await signIn(PASSWORD)
     await screen.findByText(PANEL_BANNER)
     const inputs = screen.getAllByLabelText('Your score')
     expect(inputs).toHaveLength(2)
@@ -115,15 +153,15 @@ describe('Panel report', () => {
     await waitFor(() => expect(screen.getByText('Saved')).toBeInTheDocument())
     const put = calls.find((c) => c.method === 'PUT')
     expect(put?.body).toEqual({ scores: [{ rubric_id: 'data-sql-001-r1', score: 3 }] })
-    expect(put?.headers['X-Panel-Token']).toBe(TOKEN)
-    const stats = screen.getByText('Panel scores entered').closest('div')!
+    expect(put?.headers.Authorization).toBe(`Bearer ${TOKEN}`)
+    const stats = screen.getByText('Items scored by the panel').closest('div')!
     expect(within(stats).getByText('1')).toBeInTheDocument()
   })
 
   it('rejects an out-of-range score without calling the server', async () => {
     const calls = panelBackend()
     renderAt('/panel/s1')
-    await unlock(TOKEN)
+    await signIn(PASSWORD)
     await screen.findByText(PANEL_BANNER)
     const input = screen.getAllByLabelText('Your score')[0]!
     fireEvent.change(input, { target: { value: '7' } })

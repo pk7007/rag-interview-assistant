@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fakeBackend } from '@/test/helpers'
-import { ApiError, getReport, saveHumanScore, startSession, submitAnswer } from './client'
+import { ApiError, getReport, logout, saveHumanScore, startSession, submitAnswer } from './client'
 
 describe('api client', () => {
   it('calls the proxied /api path with a JSON body', async () => {
@@ -53,12 +53,17 @@ describe('api client', () => {
     })
   })
 
-  it('sends the panel token as a header, only on panel calls', async () => {
+  it('sends the sign-in token as a Bearer header, only on panel calls', async () => {
     const calls = fakeBackend(() => ({ body: {} }))
     await getReport('s1', 'secret-token')
     await startSession('ml', 1)
-    expect(calls[0]?.headers['X-Panel-Token']).toBe('secret-token')
-    expect(calls[1]?.headers['X-Panel-Token']).toBeUndefined()
+    expect(calls[0]?.headers.Authorization).toBe('Bearer secret-token')
+    expect(calls[1]?.headers.Authorization).toBeUndefined()
+  })
+
+  it('treats a 204 from logout as success', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 204 })))
+    await expect(logout('t')).resolves.toBeUndefined()
   })
 
   it('escapes the session id in the URL', async () => {

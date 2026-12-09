@@ -29,12 +29,16 @@ const REPORT = {
       { rubric_id: 'data-sql-008-r2', criterion: 'Explains IS NULL / IS NOT NULL', score: 2, evidence_quotes: ['use IS NULL instead'], rationale: '', status: 'quote_not_found', accepted: false },
     ],
     accepted_items: 1, flagged_items: 1, question_score: null, needs_human_review: true,
-    review_reason: '1 rubric item(s) flagged by the grounding check', human_scores: { 'data-sql-008-r1': 4 },
+    review_reason: '1 rubric item(s) flagged by the grounding check', human_scores: [
+      { rubric_id: 'data-sql-008-r1', panelist: 'Asha (dummy)', score: 4, mine: true },
+      { rubric_id: 'data-sql-008-r1', panelist: 'Ben (dummy)', score: 3, mine: false },
+    ],
   }],
 }
 
 it('writes HTML snapshots of every screen', async () => {
   fakeBackend((call) => {
+    if (call.url === '/api/panel/login') return { body: { token: 't', expires_at: '2026-12-09T18:00:00Z', panelist: { username: 'panel.asha', display_name: 'Asha (dummy)' } } }
     if (call.url === '/api/sessions/s1') return { body: { session_id: 's1', role: 'data', num_questions: 2, status: 'active' } }
     if (call.url === '/api/sessions/s1/next') return { body: { done: false, question: Q } }
     if (call.url === '/api/sessions' && call.method === 'GET') return { body: [{ session_id: 'ed9db3115f2d', role: 'data', status: 'completed', created_at: '2026-12-09T10:00:00Z', num_questions: 2, questions_answered: 1, questions_needing_review: 1 }] }
@@ -49,13 +53,15 @@ it('writes HTML snapshots of every screen', async () => {
   save('interview'); view.unmount()
   view = renderAt('/panel')
   save('panel-gate')
-  await userEvent.type(screen.getByLabelText('Panel token'), 't')
-  await userEvent.click(screen.getByRole('button', { name: 'Open panel' }))
+  await userEvent.type(screen.getByLabelText('Username'), 'panel.asha')
+  await userEvent.type(screen.getByLabelText('Password'), 'dummy-password-123')
+  await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
   await screen.findByText('Open report')
   save('panel-sessions'); view.unmount()
   view = renderAt('/panel/s1')
-  await userEvent.type(screen.getByLabelText('Panel token'), 't')
-  await userEvent.click(screen.getByRole('button', { name: 'Open panel' }))
+  await userEvent.type(screen.getByLabelText('Username'), 'panel.asha')
+  await userEvent.type(screen.getByLabelText('Password'), 'dummy-password-123')
+  await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
   await screen.findByText(/Human panel decides/)
   save('report'); view.unmount()
 })

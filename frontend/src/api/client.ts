@@ -5,6 +5,7 @@
 import type {
   AnswerOut,
   HumanScoresOut,
+  LoginOut,
   NextQuestionOut,
   Role,
   SessionOut,
@@ -27,13 +28,13 @@ export class ApiError extends Error {
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT'
   body?: unknown
-  panelToken?: string
+  token?: string // a panel sign-in token, sent as Authorization: Bearer
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = {}
   if (options.body !== undefined) headers['Content-Type'] = 'application/json'
-  if (options.panelToken) headers['X-Panel-Token'] = options.panelToken
+  if (options.token) headers.Authorization = `Bearer ${options.token}`
 
   let response: Response
   try {
@@ -57,6 +58,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     if (response.status >= 500) throw unreachable()
     throw new ApiError(response.status, 'http_error', `Request failed (HTTP ${response.status}).`)
   }
+  if (response.status === 204) return undefined as T // e.g. logout: no body by design
   if (data === NOT_JSON) {
     throw new ApiError(response.status, 'bad_response', 'The server sent an unexpected reply.')
   }
@@ -95,25 +97,35 @@ export function submitAnswer(sessionId: string, qid: string, answer: string): Pr
   })
 }
 
-// ---- panel (needs the panel token) ------------------------------------------------------------
+// ---- panel sign-in ---------------------------------------------------------------------------
 
-export function listSessions(panelToken: string): Promise<SessionSummary[]> {
-  return request('/sessions', { panelToken })
+export function login(username: string, password: string): Promise<LoginOut> {
+  return request('/panel/login', { method: 'POST', body: { username, password } })
 }
 
-export function getReport(sessionId: string, panelToken: string): Promise<SessionReport> {
-  return request(`/sessions/${encodeURIComponent(sessionId)}/report`, { panelToken })
+export function logout(token: string): Promise<void> {
+  return request('/panel/logout', { method: 'POST', token })
+}
+
+// ---- panel (needs a sign-in token) ------------------------------------------------------------
+
+export function listSessions(token: string): Promise<SessionSummary[]> {
+  return request('/sessions', { token })
+}
+
+export function getReport(sessionId: string, token: string): Promise<SessionReport> {
+  return request(`/sessions/${encodeURIComponent(sessionId)}/report`, { token })
 }
 
 export function saveHumanScore(
   sessionId: string,
   rubricId: string,
   score: number | null,
-  panelToken: string,
+  token: string,
 ): Promise<HumanScoresOut> {
   return request(`/sessions/${encodeURIComponent(sessionId)}/human-scores`, {
     method: 'PUT',
     body: { scores: [{ rubric_id: rubricId, score }] },
-    panelToken,
+    token,
   })
 }

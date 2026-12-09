@@ -4,15 +4,14 @@ import { ApiError, listSessions } from '@/api/client'
 import type { SessionSummary } from '@/api/types'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { Eyebrow, PanelLayout } from '@/components/Layout'
-import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { usePanelToken } from '@/panel/PanelToken'
+import { PanelUserBar, usePanel } from '@/panel/PanelAuth'
 
 const dateFormat = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
 
 /** Panel: every interview session, newest first, with a link to its report. */
 export function PanelSessionsPage() {
-  const { token, signOut } = usePanelToken()
+  const { token, handleAuthError } = usePanel()
   const [sessions, setSessions] = useState<SessionSummary[] | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -23,20 +22,17 @@ export function PanelSessionsPage() {
         if (!cancelled) setSessions(rows)
       })
       .catch((err: unknown) => {
-        if (!cancelled) setError(err instanceof ApiError ? err.message : 'Sessions could not be loaded.')
+        if (cancelled || handleAuthError(err)) return
+        setError(err instanceof ApiError ? err.message : 'Sessions could not be loaded.')
       })
     return () => {
       cancelled = true
     }
-  }, [token])
+  }, [token, handleAuthError])
 
   return (
     <PanelLayout
-      actions={
-        <Button variant="outline" onClick={signOut} className="h-9 rounded-sm border-input-border">
-          Lock panel
-        </Button>
-      }
+      actions={<PanelUserBar />}
     >
       <div className="space-y-8">
         <div className="space-y-2">
