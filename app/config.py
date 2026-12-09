@@ -1,9 +1,9 @@
-"""Paths and settings in one place. Environment variables can override the defaults."""
+"""Paths and settings in one place. Environment variables (or .env) override the defaults."""
 
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -16,6 +16,16 @@ class Settings:
     golden_path: Path
     results_dir: Path
     embed_model: str
+    db_path: Path = PROJECT_ROOT / "artifacts" / "beacon.sqlite3"
+    colleges_path: Path = PROJECT_ROOT / "data" / "masking" / "colleges.json"
+    tech_terms_path: Path = PROJECT_ROOT / "data" / "masking" / "tech_terms.json"
+    spacy_model: str = "en_core_web_lg"
+    ollama_host: str = "http://127.0.0.1:11434"
+    ollama_model: str = "qwen2.5:7b"
+    ollama_timeout_s: float = 120.0
+    cors_origins: tuple[str, ...] = field(
+        default=("http://localhost:5173", "http://127.0.0.1:5173")
+    )
     collection_name: str = "question_bank"
 
 
@@ -38,4 +48,7 @@ def get_settings() -> Settings:
         golden_path=PROJECT_ROOT / "data" / "eval" / "retrieval_golden.json",
         results_dir=PROJECT_ROOT / "results",
         embed_model=os.getenv("BEACON_EMBED_MODEL", "sentence-transformers/all-MiniLM-L6-v2"),
+        db_path=_project_path("BEACON_DB_PATH", PROJECT_ROOT / "artifacts" / "beacon.sqlite3"),
+        ollama_host=os.getenv("OLLAMA_HOST", "http://127.0.0.1:11434"),
+        ollama_model=os.getenv("OLLAMA_MODEL", "qwen2.5:7b"),
     )

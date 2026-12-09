@@ -21,7 +21,7 @@ TASKS: dict[str, list[list[str]]] = {
         [PY, "-m", "pip", "install", "-e", ".", "--no-deps"],
     ],
     "ingest": [[PY, "scripts/ingest.py"]],
-    "run": [[sys.executable, "-c", "print('make run (API + UI) arrives in Phase 2.')"]],
+    "run": [[PY, "-m", "uvicorn", "app.api:app", "--host", "127.0.0.1", "--port", "8000"]],
     "test": [[PY, "-m", "pytest", "-m", "not slow"]],
     "test-all": [[PY, "-m", "pytest"]],
     "lint": [

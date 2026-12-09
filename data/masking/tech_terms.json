@@ -1,0 +1,21 @@
+{
+  "note": "Technical words the name/place detector (spaCy NER) wrongly tags as PERSON or LOCATION. Never applied to emails, phones, URLs or colleges. Capitalised words from the question bank are added automatically.",
+  "terms": [
+    "GIL", "CPython", "PyPy", "Python", "Java", "Kotlin", "Scala", "Rust", "Go", "Golang",
+    "Django", "Flask", "FastAPI", "Pydantic", "SQLAlchemy", "Celery", "NumPy", "Pandas",
+    "PyTorch", "TensorFlow", "Keras", "JAX", "Spark", "PySpark", "Hadoop", "Hive", "Flink",
+    "Kafka", "Airflow", "Dagster", "Prefect", "dbt", "Snowflake", "BigQuery", "Redshift",
+    "Databricks", "Postgres", "PostgreSQL", "MySQL", "SQLite", "Oracle", "MongoDB", "Redis",
+    "Cassandra", "DynamoDB", "Elasticsearch", "ChromaDB", "Pinecone", "FAISS",
+    "Docker", "Kubernetes", "Terraform", "Jenkins", "Git", "GitHub", "Linux", "Nginx",
+    "AWS", "GCP", "Azure", "Lambda", "EC2", "S3",
+    "REST", "GraphQL", "gRPC", "OAuth", "JWT", "HTTP", "HTTPS", "JSON", "YAML", "CSV",
+    "Adam", "AdamW", "SGD", "RMSprop", "ReLU", "GELU", "Softmax", "BERT", "GPT", "LLaMA",
+    "Llama", "Mistral", "Gemma", "Qwen", "Ollama", "Transformer", "Transformers", "LSTM",
+    "GRU", "CNN", "RNN", "XGBoost", "LightGBM", "CatBoost", "SMOTE", "Lasso", "Ridge",
+    "ResNet", "ImageNet", "Xavier", "He", "Bayes", "Bayesian", "Gaussian", "Markov",
+    "Euclidean", "Jaccard", "Pearson", "Spearman", "Huber", "Hessian", "Jacobian",
+    "Anthropic", "OpenAI", "Hugging Face", "HuggingFace", "LangChain", "RAG", "MLOps", "ETL", "ELT",
+    "OLAP", "OLTP", "ACID", "CAP", "BASE", "CDC", "SCD", "CTE", "MRR", "AUC", "ROC", "F1"
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "note": "Deny-list for the COLLEGE recognizer. Dummy and well-known institution names; matched case-insensitively as whole phrases.",
+  "colleges": [
+    "Anna University",
+    "IIT Madras",
+    "IIT Bombay",
+    "IIT Delhi",
+    "IIT Kanpur",
+    "IIT Kharagpur",
+    "NIT Trichy",
+    "BITS Pilani",
+    "VIT Vellore",
+    "SRM University",
+    "PSG College of Technology",
+    "Loyola College",
+    "College of Engineering Guindy",
+    "Madras Christian College",
+    "Amrita Vishwa Vidyapeetham",
+    "Sathyabama University",
+    "Delhi University",
+    "Mumbai University",
+    "Riverside Institute of Technology",
+    "Greenfield Engineering College"
+  ]
+}

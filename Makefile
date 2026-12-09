@@ -14,8 +14,9 @@ install:
 ingest:
 	$(PY) scripts/ingest.py
 
+# API only for now (http://127.0.0.1:8000/docs). The React UI is added in Phase 2b.
 run:
-	@echo "make run (API + UI) arrives in Phase 2."
+	$(PY) -m uvicorn app.api:app --host 127.0.0.1 --port 8000
 
 test:
 	$(PY) -m pytest -m "not slow"

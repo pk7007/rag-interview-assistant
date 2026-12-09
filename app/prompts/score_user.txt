@@ -1,0 +1,11 @@
+Interview question:
+$question
+
+Rubric items (score each one, using these exact ids):
+$rubric
+
+<candidate_answer>
+$answer
+</candidate_answer>
+
+Return JSON: {"items": [{"rubric_id": "...", "score": 0-5, "evidence_quotes": ["..."], "rationale": "..."}]}

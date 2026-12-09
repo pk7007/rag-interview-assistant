@@ -1,0 +1,85 @@
+"""Ask the LLM to score one masked answer against its rubric.
+
+Every reply is validated with Pydantic. If the reply is not valid (bad JSON, wrong shape,
+score out of range) or the LLM is unreachable, we retry once; after that the answer is
+marked needs_human_review and the interview carries on. The flow never crashes here.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from app.errors import LLMUnavailableError
+from app.llm.client import LLMClient
+from app.masking import MaskedText
+from app.prompts import load_prompt
+from app.retrieval.retriever import RetrievedRubric
+
+log = logging.getLogger(__name__)
+
+MAX_ATTEMPTS = 2  # first try + one retry
+
+# Remove our delimiter tags from candidate text so an answer cannot "close" the data block
+# and smuggle instructions outside it.
+_DELIMITER_RE = re.compile(r"</?\s*candidate_answer\s*>", re.IGNORECASE)
+
+
+class RubricScore(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    rubric_id: str
+    score: int = Field(ge=0, le=5)
+    evidence_quotes: list[str] = Field(default_factory=list, max_length=5)
+    rationale: str = Field(default="", max_length=1000)
+
+
+class ScoreReply(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[RubricScore] = Field(max_length=20)
+
+
+class ScoringResult(BaseModel):
+    reply: ScoreReply | None  # None when both attempts failed
+    attempts: int
+    needs_human_review: bool
+    error: str | None = None
+
+
+def sanitize_answer(text: str) -> str:
+    return _DELIMITER_RE.sub("", text)
+
+
+def build_messages(question: str, rubric: RetrievedRubric, answer: MaskedText) -> tuple[str, str]:
+    """System and user prompts. The answer goes inside <candidate_answer> delimiters."""
+    rubric_lines = "\n".join(f"- [{item.id}] {item.criterion}" for item in rubric.items)
+    user = load_prompt("score_user").substitute(
+        question=question, rubric=rubric_lines, answer=sanitize_answer(answer.text)
+    )
+    return load_prompt("score_system").template, user
+
+
+def score_answer(
+    llm: LLMClient, question: str, rubric: RetrievedRubric, answer: MaskedText
+) -> ScoringResult:
+    """Score `answer`. Only accepts MaskedText, so unmasked text cannot reach the LLM."""
+    if not isinstance(answer, MaskedText):  # belt and braces on top of the type hint
+        raise TypeError("score_answer only accepts MaskedText")
+    system, user = build_messages(question, rubric, answer)
+    schema = ScoreReply.model_json_schema()
+    error = None
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        try:
+            raw = llm.complete_json(system, user, schema)
+            reply = ScoreReply.model_validate_json(raw)
+        except LLMUnavailableError as exc:
+            error = str(exc)
+        except ValidationError as exc:
+            error = f"invalid reply: {exc.error_count()} validation error(s)"
+        else:
+            return ScoringResult(reply=reply, attempts=attempt, needs_human_review=False)
+        log.warning("scoring attempt %d for %s failed: %s", attempt, rubric.qid, error)
+    return ScoringResult(reply=None, attempts=MAX_ATTEMPTS, needs_human_review=True, error=error)

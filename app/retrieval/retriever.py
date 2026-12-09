@@ -25,7 +25,7 @@ class QuestionHit(BaseModel):
     topic: str
     difficulty: int
     question: str
-    similarity: float
+    similarity: float | None  # None when listed by filter rather than searched
 
 
 class _QuestionMeta(BaseModel):
@@ -96,6 +96,39 @@ def search_questions(
                 difficulty=meta.difficulty,
                 question=meta.question,
                 similarity=h.similarity,
+            )
+        )
+    return hits
+
+
+def _role_filter(role: Role | str | None) -> str | None:
+    return Role(role).value if role is not None else None
+
+
+def list_questions(
+    store: VectorStore,
+    role: Role | str | None = None,
+    difficulty: int | None = None,
+    exclude_ids: Collection[str] = (),
+) -> list[QuestionHit]:
+    """All questions matching the filters, sorted by id (no ranking, no query text)."""
+    filters = {
+        "kind": KIND_QUESTION,
+        "role": _role_filter(role),
+        "difficulty": difficulty,
+        "qid": {"$nin": sorted(exclude_ids)} if exclude_ids else None,
+    }
+    hits = []
+    for record in store.get(filters):
+        meta = _QuestionMeta.model_validate(record.metadata)
+        hits.append(
+            QuestionHit(
+                qid=meta.qid,
+                role=meta.role,
+                topic=meta.topic,
+                difficulty=meta.difficulty,
+                question=meta.question,
+                similarity=None,
             )
         )
     return hits
