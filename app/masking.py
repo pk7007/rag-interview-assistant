@@ -1,7 +1,8 @@
 """PII masking with Presidio. Runs before any candidate text reaches the LLM or is stored.
 
 What is masked: person names, emails, phone numbers (incl. Indian mobile formats), URLs,
-locations, and college names from a deny-list (data/masking/colleges.json).
+locations, Aadhaar/PAN/credit-card numbers, IP addresses, and college names from a
+deny-list (data/masking/colleges.json).
 Each value becomes a numbered placeholder, e.g. "<PERSON_1>"; the same value always gets
 the same placeholder within one text, so the answer still reads sensibly.
 
@@ -9,7 +10,7 @@ Fail closed: if anything goes wrong we raise MaskingError and the text goes nowh
 
 Two filters stop technical answers being destroyed (spaCy tags "Kafka", "Adam", "GIL" as
 names, and Presidio reads `self.name` as a URL):
-  - PERSON/LOCATION hits made only of known tech terms are kept (allow-list).
+  - single-word PERSON/LOCATION hits that are known tech terms are kept (allow-list).
   - URL hits are kept only if they look like real web addresses.
 Emails, phones and colleges are never allow-listed.
 """
@@ -40,6 +41,10 @@ _LABELS = {
     "URL": "URL",
     "LOCATION": "LOCATION",
     "COLLEGE": "COLLEGE",
+    "IN_AADHAAR": "ID_NUMBER",
+    "IN_PAN": "ID_NUMBER",
+    "CREDIT_CARD": "ID_NUMBER",
+    "IP_ADDRESS": "IP_ADDRESS",
 }
 SCORE_THRESHOLD = 0.4
 
@@ -49,7 +54,12 @@ _IN_MOBILE_REGEX = r"(?<!\d)(?:\+?91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}(?!\d)"
 # Labels where the allow-list may veto a hit (NER guesses). Pattern-based labels are exact.
 _ALLOW_LISTABLE = {"PERSON", "LOCATION"}
 # A bare "a.b" only counts as a URL if it ends in one of these (so `self.name` is not a URL).
-_WEB_TLDS = {"com", "org", "net", "io", "dev", "in", "co", "ai", "edu", "app", "me", "info"}
+# Not every 2-letter country code: `main.py` must not become a URL (.py is Paraguay).
+_WEB_TLDS = {
+    *("com", "org", "net", "io", "dev", "in", "co", "ai", "edu", "app", "me", "info"),
+    *("uk", "us", "ca", "au", "de", "sg", "ae", "gov", "ac", "biz", "xyz", "tech"),
+    *("site", "online", "cloud", "ly", "gg", "tv", "page", "blog"),
+}
 _WORD_RE = re.compile(r"[A-Za-z0-9+#]+")
 
 
@@ -68,6 +78,17 @@ class _Span:
     end: int
     label: str
     score: float
+    # Where the strongest detection sits. Used to number placeholders, so the same email
+    # gets the same placeholder even when a merge widened one of its spans.
+    key_start: int = -1
+    key_end: int = -1
+
+    def core(self) -> tuple[int, int]:
+        return (self.key_start, self.key_end) if self.key_start >= 0 else (self.start, self.end)
+
+    def key(self, text: str) -> tuple[str, str]:
+        start, end = self.core()
+        return self.label, text[start:end].casefold()
 
 
 def load_colleges(path: Path) -> list[str]:
@@ -104,18 +125,29 @@ def is_false_positive(label: str, value: str, allow_terms: frozenset[str]) -> bo
     if label == "URL":
         return not looks_like_web_address(value)
     if label in _ALLOW_LISTABLE:
+        # Only single-word hits ("Kafka") are vetoed. A multi-word hit ("Rahul Kumar") is
+        # always masked, even if each word happens to be in the allow-list.
         words = [w.casefold() for w in _WORD_RE.findall(value)]
-        return bool(words) and all(w in allow_terms for w in words)
+        return len(words) == 1 and words[0] in allow_terms
     return False
 
 
-def _pick_non_overlapping(spans: list[_Span]) -> list[_Span]:
-    """Keep the strongest span where detectors overlap (higher score, then longer)."""
-    kept: list[_Span] = []
-    for span in sorted(spans, key=lambda s: (-s.score, -(s.end - s.start), s.start)):
-        if all(span.end <= k.start or span.start >= k.end for k in kept):
-            kept.append(span)
-    return sorted(kept, key=lambda s: s.start)
+def _merge_overlapping(spans: list[_Span]) -> list[_Span]:
+    """Merge spans that overlap into one span covering both (label of the higher score).
+
+    Dropping the weaker of two overlapping spans would leave part of it unmasked, e.g.
+    PERSON "Anil Kumar" + LOCATION "Kumar Nagar" would leak "Nagar".
+    """
+    merged: list[_Span] = []
+    for span in sorted(spans, key=lambda s: (s.start, -s.end)):
+        if merged and span.start < merged[-1].end:
+            last = merged[-1]
+            best = last if last.score >= span.score else span
+            end = max(last.end, span.end)
+            merged[-1] = _Span(last.start, end, best.label, best.score, *best.core())
+        else:
+            merged.append(span)
+    return merged
 
 
 def replace_spans(text: str, spans: list[_Span]) -> MaskedText:
@@ -124,9 +156,8 @@ def replace_spans(text: str, spans: list[_Span]) -> MaskedText:
     counts: dict[str, int] = {}
     pieces: list[str] = []
     cursor = 0
-    for span in _pick_non_overlapping(spans):
-        value = text[span.start : span.end].casefold()
-        key = (span.label, value)
+    for span in _merge_overlapping(spans):
+        key = span.key(text)
         if key not in numbering:
             counts[span.label] = counts.get(span.label, 0) + 1
             numbering[key] = f"<{span.label}_{counts[span.label]}>"
@@ -159,6 +190,10 @@ class Masker:
         import spacy
         from presidio_analyzer import AnalyzerEngine, Pattern, PatternRecognizer
         from presidio_analyzer.nlp_engine import NlpEngineProvider
+        from presidio_analyzer.predefined_recognizers import (
+            InAadhaarRecognizer,
+            InPanRecognizer,
+        )
 
         # Presidio silently downloads a missing spaCy model (and spaCy then calls sys.exit on
         # failure). We never want surprise downloads, so require it to be installed already.
@@ -181,6 +216,9 @@ class Masker:
                 patterns=[Pattern(name="indian mobile", regex=_IN_MOBILE_REGEX, score=0.85)],
             )
         )
+        # Indian ID numbers are not in Presidio's default (country-neutral) set.
+        analyzer.registry.add_recognizer(InAadhaarRecognizer())
+        analyzer.registry.add_recognizer(InPanRecognizer())
         return analyzer
 
     def mask(self, text: str) -> MaskedText:

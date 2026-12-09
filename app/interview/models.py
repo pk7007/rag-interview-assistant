@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from uuid import uuid4
 
+from sqlalchemy import UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 
@@ -24,6 +25,7 @@ class SessionStatus(StrEnum):
 
 class TurnStatus(StrEnum):
     ASKED = "asked"
+    SCORING = "scoring"  # an answer was received and is being scored (blocks a 2nd submit)
     ANSWERED = "answered"
 
 
@@ -38,6 +40,9 @@ class InterviewSession(SQLModel, table=True):
 
 
 class Turn(SQLModel, table=True):
+    # Two requests racing to add "question 3" cannot both succeed.
+    __table_args__ = (UniqueConstraint("session_id", "position"),)
+
     id: int | None = Field(default=None, primary_key=True)
     session_id: str = Field(foreign_key="interviewsession.id", index=True)
     position: int  # 1-based order within the session
@@ -49,7 +54,8 @@ class Turn(SQLModel, table=True):
     masked_answer: str | None = None
     mask_counts_json: str | None = None  # e.g. {"PERSON": 1}; counts only, never values
     grounded_items_json: str | None = None  # list of GroundedItem as JSON
-    question_score: float | None = None  # mean of ACCEPTED rubric scores
+    # mean rubric score, only when EVERY rubric item passed grounding; else None (human review)
+    question_score: float | None = None
     needs_human_review: bool = False
     review_reason: str | None = None
     asked_at: datetime = Field(default_factory=_now)

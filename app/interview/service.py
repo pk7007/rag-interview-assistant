@@ -15,7 +15,9 @@ import random
 from datetime import UTC, datetime
 from statistics import mean
 
-from sqlmodel import Session, select
+from sqlalchemy import update
+from sqlalchemy.exc import IntegrityError
+from sqlmodel import Session, col, select
 
 from app.errors import AnswerMismatchError, InterviewCompleteError, SessionNotFoundError
 from app.interview.models import InterviewSession, SessionStatus, Turn, TurnStatus
@@ -30,6 +32,8 @@ from app.scoring.grounding import GroundedItem, check_grounding
 from app.scoring.scorer import score_answer
 
 log = logging.getLogger(__name__)
+
+_OPEN = {TurnStatus.ASKED.value, TurnStatus.SCORING.value}  # the current, unfinished question
 
 
 class InterviewService:
@@ -72,7 +76,7 @@ class InterviewService:
         """The open question (asking it again if unanswered), a new one, or None when done."""
         session = self.get_session(session_id)
         turns = self._turns(session_id)
-        open_turn = next((t for t in turns if t.status == TurnStatus.ASKED.value), None)
+        open_turn = next((t for t in turns if t.status in _OPEN), None)
         if open_turn is not None:
             return open_turn
         if session.status == SessionStatus.COMPLETED.value:
@@ -104,10 +108,27 @@ class InterviewService:
             difficulty=hit.difficulty,
         )
         self.db.add(turn)
-        self.db.commit()
+        try:
+            self.db.commit()
+        except IntegrityError:  # a parallel request added this position first: reuse it
+            self.db.rollback()
+            return next(t for t in self._turns(session_id) if t.status in _OPEN)
         self.db.refresh(turn)
         log.info("session %s asked %s (position %d)", session_id, hit.qid, turn.position)
         return turn
+
+    def _claim(self, turn: Turn) -> None:
+        """Atomically move the turn from ASKED to SCORING, so a second submit gets a 409."""
+        claim = (
+            update(Turn)
+            .where(col(Turn.id) == turn.id, col(Turn.status) == TurnStatus.ASKED.value)
+            .values(status=TurnStatus.SCORING.value)
+        )
+        claimed = self.db.execute(claim).rowcount == 1  # type: ignore[attr-defined]
+        self.db.commit()
+        if not claimed:
+            raise AnswerMismatchError(f"question {turn.qid!r} was already answered")
+        self.db.refresh(turn)
 
     def submit_answer(self, session_id: str, qid: str, answer: str) -> Turn:
         session = self.get_session(session_id)
@@ -120,8 +141,15 @@ class InterviewService:
             raise AnswerMismatchError(f"question {qid!r} is not the open question")
 
         masked = self.masker.mask(answer)  # raises MaskingError -> nothing stored or sent
-        rubric = get_rubric(self.store, turn.qid)
-        result = score_answer(self.llm, turn.question, rubric, masked)
+        self._claim(turn)
+        try:
+            rubric = get_rubric(self.store, turn.qid)
+            result = score_answer(self.llm, turn.question, rubric, masked)
+        except Exception:  # put the question back so the candidate can resubmit
+            turn.status = TurnStatus.ASKED.value
+            self.db.add(turn)
+            self.db.commit()
+            raise
 
         items: list[GroundedItem] = []
         reason = None
@@ -132,12 +160,15 @@ class InterviewService:
             flagged = [i.rubric_id for i in items if not i.accepted]
             if flagged:
                 reason = f"{len(flagged)} rubric item(s) flagged by the grounding check"
-        accepted_scores = [i.score for i in items if i.accepted and i.score is not None]
+        # A question score only when every rubric item is grounded. A partial mean would
+        # be biased (and would steer the next question's difficulty), so leave it to a human.
+        fully_grounded = bool(items) and reason is None
 
         turn.masked_answer = masked.text
         turn.mask_counts_json = json.dumps(masked.counts)
         turn.grounded_items_json = json.dumps([i.model_dump(mode="json") for i in items])
-        turn.question_score = round(mean(accepted_scores), 2) if accepted_scores else None
+        scores = [i.score for i in items if i.score is not None]
+        turn.question_score = round(mean(scores), 2) if fully_grounded and scores else None
         turn.needs_human_review = reason is not None
         turn.review_reason = reason
         turn.status = TurnStatus.ANSWERED.value
@@ -160,5 +191,13 @@ class InterviewService:
         return turn
 
     def report(self, session_id: str) -> SessionReport:
-        session = self.get_session(session_id)
-        return build_report(session, self._turns(session_id))
+        return session_report(self.db, session_id)
+
+
+def session_report(db: Session, session_id: str) -> SessionReport:
+    """The panel report. Needs only the database (no models), so it is cheap to serve."""
+    session = db.get(InterviewSession, session_id)
+    if session is None:
+        raise SessionNotFoundError(f"no session {session_id!r}")
+    turns = db.exec(select(Turn).where(Turn.session_id == session_id).order_by(Turn.position))
+    return build_report(session, list(turns))

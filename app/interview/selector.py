@@ -57,6 +57,7 @@ def pick_next_question(
         candidates = list_questions(store, role=role, difficulty=difficulty, exclude_ids=asked_ids)
         if not candidates:
             continue
+        candidates.sort(key=lambda c: c.qid)  # same seed -> same pick, whatever the store order
         fresh = [c for c in candidates if c.topic not in covered_topics]
         return rng.choice(fresh or candidates)
     return None

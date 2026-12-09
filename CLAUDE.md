@@ -24,7 +24,7 @@ Commit in small steps with clear messages. Never push unless I ask.
 Commands
 make install: install pinned dependencies (requirements.txt)
 make ingest: build the ChromaDB knowledge base from data/question_bank.json
-make run: API and UI locally (placeholder until Phase 2)
+make run: start the FastAPI backend on 127.0.0.1:8000 (the React UI arrives in Phase 2b; scoring needs Ollama running)
 make test, make lint: pytest and ruff (make test-all also runs the slow real-model test)
 make eval: retrieval evaluation now (writes results/retrieval.json); scoring eval from Phase 3
 No make on Windows: python tasks.py <target> runs the same commands.
@@ -56,5 +56,5 @@ Phase status
 Update this after each phase.
 
 [x] Phase 1: Knowledge base and retrieval (2026-12-08; awaiting your review)
-[ ] Phase 2: Interview flow
+[~] Phase 2: Interview flow (2a backend done 2026-12-09, awaiting your review; 2b React front end not started)
 [ ] Phase 3: Evaluate and hand over

@@ -5,6 +5,9 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
+
+from app.errors import ConfigError
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -41,6 +44,23 @@ def _project_path(env_var: str, default: Path) -> Path:
     return path
 
 
+_LOOPBACK = {"127.0.0.1", "localhost", "::1"}
+
+
+def _local_llm_host(host: str) -> str:
+    """Masked answers must stay on this machine, so the LLM host must be loopback.
+
+    Set BEACON_ALLOW_REMOTE_LLM=1 to opt in to a remote host deliberately.
+    """
+    name = urlsplit(host if "://" in host else f"http://{host}").hostname or ""
+    if name not in _LOOPBACK and os.getenv("BEACON_ALLOW_REMOTE_LLM") != "1":
+        raise ConfigError(
+            f"OLLAMA_HOST must be a local address (got host {name!r}); "
+            "set BEACON_ALLOW_REMOTE_LLM=1 to allow a remote one"
+        )
+    return host
+
+
 def get_settings() -> Settings:
     return Settings(
         bank_path=_project_path("BEACON_BANK_PATH", PROJECT_ROOT / "data" / "question_bank.json"),
@@ -49,6 +69,6 @@ def get_settings() -> Settings:
         results_dir=PROJECT_ROOT / "results",
         embed_model=os.getenv("BEACON_EMBED_MODEL", "sentence-transformers/all-MiniLM-L6-v2"),
         db_path=_project_path("BEACON_DB_PATH", PROJECT_ROOT / "artifacts" / "beacon.sqlite3"),
-        ollama_host=os.getenv("OLLAMA_HOST", "http://127.0.0.1:11434"),
+        ollama_host=_local_llm_host(os.getenv("OLLAMA_HOST", "http://127.0.0.1:11434")),
         ollama_model=os.getenv("OLLAMA_MODEL", "qwen2.5:7b"),
     )

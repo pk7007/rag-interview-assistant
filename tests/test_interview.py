@@ -207,3 +207,85 @@ def test_masking_failure_stores_nothing(
     assert llm.calls == []  # nothing reached the LLM
     db.refresh(turn)
     assert turn.masked_answer is None and turn.status == "asked"
+
+
+# ---- review fixes ------------------------------------------------------------------------------
+
+
+def test_second_submit_while_scoring_is_rejected(
+    db: Session, fake_store: VectorStore, masker: Masker
+) -> None:
+    """Simulates a double-click: a 2nd submit arrives while the 1st is still being scored."""
+    holder: dict[str, object] = {}
+    good = grounded_reply(4)
+
+    def submit_again_meanwhile(system: str, user: str, schema: dict) -> str:  # type: ignore[type-arg]
+        with pytest.raises(AnswerMismatchError):
+            service.submit_answer(holder["sid"], holder["qid"], "Second copy of my answer.")  # type: ignore[arg-type]
+        return good(system, user, schema)
+
+    service = _service(db, fake_store, masker, [submit_again_meanwhile])
+    session = service.start_session(Role.DATA, num_questions=2)
+    turn = service.next_question(session.id)
+    assert turn is not None
+    holder.update(sid=session.id, qid=turn.qid)
+    result = service.submit_answer(session.id, turn.qid, "Window functions keep every row.")
+    assert result.question_score == 4  # the first submit still completes normally
+
+
+def test_question_being_scored_is_still_the_open_question(
+    db: Session, fake_store: VectorStore, masker: Masker
+) -> None:
+    seen: dict[str, object] = {}
+
+    def peek(system: str, user: str, schema: dict) -> str:  # type: ignore[type-arg]
+        seen["open"] = service.next_question(seen["sid"])  # type: ignore[arg-type]
+        return grounded_reply(4)(system, user, schema)
+
+    service = _service(db, fake_store, masker, [peek])
+    session = service.start_session(Role.DATA, num_questions=2)
+    seen["sid"] = session.id
+    turn = service.next_question(session.id)
+    assert turn is not None
+    service.submit_answer(session.id, turn.qid, "Window functions keep every row.")
+    assert seen["open"] is not None and seen["open"].qid == turn.qid  # type: ignore[attr-defined]
+
+
+def test_crash_during_scoring_reopens_the_question(
+    db: Session, fake_store: VectorStore, masker: Masker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import app.interview.service as service_module
+
+    def broken_rubric(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("store went away")
+
+    service = _service(db, fake_store, masker, [grounded_reply(4)])
+    session = service.start_session(Role.DATA, num_questions=1)
+    turn = service.next_question(session.id)
+    assert turn is not None
+    monkeypatch.setattr(service_module, "get_rubric", broken_rubric)
+    with pytest.raises(RuntimeError):
+        service.submit_answer(session.id, turn.qid, "Window functions keep every row.")
+    monkeypatch.undo()
+    result = service.submit_answer(session.id, turn.qid, "Window functions keep every row.")
+    assert result.question_score == 4  # the candidate could answer again
+
+
+def test_partly_flagged_answer_gets_no_question_score(
+    db: Session, fake_store: VectorStore, masker: Masker
+) -> None:
+    """One good item + one invented quote: no partial mean, difficulty does not move."""
+
+    def half_grounded(system: str, user: str, schema: dict) -> str:  # type: ignore[type-arg]
+        reply = json.loads(grounded_reply(5)(system, user, schema))
+        reply["items"][-1]["evidence_quotes"] = ["words never said here"]
+        return json.dumps(reply)
+
+    service = _service(db, fake_store, masker, [half_grounded])
+    session = service.start_session(Role.DATA, num_questions=2, start_difficulty=2)
+    turn = service.next_question(session.id)
+    assert turn is not None
+    result = service.submit_answer(session.id, turn.qid, "Window functions keep every row.")
+    assert result.needs_human_review
+    assert result.question_score is None
+    assert service.get_session(session.id).current_difficulty == 2

@@ -50,7 +50,16 @@ class ScoringResult(BaseModel):
 
 
 def sanitize_answer(text: str) -> str:
-    return _DELIMITER_RE.sub("", text)
+    """Strip delimiter tags until none are left.
+
+    One pass is not enough: removing the inner tag from `</candidate_</candidate_answer>answer>`
+    leaves a working `</candidate_answer>`, so we repeat until the text stops changing.
+    """
+    while True:
+        cleaned = _DELIMITER_RE.sub("", text)
+        if cleaned == text:
+            return cleaned
+        text = cleaned
 
 
 def build_messages(question: str, rubric: RetrievedRubric, answer: MaskedText) -> tuple[str, str]:
@@ -79,6 +88,8 @@ def score_answer(
             error = str(exc)
         except ValidationError as exc:
             error = f"invalid reply: {exc.error_count()} validation error(s)"
+        except Exception as exc:  # any other client failure: never crash the interview
+            error = f"unexpected LLM client error ({type(exc).__name__})"
         else:
             return ScoringResult(reply=reply, attempts=attempt, needs_human_review=False)
         log.warning("scoring attempt %d for %s failed: %s", attempt, rubric.qid, error)

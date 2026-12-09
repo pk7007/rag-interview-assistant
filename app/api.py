@@ -7,15 +7,17 @@ The candidate-facing endpoints never return scores; scores appear only in the re
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator
+from collections.abc import Awaitable, Callable, Iterator
 from functools import lru_cache
+from pathlib import Path
 from typing import Annotated, Literal
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, SQLModel, create_engine
 
@@ -23,15 +25,17 @@ from app.config import Settings, get_settings
 from app.errors import (
     AnswerMismatchError,
     BeaconError,
+    ConfigError,
     EmbedderMismatchError,
     IndexNotBuiltError,
     InterviewCompleteError,
     MaskingError,
+    ReportDataError,
     SessionNotFoundError,
     UnknownQuestionError,
 )
 from app.interview.models import SessionStatus, Turn
-from app.interview.service import InterviewService
+from app.interview.service import InterviewService, session_report
 from app.kb.loader import load_bank
 from app.kb.schema import Role
 from app.llm.client import LLMClient, OllamaClient
@@ -59,7 +63,7 @@ class SessionOut(BaseModel):
     session_id: str
     role: Role
     num_questions: int
-    status: str
+    status: SessionStatus
 
 
 class QuestionOut(BaseModel):
@@ -80,7 +84,10 @@ class AnswerRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     qid: str = Field(min_length=1, max_length=64)
-    answer: str = Field(min_length=1, max_length=MAX_ANSWER_CHARS)
+    # strip_whitespace: an answer of only spaces counts as empty and is rejected
+    answer: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_ANSWER_CHARS)
+    ]
 
 
 class AnswerOut(BaseModel):
@@ -95,16 +102,18 @@ class AnswerOut(BaseModel):
 
 
 @lru_cache(maxsize=1)
-def _engine(db_url: str) -> Engine:
-    engine = create_engine(db_url, connect_args={"check_same_thread": False})
+def _engine(db_path: Path) -> Engine:
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    # timeout: wait up to 15 s for a lock instead of failing at once when two requests write
+    engine = create_engine(
+        f"sqlite:///{db_path}", connect_args={"check_same_thread": False, "timeout": 15}
+    )
     SQLModel.metadata.create_all(engine)
     return engine
 
 
 def get_db() -> Iterator[Session]:
-    settings = get_settings()
-    settings.db_path.parent.mkdir(parents=True, exist_ok=True)
-    with Session(_engine(f"sqlite:///{settings.db_path}")) as session:
+    with Session(_engine(get_settings().db_path)) as session:
         yield session
 
 
@@ -153,18 +162,36 @@ _STATUS: list[tuple[type[BeaconError], int, str]] = [
     (MaskingError, 503, "masking_unavailable"),
     (IndexNotBuiltError, 503, "index_not_built"),
     (EmbedderMismatchError, 503, "index_not_built"),
+    (ConfigError, 503, "config_error"),
+    (ReportDataError, 500, "report_data_error"),
 ]
+
+
+def _error(status: int, code: str, message: str) -> JSONResponse:
+    """Every error body has the same shape: {"error": code, "message": text}."""
+    return JSONResponse(status_code=status, content={"error": code, "message": message})
 
 
 async def _beacon_error_handler(request: Request, exc: Exception) -> JSONResponse:
     for exc_type, status, code in _STATUS:
         if isinstance(exc, exc_type):
             # Our exception messages contain ids only, never candidate text.
-            return JSONResponse(status_code=status, content={"error": code, "message": str(exc)})
-    log.exception("unexpected app error")
-    return JSONResponse(
-        status_code=500, content={"error": "internal_error", "message": "Something went wrong."}
-    )
+            return _error(status, code, str(exc))
+    return _unexpected(exc)
+
+
+async def _validation_error_handler(request: Request, exc: Exception) -> JSONResponse:
+    # FastAPI's default 422 echoes the submitted values (an answer could contain PII).
+    # Report only which fields were wrong.
+    errors = exc.errors() if isinstance(exc, RequestValidationError) else []
+    fields = sorted({".".join(str(p) for p in e.get("loc", ())[1:]) or "body" for e in errors})
+    return _error(422, "invalid_request", f"invalid or missing field(s): {', '.join(fields)}")
+
+
+def _unexpected(exc: Exception) -> JSONResponse:
+    # Type name only: the exception text or its cause could contain candidate text.
+    log.error("unexpected error: %s", type(exc).__name__)
+    return _error(500, "internal_error", "Something went wrong.")
 
 
 # ---- app ----------------------------------------------------------------------------------------
@@ -184,6 +211,18 @@ def _question_out(turn: Turn, total: int) -> QuestionOut:
 def create_app() -> FastAPI:
     load_dotenv()  # reads .env if present (the app may; Claude never opens it)
     app = FastAPI(title="Interview Beacon API", version="0.2.0")
+
+    # Catches anything unexpected INSIDE the CORS layer (added below, so it wraps this one).
+    # Without it, a crash is answered outside CORS and the browser only sees a CORS error.
+    @app.middleware("http")
+    async def catch_unexpected(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        try:
+            return await call_next(request)
+        except Exception as exc:
+            return _unexpected(exc)
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(get_settings().cors_origins),
@@ -191,6 +230,7 @@ def create_app() -> FastAPI:
         allow_headers=["Content-Type"],
     )
     app.add_exception_handler(BeaconError, _beacon_error_handler)
+    app.add_exception_handler(RequestValidationError, _validation_error_handler)
 
     @app.get("/health")
     def health() -> dict[str, str]:
@@ -218,8 +258,9 @@ def create_app() -> FastAPI:
         return AnswerOut(position=turn.position, session_complete=complete)
 
     @app.get("/sessions/{session_id}/report")
-    def report(session_id: str, service: ServiceDep) -> SessionReport:
-        return service.report(session_id)
+    def report(session_id: str, db: Annotated[Session, Depends(get_db)]) -> SessionReport:
+        # Database only: the report must load even if the index or the LLM is down.
+        return session_report(db, session_id)
 
     return app
 

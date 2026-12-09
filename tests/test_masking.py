@@ -130,3 +130,47 @@ def test_analyzer_error_fails_closed(masker: Masker, monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(masker._analyzer, "analyze", boom)
     with pytest.raises(MaskingError):
         masker.mask("Rahul Sharma wrote this")
+
+
+# ---- review fixes ------------------------------------------------------------------------------
+
+
+def test_partial_overlap_masks_the_union() -> None:
+    # PERSON "Anil Kumar" + LOCATION "Kumar Nagar": dropping either would leak a word.
+    text = "I am Anil Kumar Nagar resident"
+    spans = [_Span(5, 15, "PERSON", 0.85), _Span(10, 21, "LOCATION", 0.6)]
+    masked = replace_spans(text, spans)
+    assert masked.text == "I am <PERSON_1> resident"
+    assert "Nagar" not in masked.text and "Anil" not in masked.text
+
+
+def test_merged_span_keeps_numbering_of_strongest_detection() -> None:
+    text = "Email a@x.com or a@x.com"
+    spans = [_Span(0, 13, "PERSON", 0.85), _Span(6, 13, "EMAIL", 1.0), _Span(17, 24, "EMAIL", 1.0)]
+    assert replace_spans(text, spans).text == "<EMAIL_1> or <EMAIL_1>"
+
+
+def test_multi_word_name_of_allow_listed_words_is_still_masked() -> None:
+    allow = frozenset({"kafka", "spark"})
+    assert is_false_positive("PERSON", "Spark", allow)
+    assert not is_false_positive("PERSON", "Kafka Spark", allow)
+
+
+@pytest.mark.parametrize("value", ["priya.co.uk", "portfolio.xyz"])
+def test_more_web_tlds(value: str) -> None:
+    assert looks_like_web_address(value)
+
+
+def test_python_file_name_is_not_a_url() -> None:
+    assert not looks_like_web_address("main.py")
+
+
+@pytest.mark.parametrize(
+    ("text", "secret"),
+    [
+        ("My PAN is ABCPE1234F, please note.", "ABCPE1234F"),
+        ("Server was at 192.168.10.25 during the outage.", "192.168.10.25"),
+    ],
+)
+def test_ids_and_ip_addresses_are_masked(masker: Masker, text: str, secret: str) -> None:
+    assert secret not in masker.mask(text).text

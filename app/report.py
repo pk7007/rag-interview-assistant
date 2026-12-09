@@ -9,14 +9,16 @@ import json
 from datetime import datetime
 from statistics import mean
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, ValidationError
 
+from app.errors import ReportDataError
 from app.interview.models import InterviewSession, Turn
 from app.scoring.grounding import GroundedItem
 
 NOTICE = (
-    "AI-assisted first-round notes. Scores are suggestions grounded in quoted evidence; "
-    "flagged items were not counted. A human panel makes every hiring decision."
+    "AI-assisted first-round notes. Scores are suggestions grounded in quoted evidence. "
+    "A question gets a score only if every rubric item passed the grounding check; "
+    "otherwise it is marked for human review. A human panel makes every hiring decision."
 )
 
 
@@ -65,7 +67,10 @@ class SessionReport(BaseModel):
 def _items(turn: Turn) -> list[GroundedItem]:
     if not turn.grounded_items_json:
         return []
-    return [GroundedItem.model_validate(i) for i in json.loads(turn.grounded_items_json)]
+    try:
+        return [GroundedItem.model_validate(i) for i in json.loads(turn.grounded_items_json)]
+    except (ValueError, TypeError, ValidationError) as exc:
+        raise ReportDataError(f"stored scores for turn {turn.id} are unreadable") from exc
 
 
 def _question_report(turn: Turn) -> QuestionReport:

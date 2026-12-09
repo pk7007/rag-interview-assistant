@@ -16,7 +16,8 @@ from pydantic import BaseModel, ConfigDict, computed_field
 from app.retrieval.retriever import RetrievedRubric
 from app.scoring.scorer import ScoreReply
 
-MIN_QUOTE_CHARS = 3  # a 1-2 character "quote" would match almost any answer
+# A quote must be at least 3 words: "the" or "a hash" would match almost any answer.
+MIN_QUOTE_WORDS = 3
 
 
 class Status(StrEnum):
@@ -51,7 +52,7 @@ def normalise(text: str) -> str:
 
 def quote_in_answer(quote: str, normalised_answer: str) -> bool:
     q = normalise(quote)
-    return len(q) >= MIN_QUOTE_CHARS and q in normalised_answer
+    return len(q.split()) >= MIN_QUOTE_WORDS and q in normalised_answer
 
 
 def check_grounding(
@@ -70,6 +71,7 @@ def check_grounding(
             status = Status.DUPLICATE
         elif not all(quote_in_answer(q, answer) for q in scored.evidence_quotes):
             status = Status.QUOTE_NOT_FOUND
+        # (all() of an empty list is True, so a quote-less item reaches this check.)
         elif scored.score > 0 and not scored.evidence_quotes:
             status = Status.NO_EVIDENCE
         else:

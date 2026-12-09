@@ -107,3 +107,44 @@ def test_cors_allows_only_local_frontend(client: TestClient) -> None:
         headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "GET"},
     )
     assert "access-control-allow-origin" not in bad.headers
+
+
+# ---- review fixes ------------------------------------------------------------------------------
+
+
+def test_whitespace_only_answer_is_rejected(client: TestClient) -> None:
+    sid = _start(client)
+    qid = client.get(f"/sessions/{sid}/next").json()["question"]["qid"]
+    r = client.post(f"/sessions/{sid}/answers", json={"qid": qid, "answer": "   \n\t "})
+    assert r.status_code == 422
+
+
+def test_422_body_does_not_echo_the_answer(client: TestClient) -> None:
+    sid = _start(client)
+    secret = "priya@example.com " * 400  # too long, so it fails validation
+    r = client.post(f"/sessions/{sid}/answers", json={"qid": "q", "answer": secret})
+    assert r.status_code == 422
+    assert r.json()["error"] == "invalid_request"
+    assert "priya@example.com" not in r.text
+    assert "answer" in r.json()["message"]
+
+
+def test_unexpected_error_is_500_with_cors_headers(client: TestClient) -> None:
+    app.dependency_overrides[get_store] = lambda: object()  # breaks question selection
+    sid = _start(client)
+    r = client.get(f"/sessions/{sid}/next", headers={"Origin": "http://localhost:5173"})
+    assert r.status_code == 500
+    assert r.json() == {"error": "internal_error", "message": "Something went wrong."}
+    assert r.headers.get("access-control-allow-origin") == "http://localhost:5173"
+
+
+def test_report_needs_only_the_database(client: TestClient) -> None:
+    sid = _start(client)
+
+    def no_index() -> None:
+        raise AssertionError("the report must not load the vector store")
+
+    app.dependency_overrides[get_store] = no_index
+    r = client.get(f"/sessions/{sid}/report")
+    assert r.status_code == 200
+    assert r.json()["summary"]["questions_answered"] == 0

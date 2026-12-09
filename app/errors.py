@@ -53,3 +53,11 @@ class InterviewCompleteError(BeaconError):
 
 class AnswerMismatchError(BeaconError):
     """The answer does not belong to the question currently open in this session."""
+
+
+class ReportDataError(BeaconError):
+    """Stored scoring data for a turn could not be read back (corrupted row)."""
+
+
+class ConfigError(BeaconError):
+    """A setting is unsafe or invalid (e.g. a remote LLM host without opt-in)."""
