@@ -1,7 +1,7 @@
 """HTTP API (FastAPI). The only place where module exceptions become HTTP errors.
 
-Run locally with `make run` (binds to 127.0.0.1 only: single-user prototype, no auth).
-The candidate-facing endpoints never return scores; scores appear only in the report.
+Run locally with `make run` (binds to 127.0.0.1 only). Candidate endpoints need no auth and
+never return scores; the panel routes in app/api_panel.py need the panel token.
 """
 
 from __future__ import annotations

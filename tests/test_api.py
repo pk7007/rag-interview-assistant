@@ -6,6 +6,7 @@ from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx import Response
 from sqlmodel import Session
 
 from app.api import app, get_db, get_llm, get_masker_dep, get_store
@@ -14,7 +15,7 @@ from app.masking import Masker
 from app.retrieval.store import VectorStore
 from tests.conftest import grounded_reply
 
-PANEL = {"X-Panel-Token": "test-panel-token"}
+PANEL = {"X-Panel-Token": "test-panel-token-0123456789abcdef"}  # >= 24 chars
 
 
 @pytest.fixture
@@ -196,6 +197,16 @@ def test_panel_routes_fail_closed_without_configured_token(
     r = client.get(f"/sessions/{sid}/report", headers=PANEL)
     assert r.status_code == 503
     assert r.json()["error"] == "config_error"
+    assert "BEACON_PANEL_TOKEN" not in r.text  # the caller learns nothing about the setup
+
+
+def test_short_panel_token_disables_the_panel(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sid = _start(client)
+    monkeypatch.setenv("BEACON_PANEL_TOKEN", "short")
+    r = client.get(f"/sessions/{sid}/report", headers={"X-Panel-Token": "short"})
+    assert r.status_code == 503
 
 
 def test_candidate_session_info_has_no_scores(client: TestClient) -> None:
@@ -238,16 +249,59 @@ def test_human_scores_round_trip(client: TestClient) -> None:
 @pytest.mark.parametrize(
     "score_item",
     [
-        {"rubric_id": "data-sql-999-r1", "score": 3},  # not a rubric item of this session
-        {"rubric_id": "QID-r1", "score": 6},  # out of range
+        ({"rubric_id": "data-sql-999-r1", "score": 3}, "invalid_human_score"),  # not this session
+        ({"rubric_id": "QID-r1", "score": 6}, "invalid_request"),  # out of range
+        ({"rubric_id": "QID-r1", "score": True}, "invalid_request"),  # not an int
+        ({"rubric_id": "QID-r1", "score": 3.0}, "invalid_request"),  # not an int
+        ({"rubric_id": "QID-r1", "score": 3, "note": "x"}, "invalid_request"),  # unknown field
     ],
 )
-def test_bad_human_scores_rejected(client: TestClient, score_item: dict[str, object]) -> None:
+def test_bad_human_scores_rejected(
+    client: TestClient, score_item: tuple[dict[str, object], str]
+) -> None:
     sid = _start(client)
     qid = _answer_one(client, sid)
-    item = {**score_item, "rubric_id": str(score_item["rubric_id"]).replace("QID", qid)}
+    raw, code = score_item
+    item = {**raw, "rubric_id": str(raw["rubric_id"]).replace("QID", qid)}
     r = client.put(f"/sessions/{sid}/human-scores", json={"scores": [item]}, headers=PANEL)
     assert r.status_code == 422
+    assert r.json()["error"] == code
+
+
+def test_human_scores_update_batch_and_duplicates(client: TestClient) -> None:
+    sid = _start(client)
+    qid = _answer_one(client, sid)
+    r1, r2 = f"{qid}-r1", f"{qid}-r2"
+
+    def put(scores: list[dict[str, object]]) -> Response:
+        return client.put(f"/sessions/{sid}/human-scores", json={"scores": scores}, headers=PANEL)
+
+    assert put([{"rubric_id": r1, "score": 3}, {"rubric_id": r2, "score": 1}]).status_code == 200
+    # updating an existing score goes through the upsert, not a second insert
+    assert put([{"rubric_id": r1, "score": 4}, {"rubric_id": r2, "score": None}]).json() == {
+        "human_scores": {r1: 4}
+    }
+    dup = put([{"rubric_id": r1, "score": 2}, {"rubric_id": r1, "score": 5}])
+    assert dup.status_code == 422 and dup.json()["error"] == "invalid_human_score"
+
+
+def test_human_scores_cannot_cross_sessions(client: TestClient) -> None:
+    sid_a = _start(client)
+    qid = _answer_one(client, sid_a)
+    sid_b = _start(client)  # same question bank, but nothing answered yet
+    r = client.put(
+        f"/sessions/{sid_b}/human-scores",
+        json={"scores": [{"rubric_id": f"{qid}-r1", "score": 3}]},
+        headers=PANEL,
+    )
+    assert r.status_code == 422
+
+
+def test_session_list_paginates(client: TestClient) -> None:
+    for _ in range(3):
+        _start(client)
+    assert len(client.get("/sessions?limit=2", headers=PANEL).json()) == 2
+    assert client.get("/sessions?limit=0", headers=PANEL).status_code == 422
 
 
 def test_cors_allows_panel_header(client: TestClient) -> None:

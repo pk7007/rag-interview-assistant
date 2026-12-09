@@ -7,11 +7,12 @@ them into HTTP responses.
 
 from __future__ import annotations
 
+import logging
 import secrets
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi import APIRouter, Depends, Header, Query
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from sqlmodel import Session
 
 from app.config import get_settings
@@ -20,12 +21,23 @@ from app.errors import ConfigError, PanelAuthError
 from app.interview.panel import SessionSummary, list_sessions, save_human_scores, session_report
 from app.report import SessionReport
 
+log = logging.getLogger(__name__)
+
+# A short token can be guessed by trying many; 24+ characters (e.g. secrets.token_urlsafe(32))
+# makes guessing impractical even without a rate limit.
+MIN_PANEL_TOKEN_LEN = 24
+
 
 def require_panel(x_panel_token: Annotated[str | None, Header()] = None) -> None:
     """Allow the request only with the right panel token. Fails closed if none is set."""
     expected = get_settings().panel_token
-    if expected is None:
-        raise ConfigError("panel access is not configured: set BEACON_PANEL_TOKEN in .env")
+    if expected is None or len(expected) < MIN_PANEL_TOKEN_LEN:
+        # Details go to the server log only; the caller learns nothing about the setup.
+        log.warning(
+            "panel disabled: BEACON_PANEL_TOKEN is unset or shorter than %d characters",
+            MIN_PANEL_TOKEN_LEN,
+        )
+        raise ConfigError("panel access is not available")
     # compare_digest: the comparison takes the same time however many characters match
     if x_panel_token is None or not secrets.compare_digest(
         x_panel_token.encode(), expected.encode()
@@ -37,7 +49,8 @@ class HumanScoreIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     rubric_id: str = Field(min_length=1, max_length=80)
-    score: int | None = Field(ge=0, le=5)  # None clears the score
+    # StrictInt: `true` or `3.0` are rejected, not quietly stored as 1 or 3. None clears it.
+    score: StrictInt | None = Field(ge=0, le=5)
 
 
 class HumanScoresRequest(BaseModel):
@@ -55,8 +68,12 @@ router = APIRouter(dependencies=[Depends(require_panel)], tags=["panel"])
 
 
 @router.get("/sessions")
-def sessions(db: DbDep) -> list[SessionSummary]:
-    return list_sessions(db)
+def sessions(
+    db: DbDep,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> list[SessionSummary]:
+    return list_sessions(db, limit=limit, offset=offset)
 
 
 @router.get("/sessions/{session_id}/report")

@@ -10,6 +10,8 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from pydantic import BaseModel, ConfigDict
+from sqlalchemy import case, delete, func
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlmodel import Session, col, select
 
 from app.errors import InvalidHumanScoreError, SessionNotFoundError
@@ -52,25 +54,41 @@ def session_report(db: Session, session_id: str) -> SessionReport:
     return build_report(session, _turns(db, session_id), _human_scores(db, session_id))
 
 
-def list_sessions(db: Session) -> list[SessionSummary]:
-    """Every session, newest first, with enough counts to pick one to review."""
-    sessions = db.exec(select(InterviewSession).order_by(col(InterviewSession.created_at).desc()))
-    summaries = []
-    for s in sessions:
-        turns = _turns(db, s.id)
-        answered = [t for t in turns if t.status == TurnStatus.ANSWERED.value]
-        summaries.append(
-            SessionSummary(
-                session_id=s.id,
-                role=s.role,
-                status=s.status,
-                created_at=s.created_at,
-                num_questions=s.num_questions,
-                questions_answered=len(answered),
-                questions_needing_review=sum(t.needs_human_review for t in answered),
-            )
+def _answered_counts(db: Session) -> dict[str, tuple[int, int]]:
+    """{session_id: (answered, needing review)} for every session, in one grouped query."""
+    statement = (
+        select(
+            Turn.session_id,
+            func.count(),
+            func.sum(case((col(Turn.needs_human_review), 1), else_=0)),
         )
-    return summaries
+        .where(Turn.status == TurnStatus.ANSWERED.value)
+        .group_by(col(Turn.session_id))
+    )
+    return {sid: (answered, review or 0) for sid, answered, review in db.exec(statement)}
+
+
+def list_sessions(db: Session, limit: int = 50, offset: int = 0) -> list[SessionSummary]:
+    """Sessions, newest first, with enough counts to pick one to review."""
+    sessions = db.exec(
+        select(InterviewSession)
+        .order_by(col(InterviewSession.created_at).desc())
+        .offset(offset)
+        .limit(limit)
+    )
+    counts = _answered_counts(db)
+    return [
+        SessionSummary(
+            session_id=s.id,
+            role=s.role,
+            status=s.status,
+            created_at=s.created_at,
+            num_questions=s.num_questions,
+            questions_answered=counts.get(s.id, (0, 0))[0],
+            questions_needing_review=counts.get(s.id, (0, 0))[1],
+        )
+        for s in sessions
+    ]
 
 
 def save_human_scores(
@@ -79,9 +97,14 @@ def save_human_scores(
     """Store the panel's scores. A score of None clears that item. Returns all stored scores.
 
     Only rubric items of questions this session has answered can be scored, so a typo in a
-    rubric id is an error, not a silently orphaned row.
+    rubric id is an error, not a silently orphaned row. The 0-5 range is checked by the API
+    model before this runs.
     """
     _session(db, session_id)
+    ids = [rid for rid, _ in scores]
+    duplicates = sorted({rid for rid in ids if ids.count(rid) > 1})
+    if duplicates:
+        raise InvalidHumanScoreError(f"rubric id given more than once: {duplicates}")
     allowed = {
         item.rubric_id
         for turn in _turns(db, session_id)
@@ -89,27 +112,30 @@ def save_human_scores(
         for item in grounded_items(turn)
         if item.criterion is not None  # ids the model invented are not real rubric items
     }
-    unknown = sorted({rid for rid, _ in scores} - allowed)
+    unknown = sorted(set(ids) - allowed)
     if unknown:
         raise InvalidHumanScoreError(f"not a rubric item of an answered question: {unknown}")
 
-    existing = {
-        row.rubric_id: row
-        for row in db.exec(select(HumanScore).where(HumanScore.session_id == session_id))
-    }
+    now = datetime.now(UTC)
     for rubric_id, score in scores:
-        row = existing.get(rubric_id)
         if score is None:
-            if row is not None:
-                db.delete(row)
+            db.exec(
+                delete(HumanScore).where(
+                    col(HumanScore.session_id) == session_id,
+                    col(HumanScore.rubric_id) == rubric_id,
+                )
+            )
             continue
-        if not 0 <= score <= 5:
-            raise InvalidHumanScoreError(f"score for {rubric_id} must be 0-5")
-        if row is None:
-            row = HumanScore(session_id=session_id, rubric_id=rubric_id, score=score)
-            existing[rubric_id] = row
-        row.score = score
-        row.updated_at = datetime.now(UTC)
-        db.add(row)
+        # One atomic INSERT ... ON CONFLICT DO UPDATE: two panelists saving the same item at
+        # once both succeed (last write wins) instead of one hitting the unique constraint.
+        insert = sqlite_insert(HumanScore).values(
+            session_id=session_id, rubric_id=rubric_id, score=score, updated_at=now
+        )
+        db.exec(
+            insert.on_conflict_do_update(
+                index_elements=["session_id", "rubric_id"],
+                set_={"score": insert.excluded.score, "updated_at": insert.excluded.updated_at},
+            )
+        )
     db.commit()
     return _human_scores(db, session_id)
