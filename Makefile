@@ -3,7 +3,7 @@
 PY ?= .venv/Scripts/python
 LINT_PATHS = app tests scripts tasks.py
 
-.PHONY: install ingest run test test-all lint eval
+.PHONY: install ingest run test test-all lint eval ui-install ui-dev ui-test ui-build ui-check
 
 install:
 	python -m venv .venv
@@ -14,7 +14,7 @@ install:
 ingest:
 	$(PY) scripts/ingest.py
 
-# API only for now (http://127.0.0.1:8000/docs). The React UI is added in Phase 2b.
+# API on http://127.0.0.1:8000 (docs at /docs). Run `make ui-dev` alongside it for the web app.
 run:
 	$(PY) -m uvicorn app.api:app --host 127.0.0.1 --port 8000
 
@@ -30,3 +30,23 @@ lint:
 
 eval:
 	$(PY) scripts/eval_retrieval.py
+
+# Front end (React + Vite, in frontend/). Needs Node 20+ on PATH.
+ui-install:
+	cd frontend && npm ci
+
+ui-dev:
+	cd frontend && npm run dev
+
+ui-test:
+	cd frontend && npm test
+
+ui-build:
+	cd frontend && npm run typecheck && npm run build
+
+# Design gates: impeccable's anti-pattern scan, then copy-lint on every rendered screen.
+ui-check:
+	mkdir -p artifacts/ui-snapshots
+	cd frontend && npx impeccable detect src/
+	cd frontend && SNAPSHOT_DIR=../artifacts/ui-snapshots npx vitest run src/test/render-snapshots.test.tsx
+	node .claude/skills/taste-skill/scripts/copy-lint.mjs artifacts/ui-snapshots/*.html
