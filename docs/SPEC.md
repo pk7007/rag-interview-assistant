@@ -53,7 +53,7 @@ The AI never selects or rejects a candidate. **Dummy data only.**
 - Metrics are at question level over the whole bank, with no role filter: recall@1, recall@5 and MRR, ranked to depth 10.
 - Output goes to `results/retrieval.json`, which records the script, git commit, the bank and golden-set hashes, and the embedder.
 
-## Phase 2: Interview flow (not started; plan to be approved first)
+## Phase 2: Interview flow (built)
 - **Masking:** Presidio, plus a custom `COLLEGE` deny-list recognizer, runs before any text reaches the LLM or the embeddings. Logs contain only masked text and ids.
 - **Generator:** chooses the next question using `search_questions` by role, difficulty and coverage, with `exclude_ids` set to the questions already asked.
 - **Scorer:** an LLM scores each rubric item 0–5 and returns `rubric_id` plus `evidence_quotes`.
