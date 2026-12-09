@@ -103,7 +103,7 @@ def test_full_interview_flow(db: Session, fake_store: VectorStore, masker: Maske
     assert report.summary.flagged_items == 0
     assert report.summary.mean_question_score == 4
     for q in report.questions:
-        assert q.human_scores == {}  # never filled by the app
+        assert q.human_scores == []  # never filled by the app
         assert "Rahul" not in (q.masked_answer or "")
 
 

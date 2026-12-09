@@ -64,7 +64,23 @@ class ConfigError(BeaconError):
 
 
 class PanelAuthError(BeaconError):
-    """A panel-only endpoint was called without the right panel token."""
+    """A panel-only endpoint was called without a valid, unexpired sign-in."""
+
+
+class LoginFailedError(BeaconError):
+    """Wrong username or password. The message never says which of the two was wrong."""
+
+
+class AccountLockedError(BeaconError):
+    """Too many wrong passwords in a row; the account is locked for a while."""
+
+
+class PanelistError(BeaconError):
+    """A panelist account could not be created or changed (e.g. username taken)."""
+
+
+class OutdatedDatabaseError(BeaconError):
+    """The local database was created by an older version and lacks a needed column."""
 
 
 class InvalidHumanScoreError(BeaconError):

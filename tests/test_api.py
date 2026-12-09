@@ -10,25 +10,37 @@ from httpx import Response
 from sqlmodel import Session
 
 from app.api import app, get_db, get_llm, get_masker_dep, get_store
+from app.auth import create_panelist
 from app.llm.client import FakeLLMClient
 from app.masking import Masker
 from app.retrieval.store import VectorStore
 from tests.conftest import grounded_reply
 
-PANEL = {"X-Panel-Token": "test-panel-token-0123456789abcdef"}  # >= 24 chars
+PASSWORD = "dummy-password-123"  # test-only, for dummy panelists
 
 
 @pytest.fixture
-def client(
-    db: Session, fake_store: VectorStore, masker: Masker, monkeypatch: pytest.MonkeyPatch
-) -> Iterator[TestClient]:
-    monkeypatch.setenv("BEACON_PANEL_TOKEN", PANEL["X-Panel-Token"])
+def client(db: Session, fake_store: VectorStore, masker: Masker) -> Iterator[TestClient]:
+    for username, name in (("panel.asha", "Asha (dummy)"), ("panel.ben", "Ben (dummy)")):
+        create_panelist(db, username, name, PASSWORD)
     app.dependency_overrides[get_db] = lambda: db
     app.dependency_overrides[get_store] = lambda: fake_store
     app.dependency_overrides[get_masker_dep] = lambda: masker
     app.dependency_overrides[get_llm] = lambda: FakeLLMClient([grounded_reply(4)] * 10)
     yield TestClient(app)
     app.dependency_overrides.clear()
+
+
+def _sign_in(client: TestClient, username: str) -> dict[str, str]:
+    r = client.post("/panel/login", json={"username": username, "password": PASSWORD})
+    assert r.status_code == 200, r.text
+    return {"Authorization": f"Bearer {r.json()['token']}"}
+
+
+@pytest.fixture
+def panel(client: TestClient) -> dict[str, str]:
+    """Auth headers for the dummy panelist Asha."""
+    return _sign_in(client, "panel.asha")
 
 
 def _start(client: TestClient, n: int = 2, role: str = "data") -> str:
@@ -41,7 +53,7 @@ def test_health(client: TestClient) -> None:
     assert client.get("/health").json() == {"status": "ok"}
 
 
-def test_full_flow_over_http(client: TestClient) -> None:
+def test_full_flow_over_http(client: TestClient, panel: dict[str, str]) -> None:
     sid = _start(client, n=2)
     for position in (1, 2):
         nxt = client.get(f"/sessions/{sid}/next").json()
@@ -58,10 +70,10 @@ def test_full_flow_over_http(client: TestClient) -> None:
         assert body["session_complete"] is (position == 2)
 
     assert client.get(f"/sessions/{sid}/next").json() == {"done": True, "question": None}
-    report = client.get(f"/sessions/{sid}/report", headers=PANEL).json()
+    report = client.get(f"/sessions/{sid}/report", headers=panel).json()
     assert report["summary"]["questions_answered"] == 2
     assert "human panel" in report["notice"]
-    assert all(q["human_scores"] == {} for q in report["questions"])  # only people fill these
+    assert all(q["human_scores"] == [] for q in report["questions"])  # only people fill these
     assert report["summary"]["human_scored_items"] == 0
     assert all(i["accepted"] for q in report["questions"] for i in q["items"])
 
@@ -97,11 +109,11 @@ def test_wrong_qid_409(client: TestClient) -> None:
     assert r.json()["error"] == "answer_mismatch"
 
 
-def test_unknown_session_404(client: TestClient) -> None:
+def test_unknown_session_404(client: TestClient, panel: dict[str, str]) -> None:
     for r in (
         client.get("/sessions/nope/next"),
         client.get("/sessions/nope"),
-        client.get("/sessions/nope/report", headers=PANEL),
+        client.get("/sessions/nope/report", headers=panel),
     ):
         assert r.status_code == 404
         assert r.json()["error"] == "session_not_found"
@@ -149,19 +161,19 @@ def test_unexpected_error_is_500_with_cors_headers(client: TestClient) -> None:
     assert r.headers.get("access-control-allow-origin") == "http://localhost:5173"
 
 
-def test_report_needs_only_the_database(client: TestClient) -> None:
+def test_report_needs_only_the_database(client: TestClient, panel: dict[str, str]) -> None:
     sid = _start(client)
 
     def no_index() -> None:
         raise AssertionError("the report must not load the vector store")
 
     app.dependency_overrides[get_store] = no_index
-    r = client.get(f"/sessions/{sid}/report", headers=PANEL)
+    r = client.get(f"/sessions/{sid}/report", headers=panel)
     assert r.status_code == 200
     assert r.json()["summary"]["questions_answered"] == 0
 
 
-# ---- panel token and human scores ------------------------------------------------------------
+# ---- panel sign-in and human scores ------------------------------------------------------------
 
 
 def _answer_one(client: TestClient, sid: str) -> str:
@@ -173,8 +185,10 @@ def _answer_one(client: TestClient, sid: str) -> str:
     return str(qid)
 
 
-@pytest.mark.parametrize("headers", [{}, {"X-Panel-Token": "wrong"}])
-def test_panel_routes_need_the_token(client: TestClient, headers: dict[str, str]) -> None:
+@pytest.mark.parametrize(
+    "headers", [{}, {"Authorization": "Bearer not-a-real-token"}, {"X-Panel-Token": "old-style"}]
+)
+def test_panel_routes_need_a_sign_in(client: TestClient, headers: dict[str, str]) -> None:
     sid = _start(client)
     for r in (
         client.get(f"/sessions/{sid}/report", headers=headers),
@@ -189,59 +203,41 @@ def test_panel_routes_need_the_token(client: TestClient, headers: dict[str, str]
         assert r.json()["error"] == "panel_auth_required"
 
 
-def test_panel_routes_fail_closed_without_configured_token(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    sid = _start(client)
-    monkeypatch.delenv("BEACON_PANEL_TOKEN")
-    r = client.get(f"/sessions/{sid}/report", headers=PANEL)
-    assert r.status_code == 503
-    assert r.json()["error"] == "config_error"
-    assert "BEACON_PANEL_TOKEN" not in r.text  # the caller learns nothing about the setup
-
-
-def test_short_panel_token_disables_the_panel(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    sid = _start(client)
-    monkeypatch.setenv("BEACON_PANEL_TOKEN", "short")
-    r = client.get(f"/sessions/{sid}/report", headers={"X-Panel-Token": "short"})
-    assert r.status_code == 503
-
-
 def test_candidate_session_info_has_no_scores(client: TestClient) -> None:
     sid = _start(client, n=3)
     body = client.get(f"/sessions/{sid}").json()
     assert body == {"session_id": sid, "role": "data", "num_questions": 3, "status": "active"}
 
 
-def test_session_list_for_panel(client: TestClient) -> None:
+def test_session_list_for_panel(client: TestClient, panel: dict[str, str]) -> None:
     sid = _start(client)
     _answer_one(client, sid)
-    rows = client.get("/sessions", headers=PANEL).json()
+    rows = client.get("/sessions", headers=panel).json()
     row = next(r for r in rows if r["session_id"] == sid)
     assert row["questions_answered"] == 1 and row["num_questions"] == 2
 
 
-def test_human_scores_round_trip(client: TestClient) -> None:
+def test_human_scores_round_trip(client: TestClient, panel: dict[str, str]) -> None:
     sid = _start(client)
     qid = _answer_one(client, sid)
     rid = f"{qid}-r1"
     r = client.put(
         f"/sessions/{sid}/human-scores",
         json={"scores": [{"rubric_id": rid, "score": 3}]},
-        headers=PANEL,
+        headers=panel,
     )
     assert r.status_code == 200, r.text
     assert r.json() == {"human_scores": {rid: 3}}
-    report = client.get(f"/sessions/{sid}/report", headers=PANEL).json()
-    assert report["questions"][0]["human_scores"] == {rid: 3}
+    report = client.get(f"/sessions/{sid}/report", headers=panel).json()
+    assert report["questions"][0]["human_scores"] == [
+        {"rubric_id": rid, "panelist": "Asha (dummy)", "score": 3, "mine": True}
+    ]
     assert report["summary"]["human_scored_items"] == 1
 
     cleared = client.put(
         f"/sessions/{sid}/human-scores",
         json={"scores": [{"rubric_id": rid, "score": None}]},
-        headers=PANEL,
+        headers=panel,
     )
     assert cleared.json() == {"human_scores": {}}
 
@@ -257,24 +253,26 @@ def test_human_scores_round_trip(client: TestClient) -> None:
     ],
 )
 def test_bad_human_scores_rejected(
-    client: TestClient, score_item: tuple[dict[str, object], str]
+    client: TestClient, panel: dict[str, str], score_item: tuple[dict[str, object], str]
 ) -> None:
     sid = _start(client)
     qid = _answer_one(client, sid)
     raw, code = score_item
     item = {**raw, "rubric_id": str(raw["rubric_id"]).replace("QID", qid)}
-    r = client.put(f"/sessions/{sid}/human-scores", json={"scores": [item]}, headers=PANEL)
+    r = client.put(f"/sessions/{sid}/human-scores", json={"scores": [item]}, headers=panel)
     assert r.status_code == 422
     assert r.json()["error"] == code
 
 
-def test_human_scores_update_batch_and_duplicates(client: TestClient) -> None:
+def test_human_scores_update_batch_and_duplicates(
+    client: TestClient, panel: dict[str, str]
+) -> None:
     sid = _start(client)
     qid = _answer_one(client, sid)
     r1, r2 = f"{qid}-r1", f"{qid}-r2"
 
     def put(scores: list[dict[str, object]]) -> Response:
-        return client.put(f"/sessions/{sid}/human-scores", json={"scores": scores}, headers=PANEL)
+        return client.put(f"/sessions/{sid}/human-scores", json={"scores": scores}, headers=panel)
 
     assert put([{"rubric_id": r1, "score": 3}, {"rubric_id": r2, "score": 1}]).status_code == 200
     # updating an existing score goes through the upsert, not a second insert
@@ -285,33 +283,81 @@ def test_human_scores_update_batch_and_duplicates(client: TestClient) -> None:
     assert dup.status_code == 422 and dup.json()["error"] == "invalid_human_score"
 
 
-def test_human_scores_cannot_cross_sessions(client: TestClient) -> None:
+def test_human_scores_cannot_cross_sessions(client: TestClient, panel: dict[str, str]) -> None:
     sid_a = _start(client)
     qid = _answer_one(client, sid_a)
     sid_b = _start(client)  # same question bank, but nothing answered yet
     r = client.put(
         f"/sessions/{sid_b}/human-scores",
         json={"scores": [{"rubric_id": f"{qid}-r1", "score": 3}]},
-        headers=PANEL,
+        headers=panel,
     )
     assert r.status_code == 422
 
 
-def test_session_list_paginates(client: TestClient) -> None:
+def test_session_list_paginates(client: TestClient, panel: dict[str, str]) -> None:
     for _ in range(3):
         _start(client)
-    assert len(client.get("/sessions?limit=2", headers=PANEL).json()) == 2
-    assert client.get("/sessions?limit=0", headers=PANEL).status_code == 422
+    assert len(client.get("/sessions?limit=2", headers=panel).json()) == 2
+    assert client.get("/sessions?limit=0", headers=panel).status_code == 422
 
 
-def test_cors_allows_panel_header(client: TestClient) -> None:
+def test_cors_allows_the_authorization_header(client: TestClient) -> None:
     r = client.options(
         "/sessions",
         headers={
             "Origin": "http://localhost:5173",
             "Access-Control-Request-Method": "PUT",
-            "Access-Control-Request-Headers": "X-Panel-Token, Content-Type",
+            "Access-Control-Request-Headers": "Authorization, Content-Type",
         },
     )
     assert r.status_code == 200
-    assert "x-panel-token" in r.headers.get("access-control-allow-headers", "").lower()
+    assert "authorization" in r.headers.get("access-control-allow-headers", "").lower()
+
+
+# ---- sign-in, sign-out, per-panelist scores ------------------------------------------------
+
+
+def test_login_failures_look_the_same(client: TestClient) -> None:
+    wrong_password = client.post(
+        "/panel/login", json={"username": "panel.asha", "password": "not-the-password"}
+    )
+    unknown_user = client.post(
+        "/panel/login", json={"username": "panel.nobody", "password": "not-the-password"}
+    )
+    for r in (wrong_password, unknown_user):
+        assert r.status_code == 401
+        assert r.json() == {"error": "login_failed", "message": "username or password is incorrect"}
+
+
+def test_me_and_logout(client: TestClient, panel: dict[str, str]) -> None:
+    me = client.get("/panel/me", headers=panel)
+    assert me.json() == {"username": "panel.asha", "display_name": "Asha (dummy)"}
+    assert client.post("/panel/logout", headers=panel).status_code == 204
+    after = client.get("/sessions", headers=panel)
+    assert after.status_code == 401 and after.json()["error"] == "panel_auth_required"
+
+
+def test_each_panelist_scores_separately(client: TestClient, panel: dict[str, str]) -> None:
+    sid = _start(client)
+    rid = f"{_answer_one(client, sid)}-r1"
+    ben = _sign_in(client, "panel.ben")
+    url = f"/sessions/{sid}/human-scores"
+    client.put(url, json={"scores": [{"rubric_id": rid, "score": 3}]}, headers=panel)
+    ben_saved = client.put(url, json={"scores": [{"rubric_id": rid, "score": 5}]}, headers=ben)
+    assert ben_saved.json() == {"human_scores": {rid: 5}}  # Ben sees only his own here
+
+    # Ben clearing his score leaves Asha's untouched
+    client.put(url, json={"scores": [{"rubric_id": rid, "score": None}]}, headers=ben)
+    client.put(url, json={"scores": [{"rubric_id": rid, "score": 2}]}, headers=ben)
+
+    as_asha = client.get(f"/sessions/{sid}/report", headers=panel).json()["questions"][0]
+    assert sorted((h["panelist"], h["score"], h["mine"]) for h in as_asha["human_scores"]) == [
+        ("Asha (dummy)", 3, True),
+        ("Ben (dummy)", 2, False),
+    ]
+    as_ben = client.get(f"/sessions/{sid}/report", headers=ben).json()["questions"][0]
+    assert {h["panelist"]: h["mine"] for h in as_ben["human_scores"]} == {
+        "Asha (dummy)": False,
+        "Ben (dummy)": True,
+    }

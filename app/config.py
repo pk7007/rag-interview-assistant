@@ -30,9 +30,6 @@ class Settings:
         default=("http://localhost:5173", "http://127.0.0.1:5173")
     )
     collection_name: str = "question_bank"
-    # Shared secret for the panel-only endpoints (report, session list, human scores).
-    # None = not configured: those endpoints then refuse every request (fail closed).
-    panel_token: str | None = field(default=None, repr=False)
 
 
 def _project_path(env_var: str, default: Path) -> Path:
@@ -74,5 +71,4 @@ def get_settings() -> Settings:
         db_path=_project_path("BEACON_DB_PATH", PROJECT_ROOT / "artifacts" / "beacon.sqlite3"),
         ollama_host=_local_llm_host(os.getenv("OLLAMA_HOST", "http://127.0.0.1:11434")),
         ollama_model=os.getenv("OLLAMA_MODEL", "qwen2.5:7b"),
-        panel_token=os.getenv("BEACON_PANEL_TOKEN") or None,
     )

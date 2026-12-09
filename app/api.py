@@ -1,7 +1,7 @@
 """HTTP API (FastAPI). The only place where module exceptions become HTTP errors.
 
 Run locally with `make run` (binds to 127.0.0.1 only). Candidate endpoints need no auth and
-never return scores; the panel routes in app/api_panel.py need the panel token.
+never return scores; the panel routes in app/api_panel.py need a panel sign-in.
 """
 
 from __future__ import annotations
@@ -19,10 +19,12 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlmodel import Session
 
+from app.api_panel import auth_router
 from app.api_panel import router as panel_router
 from app.config import Settings, get_settings
 from app.db import get_db
 from app.errors import (
+    AccountLockedError,
     AnswerMismatchError,
     BeaconError,
     ConfigError,
@@ -30,7 +32,9 @@ from app.errors import (
     IndexNotBuiltError,
     InterviewCompleteError,
     InvalidHumanScoreError,
+    LoginFailedError,
     MaskingError,
+    OutdatedDatabaseError,
     PanelAuthError,
     ReportDataError,
     SessionNotFoundError,
@@ -149,7 +153,10 @@ _STATUS: list[tuple[type[BeaconError], int, str]] = [
     (EmbedderMismatchError, 503, "index_not_built"),
     (ConfigError, 503, "config_error"),
     (ReportDataError, 500, "report_data_error"),
+    (OutdatedDatabaseError, 503, "database_outdated"),
     (PanelAuthError, 401, "panel_auth_required"),
+    (LoginFailedError, 401, "login_failed"),
+    (AccountLockedError, 423, "account_locked"),
     (InvalidHumanScoreError, 422, "invalid_human_score"),
 ]
 
@@ -223,7 +230,7 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=list(get_settings().cors_origins),
         allow_methods=["GET", "POST", "PUT"],
-        allow_headers=["Content-Type", "X-Panel-Token"],
+        allow_headers=["Content-Type", "Authorization"],
     )
     app.add_exception_handler(BeaconError, _beacon_error_handler)
     app.add_exception_handler(RequestValidationError, _validation_error_handler)
@@ -258,7 +265,8 @@ def create_app() -> FastAPI:
         """Candidate-safe session info (no scores), so the Interview screen can resume."""
         return _session_out(db, session_id)
 
-    app.include_router(panel_router)  # /sessions (list), /report, /human-scores: panel token
+    app.include_router(auth_router)  # /panel/login, /panel/logout, /panel/me
+    app.include_router(panel_router)  # /sessions (list), /report, /human-scores: signed in
 
     return app
 

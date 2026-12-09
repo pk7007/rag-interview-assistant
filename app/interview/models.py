@@ -62,13 +62,39 @@ class Turn(SQLModel, table=True):
     answered_at: datetime | None = None
 
 
-class HumanScore(SQLModel, table=True):
-    """A panel member's own score for one rubric item. Only people write these (CLAUDE.md)."""
+class Panelist(SQLModel, table=True):
+    """A panel member who can sign in. Created with `tasks.py panelist add`, never by the web."""
 
-    __table_args__ = (UniqueConstraint("session_id", "rubric_id"),)
+    id: int | None = Field(default=None, primary_key=True)
+    username: str = Field(unique=True, index=True)
+    display_name: str
+    password_hash: str  # scrypt; the password itself is never stored (app/auth.py)
+    active: bool = True
+    failed_logins: int = 0  # consecutive wrong passwords; reset on a good login
+    locked_until: datetime | None = None
+    created_at: datetime = Field(default_factory=_now)
+
+
+class PanelLogin(SQLModel, table=True):
+    """One signed-in browser. Only a SHA-256 of the token is kept, so a copied database file
+    holds no token that could be used to sign in."""
+
+    token_hash: str = Field(primary_key=True)
+    panelist_id: int = Field(foreign_key="panelist.id", index=True)
+    expires_at: datetime
+
+
+class HumanScore(SQLModel, table=True):
+    """One panelist's own score for one rubric item. Only people write these (CLAUDE.md).
+
+    Each panelist scores separately, so the unique key includes the panelist.
+    """
+
+    __table_args__ = (UniqueConstraint("session_id", "rubric_id", "panelist_id"),)
 
     id: int | None = Field(default=None, primary_key=True)
     session_id: str = Field(foreign_key="interviewsession.id", index=True)
     rubric_id: str
+    panelist_id: int = Field(foreign_key="panelist.id", index=True)
     score: int = Field(ge=0, le=5)
     updated_at: datetime = Field(default_factory=_now)

@@ -2,6 +2,7 @@
 
 Usage: python tasks.py <target>
   Python: install, ingest, run, test, test-all, lint, eval
+  Panel accounts: panelist add <username> "<Name>" | disable <username> | enable | list
   Front end (in frontend/): ui-install, ui-dev, ui-test, ui-build, ui-check
 """
 
@@ -45,6 +46,7 @@ TASKS: dict[str, list[list[str]]] = {
         [PY, "-m", "ruff", "format", "--check", *LINT_PATHS],
     ],
     "eval": [[PY, "scripts/eval_retrieval.py"]],
+    "panelist": [[PY, "scripts/panelist.py"]],  # extra arguments are passed through
     # Front end (run inside frontend/). `ui-dev` proxies /api to `run` on port 8000.
     "ui-install": [[NPM, "ci"]],
     "ui-dev": [[NPM, "run", "dev"]],
@@ -63,6 +65,9 @@ def _copy_lint() -> list[str]:
 
 
 def main(argv: list[str]) -> int:
+    if argv and argv[0] == "panelist":
+        cmd = [*TASKS["panelist"][0], *argv[1:]]
+        return subprocess.run(cmd, cwd=ROOT, env=ENV, check=False).returncode
     if len(argv) != 1 or argv[0] not in TASKS:
         print(f"usage: python tasks.py <{'|'.join(TASKS)}>")
         return 2

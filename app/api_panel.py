@@ -1,48 +1,59 @@
-"""Panel-only HTTP routes: session list, report, and the panel's own scores.
+"""Panel-only HTTP routes: sign-in, the session list, the report, and each panelist's scores.
 
-Every route here needs the panel token (header `X-Panel-Token`), so a candidate holding a
-session id still cannot read scores. Errors are raised as module exceptions; app/api.py turns
-them into HTTP responses.
+Every route except /panel/login needs `Authorization: Bearer <token>` from a panel sign-in, so a
+candidate holding a session id still cannot read scores, and every score knows who entered it.
+Errors are raised as module exceptions; app/api.py turns them into HTTP responses.
 """
 
 from __future__ import annotations
 
-import logging
-import secrets
+from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Query
+from fastapi import APIRouter, Depends, Query
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from sqlmodel import Session
 
-from app.config import get_settings
+from app.auth import current_panelist, login, logout
 from app.db import get_db
-from app.errors import ConfigError, PanelAuthError
+from app.interview.models import Panelist
 from app.interview.panel import SessionSummary, list_sessions, save_human_scores, session_report
 from app.report import SessionReport
 
-log = logging.getLogger(__name__)
+DbDep = Annotated[Session, Depends(get_db)]
+# auto_error=False: a missing header reaches current_panelist, which raises our own 401.
+_bearer = HTTPBearer(auto_error=False)
+BearerDep = Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)]
 
-# A short token can be guessed by trying many; 24+ characters (e.g. secrets.token_urlsafe(32))
-# makes guessing impractical even without a rate limit.
-MIN_PANEL_TOKEN_LEN = 24
+
+def require_panel(db: DbDep, credentials: BearerDep) -> Panelist:
+    """The signed-in panelist, or a 401 (via PanelAuthError)."""
+    return current_panelist(db, credentials.credentials if credentials else None)
 
 
-def require_panel(x_panel_token: Annotated[str | None, Header()] = None) -> None:
-    """Allow the request only with the right panel token. Fails closed if none is set."""
-    expected = get_settings().panel_token
-    if expected is None or len(expected) < MIN_PANEL_TOKEN_LEN:
-        # Details go to the server log only; the caller learns nothing about the setup.
-        log.warning(
-            "panel disabled: BEACON_PANEL_TOKEN is unset or shorter than %d characters",
-            MIN_PANEL_TOKEN_LEN,
-        )
-        raise ConfigError("panel access is not available")
-    # compare_digest: the comparison takes the same time however many characters match
-    if x_panel_token is None or not secrets.compare_digest(
-        x_panel_token.encode(), expected.encode()
-    ):
-        raise PanelAuthError("a valid panel token is required")
+PanelistDep = Annotated[Panelist, Depends(require_panel)]
+
+
+# ---- request / response models -------------------------------------------------------------
+
+
+class LoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    username: str = Field(min_length=1, max_length=80)
+    password: str = Field(min_length=1, max_length=256)  # cap: scrypt cost grows with length
+
+
+class PanelistOut(BaseModel):
+    username: str
+    display_name: str
+
+
+class LoginOut(BaseModel):
+    token: str
+    expires_at: datetime
+    panelist: PanelistOut
 
 
 class HumanScoreIn(BaseModel):
@@ -60,16 +71,40 @@ class HumanScoresRequest(BaseModel):
 
 
 class HumanScoresOut(BaseModel):
-    human_scores: dict[str, int]
+    human_scores: dict[str, int]  # the caller's own scores only
 
 
-DbDep = Annotated[Session, Depends(get_db)]
-router = APIRouter(dependencies=[Depends(require_panel)], tags=["panel"])
+def _panelist_out(p: Panelist) -> PanelistOut:
+    return PanelistOut(username=p.username, display_name=p.display_name)
+
+
+# ---- routes ---------------------------------------------------------------------------------
+
+auth_router = APIRouter(prefix="/panel", tags=["panel sign-in"])
+router = APIRouter(tags=["panel"])
+
+
+@auth_router.post("/login")
+def panel_login(body: LoginRequest, db: DbDep) -> LoginOut:
+    token, panelist, expires_at = login(db, body.username, body.password)
+    return LoginOut(token=token, expires_at=expires_at, panelist=_panelist_out(panelist))
+
+
+@auth_router.post("/logout", status_code=204)
+def panel_logout(db: DbDep, credentials: BearerDep, panelist: PanelistDep) -> None:
+    assert credentials is not None  # require_panel already rejected a missing token
+    logout(db, credentials.credentials)
+
+
+@auth_router.get("/me")
+def panel_me(panelist: PanelistDep) -> PanelistOut:
+    return _panelist_out(panelist)
 
 
 @router.get("/sessions")
 def sessions(
     db: DbDep,
+    panelist: PanelistDep,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[SessionSummary]:
@@ -77,12 +112,18 @@ def sessions(
 
 
 @router.get("/sessions/{session_id}/report")
-def report(session_id: str, db: DbDep) -> SessionReport:
+def report(session_id: str, db: DbDep, panelist: PanelistDep) -> SessionReport:
     # Database only: the report must load even if the index or the LLM is down.
-    return session_report(db, session_id)
+    assert panelist.id is not None
+    return session_report(db, session_id, viewer_id=panelist.id)
 
 
 @router.put("/sessions/{session_id}/human-scores")
-def put_human_scores(session_id: str, body: HumanScoresRequest, db: DbDep) -> HumanScoresOut:
-    saved = save_human_scores(db, session_id, [(s.rubric_id, s.score) for s in body.scores])
+def put_human_scores(
+    session_id: str, body: HumanScoresRequest, db: DbDep, panelist: PanelistDep
+) -> HumanScoresOut:
+    assert panelist.id is not None
+    saved = save_human_scores(
+        db, session_id, panelist.id, [(s.rubric_id, s.score) for s in body.scores]
+    )
     return HumanScoresOut(human_scores=saved)

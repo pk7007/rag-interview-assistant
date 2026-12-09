@@ -3,7 +3,7 @@
 PY ?= .venv/Scripts/python
 LINT_PATHS = app tests scripts tasks.py
 
-.PHONY: install ingest run test test-all lint eval ui-install ui-dev ui-test ui-build ui-check
+.PHONY: install ingest run test test-all lint eval panelist ui-install ui-dev ui-test ui-build ui-check
 
 install:
 	python -m venv .venv
@@ -30,6 +30,10 @@ lint:
 
 eval:
 	$(PY) scripts/eval_retrieval.py
+
+# Panel accounts, e.g. make panelist ARGS='add panel.asha "Asha (dummy)"'
+panelist:
+	$(PY) scripts/panelist.py $(ARGS)
 
 # Front end (React + Vite, in frontend/). Needs Node 20+ on PATH.
 ui-install:

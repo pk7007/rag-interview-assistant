@@ -15,8 +15,8 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlmodel import Session, col, select
 
 from app.errors import InvalidHumanScoreError, SessionNotFoundError
-from app.interview.models import HumanScore, InterviewSession, Turn, TurnStatus
-from app.report import SessionReport, build_report, grounded_items
+from app.interview.models import HumanScore, InterviewSession, Panelist, Turn, TurnStatus
+from app.report import PanelScore, SessionReport, build_report, grounded_items
 
 
 class SessionSummary(BaseModel):
@@ -43,15 +43,39 @@ def _turns(db: Session, session_id: str) -> list[Turn]:
     return list(db.exec(statement))
 
 
-def _human_scores(db: Session, session_id: str) -> dict[str, int]:
-    rows = db.exec(select(HumanScore).where(HumanScore.session_id == session_id))
+def _panel_scores(db: Session, session_id: str, viewer_id: int | None) -> list[PanelScore]:
+    """Every panelist's scores for this session, marking the viewer's own as `mine`."""
+    rows = db.exec(
+        select(HumanScore, Panelist)
+        .join(Panelist, col(HumanScore.panelist_id) == col(Panelist.id))
+        .where(HumanScore.session_id == session_id)
+        .order_by(col(Panelist.display_name))
+    )
+    return [
+        PanelScore(
+            rubric_id=score.rubric_id,
+            panelist=panelist.display_name,
+            score=score.score,
+            mine=score.panelist_id == viewer_id,
+        )
+        for score, panelist in rows
+    ]
+
+
+def _own_scores(db: Session, session_id: str, panelist_id: int) -> dict[str, int]:
+    rows = db.exec(
+        select(HumanScore).where(
+            HumanScore.session_id == session_id, HumanScore.panelist_id == panelist_id
+        )
+    )
     return {row.rubric_id: row.score for row in rows}
 
 
-def session_report(db: Session, session_id: str) -> SessionReport:
-    """The panel report, including any scores the panel has already entered."""
+def session_report(db: Session, session_id: str, viewer_id: int | None = None) -> SessionReport:
+    """The panel report, with every panelist's scores (the viewer's own marked `mine`;
+    with no viewer, none is)."""
     session = _session(db, session_id)
-    return build_report(session, _turns(db, session_id), _human_scores(db, session_id))
+    return build_report(session, _turns(db, session_id), _panel_scores(db, session_id, viewer_id))
 
 
 def _answered_counts(db: Session) -> dict[str, tuple[int, int]]:
@@ -92,9 +116,10 @@ def list_sessions(db: Session, limit: int = 50, offset: int = 0) -> list[Session
 
 
 def save_human_scores(
-    db: Session, session_id: str, scores: Sequence[tuple[str, int | None]]
+    db: Session, session_id: str, panelist_id: int, scores: Sequence[tuple[str, int | None]]
 ) -> dict[str, int]:
-    """Store the panel's scores. A score of None clears that item. Returns all stored scores.
+    """Store one panelist's own scores. A score of None clears that item. Returns that
+    panelist's stored scores. Other panelists' scores are never touched.
 
     Only rubric items of questions this session has answered can be scored, so a typo in a
     rubric id is an error, not a silently orphaned row. The 0-5 range is checked by the API
@@ -123,19 +148,24 @@ def save_human_scores(
                 delete(HumanScore).where(
                     col(HumanScore.session_id) == session_id,
                     col(HumanScore.rubric_id) == rubric_id,
+                    col(HumanScore.panelist_id) == panelist_id,
                 )
             )
             continue
         # One atomic INSERT ... ON CONFLICT DO UPDATE: two panelists saving the same item at
         # once both succeed (last write wins) instead of one hitting the unique constraint.
         insert = sqlite_insert(HumanScore).values(
-            session_id=session_id, rubric_id=rubric_id, score=score, updated_at=now
+            session_id=session_id,
+            rubric_id=rubric_id,
+            panelist_id=panelist_id,
+            score=score,
+            updated_at=now,
         )
         db.exec(
             insert.on_conflict_do_update(
-                index_elements=["session_id", "rubric_id"],
+                index_elements=["session_id", "rubric_id", "panelist_id"],
                 set_={"score": insert.excluded.score, "updated_at": insert.excluded.updated_at},
             )
         )
     db.commit()
-    return _human_scores(db, session_id)
+    return _own_scores(db, session_id, panelist_id)
