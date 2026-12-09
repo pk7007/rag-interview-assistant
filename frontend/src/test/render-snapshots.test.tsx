@@ -1,0 +1,61 @@
+/// <reference types="node" />
+// Renders every screen once (a smoke test). With SNAPSHOT_DIR set, it also writes each
+// screen as HTML so `tasks.py ui-check` can run copy-lint on the real UI text.
+import { writeFileSync } from 'node:fs'
+import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { it } from 'vitest'
+import { fakeBackend, renderAt } from '@/test/helpers'
+
+const OUT = process.env.SNAPSHOT_DIR
+const CSS = process.env.SNAPSHOT_CSS ?? ''
+
+function save(name: string) {
+  if (!OUT) return
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta property="og:site_name" content="Interview Beacon"><title>Interview Beacon</title><link rel="stylesheet" href="${CSS}"></head><body>${document.body.innerHTML}</body></html>`
+  writeFileSync(`${OUT}/${name}.html`, html)
+}
+
+const Q = { position: 1, total: 2, qid: 'data-sql-001', question: 'How do NULL values behave in SQL comparisons and aggregates?', topic: 'sql', difficulty: 2 }
+const REPORT = {
+  session_id: 'ed9db311', role: 'data', status: 'completed', created_at: '2026-12-09T10:00:00Z',
+  notice: 'AI-assisted first-round notes. Scores are suggestions grounded in quoted evidence. A question gets a score only if every rubric item passed the grounding check; otherwise it is marked for human review. A human panel makes every hiring decision.',
+  summary: { questions_planned: 2, questions_answered: 1, accepted_items: 1, flagged_items: 1, questions_needing_review: 1, mean_question_score: null, human_scored_items: 1 },
+  questions: [{
+    position: 1, qid: 'data-sql-008', question: Q.question, topic: 'sql', difficulty: 2, answered: true,
+    masked_answer: 'Hi, I am <PERSON_1> from <COLLEGE_1>. Any comparison with NULL gives unknown, so WHERE drops those rows. COUNT(*) counts every row but COUNT(col) skips NULLs.',
+    items: [
+      { rubric_id: 'data-sql-008-r1', criterion: 'States that comparisons with NULL are unknown', score: 4, evidence_quotes: ['comparison with NULL gives unknown'], rationale: 'Correct three-valued logic.', status: 'accepted', accepted: true },
+      { rubric_id: 'data-sql-008-r2', criterion: 'Explains IS NULL / IS NOT NULL', score: 2, evidence_quotes: ['use IS NULL instead'], rationale: '', status: 'quote_not_found', accepted: false },
+    ],
+    accepted_items: 1, flagged_items: 1, question_score: null, needs_human_review: true,
+    review_reason: '1 rubric item(s) flagged by the grounding check', human_scores: { 'data-sql-008-r1': 4 },
+  }],
+}
+
+it('writes HTML snapshots of every screen', async () => {
+  fakeBackend((call) => {
+    if (call.url === '/api/sessions/s1') return { body: { session_id: 's1', role: 'data', num_questions: 2, status: 'active' } }
+    if (call.url === '/api/sessions/s1/next') return { body: { done: false, question: Q } }
+    if (call.url === '/api/sessions' && call.method === 'GET') return { body: [{ session_id: 'ed9db3115f2d', role: 'data', status: 'completed', created_at: '2026-12-09T10:00:00Z', num_questions: 2, questions_answered: 1, questions_needing_review: 1 }] }
+    if (call.url.endsWith('/report')) return { body: REPORT }
+    return { status: 404, body: { error: 'x', message: 'x' } }
+  })
+  let view = renderAt('/')
+  await screen.findByRole('button', { name: 'Start technical round' })
+  save('setup'); view.unmount()
+  view = renderAt('/interview/s1')
+  await screen.findByRole('heading', { name: Q.question })
+  save('interview'); view.unmount()
+  view = renderAt('/panel')
+  save('panel-gate')
+  await userEvent.type(screen.getByLabelText('Panel token'), 't')
+  await userEvent.click(screen.getByRole('button', { name: 'Open panel' }))
+  await screen.findByText('Open report')
+  save('panel-sessions'); view.unmount()
+  view = renderAt('/panel/s1')
+  await userEvent.type(screen.getByLabelText('Panel token'), 't')
+  await userEvent.click(screen.getByRole('button', { name: 'Open panel' }))
+  await screen.findByText(/Human panel decides/)
+  save('report'); view.unmount()
+})

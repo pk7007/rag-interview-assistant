@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest'
+import { findQuoteRanges, segmentText, splitPlaceholders } from './highlight'
+
+const ANSWER = 'INNER JOIN keeps only matching rows.\nLEFT  JOIN keeps all left rows.'
+
+describe('findQuoteRanges', () => {
+  it('ignores case and whitespace, like the backend grounding check', () => {
+    const [range] = findQuoteRanges(ANSWER, ['left join keeps all'])
+    expect(range).toBeDefined()
+    expect(ANSWER.slice(...range!)).toBe('LEFT  JOIN keeps all')
+  })
+
+  it('skips quotes under three words', () => {
+    expect(findQuoteRanges(ANSWER, ['matching rows'])).toEqual([])
+  })
+
+  it('treats regex characters in a quote as plain text', () => {
+    const text = 'use a.* b (c) here'
+    expect(findQuoteRanges(text, ['a.* b (c)'])).toEqual([[4, 13]])
+    expect(findQuoteRanges('use aXX b c here', ['a.* b (c)'])).toEqual([])
+  })
+
+  it('merges overlapping quotes', () => {
+    expect(findQuoteRanges(ANSWER, ['keeps only matching', 'only matching rows'])).toEqual([[11, 35]])
+  })
+})
+
+describe('segmentText', () => {
+  it('splits text into plain and highlighted parts in order', () => {
+    const parts = segmentText('a b c d e', ['b c d'])
+    expect(parts).toEqual([
+      { text: 'a ', highlighted: false },
+      { text: 'b c d', highlighted: true },
+      { text: ' e', highlighted: false },
+    ])
+  })
+})
+
+describe('splitPlaceholders', () => {
+  it('finds masking placeholders', () => {
+    expect(splitPlaceholders('I am <PERSON_1> from <COLLEGE_2>.')).toEqual([
+      { text: 'I am ', placeholder: false },
+      { text: '<PERSON_1>', placeholder: true },
+      { text: ' from ', placeholder: false },
+      { text: '<COLLEGE_2>', placeholder: true },
+      { text: '.', placeholder: false },
+    ])
+  })
+})
