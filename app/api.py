@@ -7,9 +7,8 @@ The candidate-facing endpoints never return scores; scores appear only in the re
 from __future__ import annotations
 
 import logging
-from collections.abc import Awaitable, Callable, Iterator
+from collections.abc import Awaitable, Callable
 from functools import lru_cache
-from pathlib import Path
 from typing import Annotated, Literal
 
 from dotenv import load_dotenv
@@ -18,10 +17,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
-from sqlalchemy.engine import Engine
-from sqlmodel import Session, SQLModel, create_engine
+from sqlmodel import Session
 
+from app.api_panel import router as panel_router
 from app.config import Settings, get_settings
+from app.db import get_db
 from app.errors import (
     AnswerMismatchError,
     BeaconError,
@@ -29,18 +29,19 @@ from app.errors import (
     EmbedderMismatchError,
     IndexNotBuiltError,
     InterviewCompleteError,
+    InvalidHumanScoreError,
     MaskingError,
+    PanelAuthError,
     ReportDataError,
     SessionNotFoundError,
     UnknownQuestionError,
 )
-from app.interview.models import SessionStatus, Turn
-from app.interview.service import InterviewService, session_report
+from app.interview.models import InterviewSession, SessionStatus, Turn
+from app.interview.service import InterviewService
 from app.kb.loader import load_bank
 from app.kb.schema import Role
 from app.llm.client import LLMClient, OllamaClient
 from app.masking import Masker, bank_words, get_masker
-from app.report import SessionReport
 from app.retrieval.embedder import SentenceTransformerEmbedder
 from app.retrieval.store import VectorStore
 
@@ -102,22 +103,6 @@ class AnswerOut(BaseModel):
 
 
 @lru_cache(maxsize=1)
-def _engine(db_path: Path) -> Engine:
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-    # timeout: wait up to 15 s for a lock instead of failing at once when two requests write
-    engine = create_engine(
-        f"sqlite:///{db_path}", connect_args={"check_same_thread": False, "timeout": 15}
-    )
-    SQLModel.metadata.create_all(engine)
-    return engine
-
-
-def get_db() -> Iterator[Session]:
-    with Session(_engine(get_settings().db_path)) as session:
-        yield session
-
-
-@lru_cache(maxsize=1)
 def get_store() -> VectorStore:
     s = get_settings()
     return VectorStore(s.chroma_dir, SentenceTransformerEmbedder(s.embed_model), s.collection_name)
@@ -164,6 +149,8 @@ _STATUS: list[tuple[type[BeaconError], int, str]] = [
     (EmbedderMismatchError, 503, "index_not_built"),
     (ConfigError, 503, "config_error"),
     (ReportDataError, 500, "report_data_error"),
+    (PanelAuthError, 401, "panel_auth_required"),
+    (InvalidHumanScoreError, 422, "invalid_human_score"),
 ]
 
 
@@ -197,6 +184,15 @@ def _unexpected(exc: Exception) -> JSONResponse:
 # ---- app ----------------------------------------------------------------------------------------
 
 
+def _session_out(db: Session, session_id: str) -> SessionOut:
+    s = db.get(InterviewSession, session_id)
+    if s is None:
+        raise SessionNotFoundError(f"no session {session_id!r}")
+    return SessionOut(
+        session_id=s.id, role=Role(s.role), num_questions=s.num_questions, status=s.status
+    )
+
+
 def _question_out(turn: Turn, total: int) -> QuestionOut:
     return QuestionOut(
         position=turn.position,
@@ -226,8 +222,8 @@ def create_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(get_settings().cors_origins),
-        allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type"],
+        allow_methods=["GET", "POST", "PUT"],
+        allow_headers=["Content-Type", "X-Panel-Token"],
     )
     app.add_exception_handler(BeaconError, _beacon_error_handler)
     app.add_exception_handler(RequestValidationError, _validation_error_handler)
@@ -257,10 +253,12 @@ def create_app() -> FastAPI:
         complete = service.get_session(session_id).status == SessionStatus.COMPLETED.value
         return AnswerOut(position=turn.position, session_complete=complete)
 
-    @app.get("/sessions/{session_id}/report")
-    def report(session_id: str, db: Annotated[Session, Depends(get_db)]) -> SessionReport:
-        # Database only: the report must load even if the index or the LLM is down.
-        return session_report(db, session_id)
+    @app.get("/sessions/{session_id}")
+    def get_session(session_id: str, db: Annotated[Session, Depends(get_db)]) -> SessionOut:
+        """Candidate-safe session info (no scores), so the Interview screen can resume."""
+        return _session_out(db, session_id)
+
+    app.include_router(panel_router)  # /sessions (list), /report, /human-scores: panel token
 
     return app
 

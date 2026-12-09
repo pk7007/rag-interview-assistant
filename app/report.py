@@ -1,6 +1,7 @@
 """Build the panel report for one session. Read-only: it never changes stored data.
 
-`human_score` is always None here. Only the panel fills it in (CLAUDE.md hard rule).
+`human_scores` come only from the panel (entered by people in the Report screen). The app
+never computes or fills them (CLAUDE.md hard rule).
 """
 
 from __future__ import annotations
@@ -38,7 +39,8 @@ class QuestionReport(BaseModel):
     question_score: float | None
     needs_human_review: bool
     review_reason: str | None
-    human_score: None = None  # never filled by the app
+    # rubric_id -> the panel's own 0-5 score; empty until a person enters one
+    human_scores: dict[str, int] = {}
 
 
 class ReportSummary(BaseModel):
@@ -50,6 +52,7 @@ class ReportSummary(BaseModel):
     flagged_items: int
     questions_needing_review: int
     mean_question_score: float | None  # mean over questions that have a score
+    human_scored_items: int  # rubric items the panel has scored so far
 
 
 class SessionReport(BaseModel):
@@ -64,7 +67,7 @@ class SessionReport(BaseModel):
     questions: list[QuestionReport]
 
 
-def _items(turn: Turn) -> list[GroundedItem]:
+def grounded_items(turn: Turn) -> list[GroundedItem]:
     if not turn.grounded_items_json:
         return []
     try:
@@ -73,8 +76,8 @@ def _items(turn: Turn) -> list[GroundedItem]:
         raise ReportDataError(f"stored scores for turn {turn.id} are unreadable") from exc
 
 
-def _question_report(turn: Turn) -> QuestionReport:
-    items = _items(turn)
+def _question_report(turn: Turn, human: dict[str, int]) -> QuestionReport:
+    items = grounded_items(turn)
     accepted = sum(i.accepted for i in items)
     return QuestionReport(
         position=turn.position,
@@ -90,11 +93,15 @@ def _question_report(turn: Turn) -> QuestionReport:
         question_score=turn.question_score,
         needs_human_review=turn.needs_human_review,
         review_reason=turn.review_reason,
+        human_scores={i.rubric_id: human[i.rubric_id] for i in items if i.rubric_id in human},
     )
 
 
-def build_report(session: InterviewSession, turns: list[Turn]) -> SessionReport:
-    questions = [_question_report(t) for t in sorted(turns, key=lambda t: t.position)]
+def build_report(
+    session: InterviewSession, turns: list[Turn], human_scores: dict[str, int] | None = None
+) -> SessionReport:
+    human = human_scores or {}
+    questions = [_question_report(t, human) for t in sorted(turns, key=lambda t: t.position)]
     scores = [q.question_score for q in questions if q.question_score is not None]
     summary = ReportSummary(
         questions_planned=session.num_questions,
@@ -103,6 +110,7 @@ def build_report(session: InterviewSession, turns: list[Turn]) -> SessionReport:
         flagged_items=sum(q.flagged_items for q in questions),
         questions_needing_review=sum(q.needs_human_review for q in questions),
         mean_question_score=round(mean(scores), 2) if scores else None,
+        human_scored_items=sum(len(q.human_scores) for q in questions),
     )
     return SessionReport(
         session_id=session.id,

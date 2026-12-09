@@ -60,3 +60,15 @@ class Turn(SQLModel, table=True):
     review_reason: str | None = None
     asked_at: datetime = Field(default_factory=_now)
     answered_at: datetime | None = None
+
+
+class HumanScore(SQLModel, table=True):
+    """A panel member's own score for one rubric item. Only people write these (CLAUDE.md)."""
+
+    __table_args__ = (UniqueConstraint("session_id", "rubric_id"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    session_id: str = Field(foreign_key="interviewsession.id", index=True)
+    rubric_id: str
+    score: int = Field(ge=0, le=5)
+    updated_at: datetime = Field(default_factory=_now)

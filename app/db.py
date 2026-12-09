@@ -1,0 +1,29 @@
+"""Database engine and the per-request session dependency (overridden in tests)."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from functools import lru_cache
+from pathlib import Path
+
+from sqlalchemy.engine import Engine
+from sqlmodel import Session, SQLModel, create_engine
+
+import app.interview.models  # noqa: F401  (registers every table before create_all)
+from app.config import get_settings
+
+
+@lru_cache(maxsize=1)
+def _engine(db_path: Path) -> Engine:
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    # timeout: wait up to 15 s for a lock instead of failing at once when two requests write
+    engine = create_engine(
+        f"sqlite:///{db_path}", connect_args={"check_same_thread": False, "timeout": 15}
+    )
+    SQLModel.metadata.create_all(engine)
+    return engine
+
+
+def get_db() -> Iterator[Session]:
+    with Session(_engine(get_settings().db_path)) as session:
+        yield session

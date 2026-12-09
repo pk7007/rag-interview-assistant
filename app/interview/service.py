@@ -21,15 +21,16 @@ from sqlmodel import Session, col, select
 
 from app.errors import AnswerMismatchError, InterviewCompleteError, SessionNotFoundError
 from app.interview.models import InterviewSession, SessionStatus, Turn, TurnStatus
+from app.interview.panel import session_report
 from app.interview.selector import next_difficulty, pick_next_question
 from app.kb.schema import Role
 from app.llm.client import LLMClient
 from app.masking import Masker
-from app.report import SessionReport, build_report
+from app.report import SessionReport
 from app.retrieval.retriever import get_rubric
 from app.retrieval.store import VectorStore
-from app.scoring.grounding import GroundedItem, check_grounding
-from app.scoring.scorer import score_answer
+from app.scoring.grounding import check_grounding
+from app.scoring.scorer import ScoreReply, score_answer
 
 log = logging.getLogger(__name__)
 
@@ -151,10 +152,11 @@ class InterviewService:
             self.db.commit()
             raise
 
-        items: list[GroundedItem] = []
         reason = None
         if result.reply is None:
             reason = f"scoring failed after {result.attempts} attempts: {result.error}"
+            # Every rubric item is then MISSING, so the panel still sees the full rubric to score.
+            items = check_grounding(ScoreReply(items=[]), rubric, masked.text)
         else:
             items = check_grounding(result.reply, rubric, masked.text)
             flagged = [i.rubric_id for i in items if not i.accepted]
@@ -192,12 +194,3 @@ class InterviewService:
 
     def report(self, session_id: str) -> SessionReport:
         return session_report(self.db, session_id)
-
-
-def session_report(db: Session, session_id: str) -> SessionReport:
-    """The panel report. Needs only the database (no models), so it is cheap to serve."""
-    session = db.get(InterviewSession, session_id)
-    if session is None:
-        raise SessionNotFoundError(f"no session {session_id!r}")
-    turns = db.exec(select(Turn).where(Turn.session_id == session_id).order_by(Turn.position))
-    return build_report(session, list(turns))

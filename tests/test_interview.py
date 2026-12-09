@@ -103,7 +103,7 @@ def test_full_interview_flow(db: Session, fake_store: VectorStore, masker: Maske
     assert report.summary.flagged_items == 0
     assert report.summary.mean_question_score == 4
     for q in report.questions:
-        assert q.human_score is None  # never filled by the app
+        assert q.human_scores == {}  # never filled by the app
         assert "Rahul" not in (q.masked_answer or "")
 
 
@@ -137,6 +137,9 @@ def test_llm_failure_marks_review_and_flow_continues(
     assert result.needs_human_review
     assert result.question_score is None
     assert "scoring failed" in (result.review_reason or "")
+    # The full rubric is still recorded (all MISSING), so the panel can score every item.
+    stored = json.loads(result.grounded_items_json or "[]")
+    assert stored and all(i["status"] == "missing" for i in stored)
 
     second = service.next_question(session.id)  # the interview carries on
     assert second is not None

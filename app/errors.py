@@ -61,3 +61,11 @@ class ReportDataError(BeaconError):
 
 class ConfigError(BeaconError):
     """A setting is unsafe or invalid (e.g. a remote LLM host without opt-in)."""
+
+
+class PanelAuthError(BeaconError):
+    """A panel-only endpoint was called without the right panel token."""
+
+
+class InvalidHumanScoreError(BeaconError):
+    """A human score names a rubric item that this session's answered questions do not have."""
