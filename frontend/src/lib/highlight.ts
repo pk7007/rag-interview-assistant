@@ -20,7 +20,7 @@ export function findQuoteRanges(text: string, quotes: readonly string[]): Array<
   for (const quote of quotes) {
     const words = quote.trim().split(/\s+/).filter(Boolean)
     if (words.length < MIN_QUOTE_WORDS) continue
-    const pattern = new RegExp(words.map(escapeRegExp).join('\\s+'), 'gi')
+    const pattern = new RegExp(words.map(escapeRegExp).join('\\s+'), 'giu')
     for (const match of text.matchAll(pattern)) {
       ranges.push([match.index, match.index + match[0].length])
     }

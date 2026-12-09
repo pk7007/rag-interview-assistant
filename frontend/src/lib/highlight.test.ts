@@ -20,6 +20,18 @@ describe('findQuoteRanges', () => {
     expect(findQuoteRanges('use aXX b c here', ['a.* b (c)'])).toEqual([])
   })
 
+  it('ignores empty and whitespace-only quotes', () => {
+    expect(findQuoteRanges(ANSWER, [])).toEqual([])
+    expect(findQuoteRanges(ANSWER, ['', '   \n '])).toEqual([])
+  })
+
+  it('matches non-ASCII text without case', () => {
+    const text = 'Die Straße führt zum Café am Fluss.'
+    const ranges = findQuoteRanges(text, ['zum CAFÉ am'])
+    expect(ranges).toHaveLength(1)
+    expect(text.slice(...ranges[0]!)).toBe('zum Café am')
+  })
+
   it('merges overlapping quotes', () => {
     expect(findQuoteRanges(ANSWER, ['keeps only matching', 'only matching rows'])).toEqual([[11, 35]])
   })

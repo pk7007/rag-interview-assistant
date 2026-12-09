@@ -43,19 +43,35 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
     })
   } catch {
-    throw new ApiError(0, 'network_error', 'The interview server cannot be reached. Is it running?')
+    throw unreachable()
   }
 
-  const data: unknown = await response.json().catch(() => null)
+  const data: unknown = await response.json().catch(() => NOT_JSON)
   if (!response.ok) {
-    const err = (data ?? {}) as { error?: unknown; message?: unknown }
-    throw new ApiError(
-      response.status,
-      typeof err.error === 'string' ? err.error : 'http_error',
-      typeof err.message === 'string' ? err.message : `Request failed (HTTP ${response.status}).`,
-    )
+    if (isRecord(data) && typeof data.error === 'string') {
+      const message = typeof data.message === 'string' ? data.message : `Request failed (HTTP ${response.status}).`
+      throw new ApiError(response.status, data.error, message)
+    }
+    // No {error, message} body: FastAPI did not answer. The Vite proxy replies 500/502/504
+    // with an empty body when the backend is not running.
+    if (response.status >= 500) throw unreachable()
+    throw new ApiError(response.status, 'http_error', `Request failed (HTTP ${response.status}).`)
   }
+  if (data === NOT_JSON) {
+    throw new ApiError(response.status, 'bad_response', 'The server sent an unexpected reply.')
+  }
+  // The shape is trusted here: types.ts mirrors the backend's Pydantic response models.
   return data as T
+}
+
+const NOT_JSON = Symbol('not-json')
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function unreachable(): ApiError {
+  return new ApiError(0, 'network_error', 'The interview server cannot be reached. Is it running?')
 }
 
 // ---- candidate --------------------------------------------------------------------------------

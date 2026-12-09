@@ -14,6 +14,10 @@ const ROLES: Array<{ value: Role; title: string; detail: string }> = [
   { value: 'data', title: 'Data engineer', detail: 'SQL, pipelines, data modelling' },
   { value: 'ml', title: 'ML engineer', detail: 'Model training, evaluation, deployment' },
 ]
+function isRole(value: string): value is Role {
+  return ROLES.some((r) => r.value === value)
+}
+
 const MIN_QUESTIONS = 1
 const MAX_QUESTIONS = 10
 
@@ -54,10 +58,13 @@ export function SetupPage() {
         </div>
 
         <fieldset className="space-y-4">
-          <legend className="mb-4 text-base font-medium">Role</legend>
+          <legend id="role-label" className="mb-4 text-base font-medium">Role</legend>
           <RadioGroup
+            aria-labelledby="role-label"
             value={role}
-            onValueChange={(value) => setRole(value as Role)}
+            onValueChange={(value) => {
+              if (isRole(value)) setRole(value)
+            }}
             className="gap-3"
           >
             {ROLES.map((r) => (

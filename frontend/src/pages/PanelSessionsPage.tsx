@@ -17,11 +17,17 @@ export function PanelSessionsPage() {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    let cancelled = false // ignore a reply that arrives after leaving the page
     listSessions(token)
-      .then(setSessions)
-      .catch((err: unknown) =>
-        setError(err instanceof ApiError ? err.message : 'Sessions could not be loaded.'),
-      )
+      .then((rows) => {
+        if (!cancelled) setSessions(rows)
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setError(err instanceof ApiError ? err.message : 'Sessions could not be loaded.')
+      })
+    return () => {
+      cancelled = true
+    }
   }, [token])
 
   return (

@@ -88,4 +88,25 @@ describe('InterviewPage', () => {
     expect(screen.getByText(/already answered/i)).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
+
+  it('offers a retry, not a resubmit, when the answer saved but the next question failed', async () => {
+    let nextCalls = 0
+    const calls = fakeBackend((call) => {
+      if (call.url === '/api/sessions/s1') return { body: SESSION }
+      if (call.url === '/api/sessions/s1/next') {
+        nextCalls += 1
+        if (nextCalls === 2) return { status: 500, body: { error: 'internal_error', message: 'boom' } }
+        return { body: { done: false, question: nextCalls === 1 ? Q1 : Q2 } }
+      }
+      return { body: { received: true, position: 1, session_complete: false } }
+    })
+    renderAt('/interview/s1')
+    await screen.findByRole('heading', { name: Q1.question })
+    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'An answer.' } })
+    await userEvent.click(screen.getByRole('button', { name: 'Submit answer' }))
+    expect(await screen.findByText(/answer was saved, but the next question/i)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Load the next question' }))
+    expect(await screen.findByRole('heading', { name: Q2.question })).toBeInTheDocument()
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1)
+  })
 })

@@ -32,7 +32,7 @@ export function QuestionAudit({ sessionId, question, token, onHumanScore }: Ques
           <Eyebrow as="span">Difficulty {question.difficulty}</Eyebrow>
           <span className="font-mono text-xs text-ink-muted">{question.qid}</span>
         </div>
-        <h2 id={headingId} className="max-w-[70ch] text-lg leading-snug font-medium text-balance">
+        <h2 id={headingId} className="max-w-[65ch] text-[1.375rem] leading-[1.45] font-medium text-balance">
           {question.question}
         </h2>
         <p className="font-mono text-sm text-ink">

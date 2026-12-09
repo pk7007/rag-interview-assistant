@@ -31,11 +31,17 @@ export function ReportPage() {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    let cancelled = false // ignore a reply that arrives after leaving the page
     getReport(sessionId, token)
-      .then(setReport)
-      .catch((err: unknown) =>
-        setError(err instanceof ApiError ? err.message : 'The report could not be loaded.'),
-      )
+      .then((r) => {
+        if (!cancelled) setReport(r)
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setError(err instanceof ApiError ? err.message : 'The report could not be loaded.')
+      })
+    return () => {
+      cancelled = true
+    }
   }, [sessionId, token])
 
   const s = report?.summary

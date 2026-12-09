@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fakeBackend } from '@/test/helpers'
-import { ApiError, getReport, startSession, submitAnswer } from './client'
+import { ApiError, getReport, saveHumanScore, startSession, submitAnswer } from './client'
 
 describe('api client', () => {
   it('calls the proxied /api path with a JSON body', async () => {
@@ -30,6 +30,27 @@ describe('api client', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
     const err = await startSession('ml', 1).catch((e: unknown) => e)
     expect(err).toMatchObject({ status: 0, code: 'network_error' })
+  })
+
+  it('treats an empty 5xx from the dev proxy (backend down) as a network error', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 502 })))
+    const err = await startSession('ml', 1).catch((e: unknown) => e)
+    expect(err).toMatchObject({ status: 0, code: 'network_error' })
+  })
+
+  it('rejects a 2xx reply that is not JSON instead of returning null', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<html></html>', { status: 200 })))
+    const err = await getReport('s1', 't').catch((e: unknown) => e)
+    expect(err).toMatchObject({ code: 'bad_response' })
+  })
+
+  it('sends a cleared human score as null with PUT', async () => {
+    const calls = fakeBackend(() => ({ body: { human_scores: {} } }))
+    await saveHumanScore('s1', 'q-r1', null, 't')
+    expect(calls[0]).toMatchObject({
+      method: 'PUT',
+      body: { scores: [{ rubric_id: 'q-r1', score: null }] },
+    })
   })
 
   it('sends the panel token as a header, only on panel calls', async () => {

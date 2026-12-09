@@ -26,6 +26,8 @@ export function InterviewPage() {
   const [submitting, setSubmitting] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // The answer was saved but the next question did not load: offer a retry, not a resubmit.
+  const [nextFailed, setNextFailed] = useState(false)
   // A ref, not just state: two clicks in the same frame both see submitting === false in state,
   // but the ref is set synchronously, so only one request is ever sent.
   const inFlight = useRef(false)
@@ -63,10 +65,21 @@ export function InterviewPage() {
     }
   }, [sessionId])
 
-  // Move focus to each new question so keyboard and screen-reader users start there.
+  // Move focus to each new question (and to the closing message) so keyboard and
+  // screen-reader users start there.
   useEffect(() => {
-    if (phase === 'question') headingRef.current?.focus()
+    if (phase === 'question' || phase === 'done') headingRef.current?.focus()
   }, [phase, question?.qid])
+
+  async function retryNext() {
+    setError(null)
+    try {
+      await loadNext()
+      setNextFailed(false)
+    } catch {
+      setError('Your answer was saved, but the next question could not be loaded. Try again.')
+    }
+  }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
@@ -75,8 +88,10 @@ export function InterviewPage() {
     setSubmitting(true)
     setError(null)
     setNotice(null)
+    let saved = false
     try {
       const result = await submitAnswer(sessionId, question.qid, answer)
+      saved = true
       setAnswer('')
       if (result.session_complete) setPhase('done')
       else {
@@ -84,6 +99,11 @@ export function InterviewPage() {
         await loadNext()
       }
     } catch (err) {
+      if (saved) {
+        setNextFailed(true)
+        setError('Your answer was saved, but the next question could not be loaded. Try again.')
+        return
+      }
       if (err instanceof ApiError && err.code === 'interview_complete') setPhase('done')
       else if (err instanceof ApiError && err.code === 'answer_mismatch') {
         // Already answered (e.g. in another tab): move on to the current question.
@@ -124,7 +144,11 @@ export function InterviewPage() {
       <CandidateLayout>
         <div className="space-y-4">
           <Eyebrow>Round complete</Eyebrow>
-          <h1 className="text-[2rem] leading-tight font-semibold text-balance tracking-[-0.01em]">
+          <h1
+            ref={headingRef}
+            tabIndex={-1}
+            className="text-[2rem] leading-tight font-semibold text-balance tracking-[-0.01em] outline-none"
+          >
             Thank you. Your answers are saved.
           </h1>
           <p className="max-w-[60ch] text-ink-muted">
@@ -174,7 +198,7 @@ export function InterviewPage() {
             maxLength={MAX_ANSWER_CHARS}
             rows={10}
             aria-describedby="answer-hint answer-count"
-            disabled={submitting}
+            readOnly={submitting || nextFailed}
             className="min-h-60 rounded-sm border-input-border bg-surface text-base leading-relaxed"
           />
           <p
@@ -190,13 +214,19 @@ export function InterviewPage() {
         </div>
         {error ? <ErrorNotice message={error} /> : null}
 
-        <Button
-          type="submit"
-          disabled={submitting || answer.trim() === ''}
-          className="h-11 rounded-sm px-5 text-base"
-        >
-          {submitting ? 'Submitting…' : 'Submit answer'}
-        </Button>
+        {nextFailed ? (
+          <Button type="button" onClick={() => void retryNext()} className="h-11 rounded-sm px-5 text-base">
+            Load the next question
+          </Button>
+        ) : (
+          <Button
+            type="submit"
+            disabled={submitting || answer.trim() === ''}
+            className="h-11 rounded-sm px-5 text-base"
+          >
+            {submitting ? 'Submitting…' : 'Submit answer'}
+          </Button>
+        )}
       </form>
     </CandidateLayout>
   )
