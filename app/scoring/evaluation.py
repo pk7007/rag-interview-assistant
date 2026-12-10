@@ -179,6 +179,22 @@ def nearest_rank(values: list[float], pct: float) -> float:
     return ordered[rank - 1]
 
 
+def grounding_breakdown(results: list[CaseResult]) -> dict[str, int]:
+    """What "accepted" is made of, so it is not read as "every score was checked against a quote".
+
+    A score of 0 needs no quote (there is nothing in the answer to quote), so it passes the
+    grounding check without any quote being checked. Those are counted on their own.
+    """
+    items = [i for r in results for i in r.items if i.ai_status not in _EXTRA]
+    accepted = [i for i in items if i.ai_status is Status.ACCEPTED]
+    return {
+        "rubric_items": len(items),
+        "accepted_with_quotes_checked": sum(1 for i in accepted if i.evidence_quotes),
+        "accepted_score_0_no_quote_needed": sum(1 for i in accepted if not i.evidence_quotes),
+        "flagged": len(items) - len(accepted),
+    }
+
+
 def summarise(results: list[CaseResult]) -> dict[str, Any]:
     """Counts and timings measured in this run. Nothing here is estimated.
 

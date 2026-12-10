@@ -29,6 +29,7 @@ from app.scoring.evaluation import (
     AnswerCase,
     CaseResult,
     ItemResult,
+    grounding_breakdown,
     load_answer_set,
     nearest_rank,
     run_case,
@@ -169,6 +170,23 @@ def _case(
         seconds=seconds,
         items=items,
     )
+
+
+def test_grounding_breakdown_separates_zero_scores_that_needed_no_quote() -> None:
+    a = Status.ACCEPTED
+    quoted = ItemResult(
+        rubric_id="r1", ai_score=4, ai_status=a, evidence_quotes=("keeps all left rows",)
+    )
+    zero = ItemResult(rubric_id="r2", ai_score=0, ai_status=a)
+    flagged = ItemResult(rubric_id="r3", ai_score=3, ai_status=Status.QUOTE_NOT_FOUND)
+    extra = ItemResult(rubric_id="x", ai_score=2, ai_status=Status.UNKNOWN_RUBRIC_ID)
+    case = _case("ans-001", [], 1.0).model_copy(update={"items": (quoted, zero, flagged, extra)})
+    assert grounding_breakdown([case]) == {
+        "rubric_items": 3,  # the unknown id is not one of the question's items
+        "accepted_with_quotes_checked": 1,
+        "accepted_score_0_no_quote_needed": 1,
+        "flagged": 1,
+    }
 
 
 def test_summarise_counts_only_what_happened() -> None:

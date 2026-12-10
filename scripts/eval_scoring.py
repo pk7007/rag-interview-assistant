@@ -22,7 +22,7 @@ from app.errors import BeaconError, EvalDataError
 from app.kb.loader import bank_fingerprint, load_bank
 from app.provenance import git_commit
 from app.scoring.agreement import join, report, report_by
-from app.scoring.evaluation import CaseResult, fingerprint, load_answer_set
+from app.scoring.evaluation import CaseResult, fingerprint, grounding_breakdown, load_answer_set
 from app.scoring.sheet import filled_scores, read_sheet
 
 
@@ -86,6 +86,8 @@ def main() -> int:
             "git_commit": run.git_commit,
             "model": run.model,
         },
+        # From the scoring run itself (no human scores needed): what "accepted" is made of.
+        "grounding_in_scoring_run": grounding_breakdown(run.cases),
         "human_scores": settings.human_scores_path.name,
         "sheet_rows": len(rows),
         "human_scored": len(scores),

@@ -15,10 +15,11 @@ Built as an AI/ML internship prototype ("Interview Beacon", Saksoft). Status:
 
 | What | Number | Evidence |
 |---|---|---|
-| Question retrieval, recall@1 | **0.933** (n = 60) | [`results/retrieval.json`](results/retrieval.json), produced by [`scripts/eval_retrieval.py`](scripts/eval_retrieval.py) |
-| Question retrieval, recall@5 | **1.000** (n = 60) | same file |
-| Question retrieval, MRR | **0.967** (n = 60) | same file |
+| Bank search (semantic), recall@1 | **0.933** (n = 60) | [`results/retrieval.json`](results/retrieval.json), produced by [`scripts/eval_retrieval.py`](scripts/eval_retrieval.py) |
+| Bank search (semantic), recall@5 | **1.000** (n = 60) | same file |
+| Bank search (semantic), MRR | **0.967** (n = 60) | same file |
 | Grounding check, scoring run | **107 of 108** rubric items accepted; 1 flagged (quote not in the answer); 0 scoring failures (30 dummy answers, `qwen2.5:7b`) | [`results/scoring_run.json`](results/scoring_run.json), produced by [`scripts/eval_scoring_run.py`](scripts/eval_scoring_run.py) |
+| …of which a quote was actually checked | **47** accepted with quotes checked; **60** accepted as a score of 0, which needs no quote | [`results/scoring.json`](results/scoring.json) (`grounding_in_scoring_run`), produced by [`scripts/eval_scoring.py`](scripts/eval_scoring.py) |
 | Scoring time per answer (CPU only, no GPU) | median **29.9 s**, p90 **40.6 s**, max **51.5 s** (n = 30) | same file |
 | **Scoring accuracy vs humans** | **not measured yet: 0 of 108 rows human-scored** | [`results/scoring.json`](results/scoring.json), produced by [`scripts/eval_scoring.py`](scripts/eval_scoring.py) |
 | Backend tests | **284 passing** (fast suite; 1 more slow test loads the real model) | `python tasks.py test` |
@@ -27,7 +28,8 @@ Built as an AI/ML internship prototype ("Interview Beacon", Saksoft). Status:
 Per role (recall@1 / MRR): backend 1.000 / 1.000, data 0.900 / 0.950, ml 0.900 / 0.950.
 
 **Read these numbers with care.**
-- **Retrieval:** the golden set is 60 paraphrased queries, one per question, and the same person wrote both the bank and the queries. The set is small and easier than real traffic.
+- **Bank search:** these metrics measure `search_questions` (semantic search over the bank). **The live interview does not use it to choose questions**: the selector picks by rule (role, difficulty, topic coverage, not asked before) from a metadata filter, then at random. The golden set is 60 paraphrased queries, one per question, written by the same person as the bank, and it searches the whole bank with no role filter. The set is small and easier than real traffic.
+- **Grounding:** "accepted" includes 60 items scored 0, which pass without any quote being checked (there is nothing to quote). Only 47 accepted items had their quotes checked. Grounding proves a quote is in the answer, not that it supports the score.
 - **Grounding rate:** this is not accuracy. It says the AI's quotes really appear in the answers, not that its scores are right. The answers were also written by the bank's author, so they share the rubric's wording.
 - **Timings:** measured on one development laptop with the model on the CPU.
 - **Scoring accuracy:** no number is reported until people have scored the blind sheet. See [Scoring evaluation](#scoring-evaluation).
@@ -43,7 +45,7 @@ flowchart LR
         I -->|all-MiniLM-L6-v2| C[(ChromaDB<br/>question + rubric records)]
     end
     subgraph Interview
-        S[Selector<br/>role, adaptive difficulty,<br/>topic coverage] -->|search / filter| C
+        S[Selector<br/>role, adaptive difficulty,<br/>topic coverage] -->|metadata filter| C
         S --> Q[Question to candidate]
         A[Candidate answer] --> M[Presidio masking<br/>+ COLLEGE deny-list<br/>fail closed]
         M --> R[get_rubric]
@@ -58,7 +60,7 @@ Where each stage is checked:
 
 | Stage | How it is checked |
 |---|---|
-| Retrieval | recall@1, recall@5 and MRR on the golden set (`make eval`) |
+| Bank search | recall@1, recall@5 and MRR of `search_questions` on the golden set (`make eval`); not the live selector |
 | Masking | tests with dummy PII, plus tricky technical text that must *not* be masked (e.g. `Kafka`, `self.name`, `main.py`) |
 | Scoring | every reply validated with Pydantic, retried once, then `needs_human_review` |
 | Grounding | table-driven tests for each status: accepted, unknown rubric id, quote not found, no evidence, duplicate, missing |

@@ -55,7 +55,7 @@ The AI never selects or rejects a candidate. **Dummy data only.**
 
 ## Phase 2: Interview flow (built)
 - **Masking:** Presidio, plus a custom `COLLEGE` deny-list recognizer, runs before any text reaches the LLM or the embeddings. Logs contain only masked text and ids.
-- **Generator:** chooses the next question using `search_questions` by role, difficulty and coverage, with `exclude_ids` set to the questions already asked.
+- **Generator** (`app/interview/selector.py`): chooses the next question **by rule**, not by semantic search. It calls `list_questions` (a metadata filter: role, difficulty, `exclude_ids` = the questions already asked), prefers an uncovered topic and the nearest difficulty, then picks at random with a per-session seed. `search_questions` is the bank's semantic search; it is what `make eval` measures, and it is not used in the live flow.
 - **Scorer:** an LLM scores each rubric item 0–5 and returns `rubric_id` plus `evidence_quotes`.
   - The reply is validated with Pydantic. On failure it retries once, then marks the item `needs_human_review`.
   - Prompts live in `app/prompts/*.txt`. Answers and resumes stay inside delimiters as data, never as instructions.

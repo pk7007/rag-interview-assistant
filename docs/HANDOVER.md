@@ -31,7 +31,7 @@ python tasks.py panelist add panel.demo "Demo (dummy)" # a panel account
 | Concern | Code | Tests |
 |---|---|---|
 | Question bank schema and ingest | `app/kb/` | `tests/test_kb.py` |
-| Retrieval (`search_questions`, `get_rubric`) | `app/retrieval/` | `tests/test_retrieval.py`, `tests/test_evaluation.py` |
+| Retrieval (`list_questions` for the live selector, `get_rubric`, and `search_questions`, which only the eval uses) | `app/retrieval/` | `tests/test_retrieval.py`, `tests/test_evaluation.py` |
 | Masking (Presidio + COLLEGE + Indian IDs) | `app/masking.py`, `data/masking/` | `tests/test_masking.py` |
 | LLM client (Ollama, fake) | `app/llm/client.py` | used everywhere |
 | Scoring: prompt, validate, retry | `app/scoring/scorer.py`, `app/prompts/` | `tests/test_scoring.py` |
