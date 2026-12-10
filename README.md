@@ -116,7 +116,14 @@ make run              # terminal 1: the API
 make ui-dev           # terminal 2: http://127.0.0.1:5173 (proxies /api to the API)
 ```
 
-- **Candidate:** `/` picks a role and the number of questions; `/interview/<id>` asks one question at a time. It never shows a score, a rubric or a flag.
+- **Candidate:** four steps, then the interview.
+  1. `/` lists the open positions, with search. These are dummy postings in `data/jobs.json`; a position past its apply-before date is hidden and refuses applications.
+  2. `/positions/<req_id>` shows the job description.
+  3. `/apply/<req_id>` is the application form: name, email, contact number, experience and a message. Use dummy details only; the form stays in browser memory until the round starts.
+  4. `/prepare/<req_id>` lists topics to revise, taken from the question bank for that role (no AI).
+
+  Then `/interview/<id>` asks one question at a time. The role and the number of questions come from the position. Candidate screens never show a score, a rubric or a flag.
+- **Application details** are stored for the panel only, in the `candidateprofile` table. They never reach the masker, the LLM, the embeddings or the logs, and a test checks that the scoring prompt never contains them.
 - **Panel:** `/panel` asks each panelist to sign in, then lists sessions. A report shows the masked answer with accepted evidence quotes highlighted, each rubric item's AI score and grounding verdict, a 0–5 input for **your own** score, and other panelists' scores read-only.
 - **Panel accounts:** there is no sign-up page. Create dummy accounts from the command line; the password is typed in hidden and must be at least 12 characters:
   ```bash
@@ -131,12 +138,14 @@ make ui-dev           # terminal 2: http://127.0.0.1:5173 (proxies /api to the A
 
 | Method | Path | What it does |
 |---|---|---|
-| `POST` | `/sessions` | Start an interview (`role`: backend / data / ml, `num_questions` 1–10) |
+| `GET` | `/jobs` | Open positions (dummy), newest first |
+| `GET` | `/jobs/{req_id}` | One position's description plus topics to revise (from the question bank) |
+| `POST` | `/sessions` | Apply and start the interview: `{req_id, candidate: {first_name, last_name, email, phone, experience, message}}`. Returns 404 for an unknown position and 409 for a closed one |
 | `GET` | `/sessions/{id}/next` | Get the current or next question |
 | `POST` | `/sessions/{id}/answers` | Submit an answer. The response has **no scores**, because it is candidate-facing |
 | `GET` | `/sessions/{id}` | Session info for resuming (role, size, status), no scores |
-| `GET` | `/sessions` | **Panel.** List sessions with answered / needs-review counts (`limit`, `offset`) |
-| `GET` | `/sessions/{id}/report` | **Panel.** Per-item AI scores, quotes, flags, and the panel's own scores |
+| `GET` | `/sessions` | **Panel.** List sessions with the candidate's name, the position, and answered / needs-review counts (`limit`, `offset`) |
+| `GET` | `/sessions/{id}/report` | **Panel.** The application form, per-item AI scores, quotes, flags, and the panel's own scores |
 | `PUT` | `/sessions/{id}/human-scores` | **Panel.** Save or clear (`null`) the panel's 0–5 score for rubric items |
 
 | `POST` | `/panel/login` | Sign in with username and password; returns a token valid for 8 hours |

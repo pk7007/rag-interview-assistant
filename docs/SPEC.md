@@ -67,7 +67,12 @@ The AI never selects or rejects a candidate. **Dummy data only.**
 - **Report:** per-question scores, evidence and flags, for human review.
 - **API:** FastAPI (`app/api.py`), which converts module exceptions into HTTP errors. Sessions are persisted with SQLModel.
 - **Panel access:** individual panelist accounts (created from the command line, scrypt passwords, 5-failure lockout, 8-hour sign-in tokens stored as SHA-256). Each panelist enters their own 0–5 score per rubric item; others' scores are visible read-only.
-- **Front end:** a designed **React + Vite** web app with Setup, Interview and Report screens. This replaces the Streamlit pages CLAUDE.md lists, by the user's decision on 2026-12-08.
+- **Front end:** a designed **React + Vite** web app with candidate and panel screens. This replaces the Streamlit pages CLAUDE.md lists, by the user's decision on 2026-12-08.
+- **Candidate portal** (added 2026-12-10 at the user's request, modelled on a careers-site flow):
+  - The steps are: open positions → position details → application form → prepare → interview.
+  - Positions are dummy postings in `data/jobs.json`, validated by `app/jobs.py`. Each one maps to a bank role and a question count. A position past its `apply_before` date is not listed, and applying to it returns 409.
+  - The form collects name, email, phone, experience and a message. It is stored in `CandidateProfile` for the panel only and never reaches the masker, the LLM, the embeddings or the logs. No CV upload is taken.
+  - Prepare lists the bank's topics and their most common tags for the role. No AI is used.
 
 ## Phase 3: Evaluate and hand over (not started)
 - **Human scores:** `data/eval/human_scores.csv` has an empty `human_score` column. Only people fill it in.

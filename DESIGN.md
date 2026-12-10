@@ -87,7 +87,7 @@ The app has two visual modes, and they never mix.
 
 | Mode | Screens | Width | Feel |
 |---|---|---|---|
-| **Candidate** | Setup, Interview, Thank-you | 720px max | Calm, one thing at a time, no evaluative colour at all |
+| **Candidate** | Open positions, Position details, Your details, Prepare, Interview, Thank-you | 720px max | Calm, one thing at a time, no evaluative colour at all |
 | **Panel** | Sign-in, Sessions, Report | 1120px max | Dense, auditable, a two-column answer/rubric split |
 
 ## Colors
@@ -114,7 +114,7 @@ The app has two visual modes, and they never mix.
 - Both are self-hosted with `@fontsource`, so the app makes no Google Fonts request.
 
 ### Hierarchy
-- **Display:** 2rem/600, used only on the Setup heading and the Report title.
+- **Display:** 2rem/600, used only on candidate page headings and the Report title.
 - **Question:** 1.375rem/500, line-height 1.45, at most about 65 characters per line.
 - **Body:** 1rem, line-height 1.6.
 - **Label:** 0.75rem mono, uppercase, letter-spacing 0.08em. Examples: `QUESTION 2 OF 5`, `RUBRIC`, `AI SCORE`.

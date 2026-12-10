@@ -8,7 +8,7 @@ web
 - **Back end:** FastAPI (`app/api.py`), SQLite via SQLModel, ChromaDB, Presidio, Ollama. It runs locally.
 
 ## Users
-1. **The candidate** takes the first technical round in the browser.
+1. **The candidate** picks an open position, reads its description, fills in a short application form, sees topics to revise, and then takes the first technical round in the browser.
    - Usually a fresher or early-career engineer.
    - They may be nervous, and the round is timed by the panel, not by the app.
    - They need a calm screen: one question at a time and a clear way to submit.
