@@ -61,3 +61,20 @@ export function toCandidate(values: FormValues): CandidateIn | null {
     message: values.message.trim(),
   }
 }
+
+// ---- the CV file (app/cv.py checks it again, by its content) -----------------------------------
+
+export const MAX_CV_BYTES = 2 * 1024 * 1024 // 2 MB, as MAX_CV_BYTES in app/cv.py
+/** For the file picker's filter. The server decides by content, not by this list. */
+export const CV_ACCEPT =
+  '.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+
+/** An error message for the chosen CV, or undefined when it looks fine. */
+export function validateCv(file: File | null): string | undefined {
+  if (file === null) return 'Upload your CV as a PDF or Word (.docx) file.'
+  const name = file.name.toLowerCase()
+  if (!name.endsWith('.pdf') && !name.endsWith('.docx')) return 'Choose a PDF or Word (.docx) file.'
+  if (file.size === 0) return 'This file is empty. Choose another one.'
+  if (file.size > MAX_CV_BYTES) return 'Choose a file of 2 MB or less.'
+  return undefined
+}

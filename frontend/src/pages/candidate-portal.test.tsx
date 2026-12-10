@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import { DUMMY_CANDIDATE, fakeBackend, jobsRoute, renderAt, type Call } from '@/test/helpers'
+import { DUMMY_CANDIDATE, dummyCv, fakeBackend, jobsRoute, renderAt, type Call } from '@/test/helpers'
 
 const SESSION = { session_id: 's9', role: 'data', num_questions: 5, status: 'active' }
 const Q1 = { position: 1, total: 5, qid: 'data-sql-001', question: 'What is a LEFT JOIN?', topic: 'sql', difficulty: 2 }
@@ -25,6 +25,7 @@ async function fillForm() {
   await userEvent.type(screen.getByLabelText('Contact number'), c.phone)
   await userEvent.selectOptions(screen.getByLabelText('Current experience'), c.experience)
   await userEvent.type(screen.getByLabelText(/Message to the panel/), c.message)
+  await userEvent.upload(screen.getByLabelText('Upload your CV'), dummyCv())
 }
 
 describe('candidate portal', () => {
@@ -61,7 +62,55 @@ describe('candidate portal', () => {
 
     expect(await screen.findByRole('heading', { name: Q1.question })).toBeInTheDocument()
     const post = calls.find((c) => c.url === '/api/sessions' && c.method === 'POST')
-    expect(post?.body).toEqual({ req_id: 'REQ-1003', candidate: DUMMY_CANDIDATE })
+    expect(post?.body).toMatchObject({ application: { req_id: 'REQ-1003', candidate: DUMMY_CANDIDATE } })
+    expect((post?.body as { cv: File }).cv.name).toBe('dummy-cv.pdf')
+  })
+
+  it('requires a CV and refuses a wrong type or a file over 2 MB before sending anything', async () => {
+    const calls = portalBackend()
+    renderAt('/apply/REQ-1003')
+    await screen.findByRole('heading', { name: 'Apply for Data Engineer' })
+    const c = DUMMY_CANDIDATE
+    await userEvent.type(screen.getByLabelText('First name'), c.first_name)
+    await userEvent.type(screen.getByLabelText('Last name'), c.last_name)
+    await userEvent.type(screen.getByLabelText('Email'), c.email)
+    await userEvent.type(screen.getByLabelText('Contact number'), c.phone)
+    await userEvent.selectOptions(screen.getByLabelText('Current experience'), c.experience)
+    await userEvent.type(screen.getByLabelText(/Message to the panel/), c.message)
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+
+    const cvInput = screen.getByLabelText('Upload your CV')
+    expect(cvInput).toHaveFocus()
+    expect(cvInput).toHaveAccessibleDescription(/Upload your CV as a PDF or Word/)
+
+    // userEvent.upload honours `accept`; turn that off to simulate "All files" in the picker.
+    const user = userEvent.setup({ applyAccept: false })
+    await user.upload(cvInput, new File(['hello'], 'notes.txt', { type: 'text/plain' }))
+    expect(cvInput).toHaveAccessibleDescription(/Choose a PDF or Word \(.docx\) file/)
+    await user.upload(cvInput, dummyCv('big.pdf', 2 * 1024 * 1024 + 1))
+    expect(cvInput).toHaveAccessibleDescription(/2 MB or less/)
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(screen.queryByRole('heading', { name: 'Topics to revise' })).not.toBeInTheDocument()
+
+    await user.upload(cvInput, dummyCv())
+    expect(screen.getByText('dummy-cv.pdf')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(await screen.findByRole('heading', { name: 'Topics to revise' })).toBeInTheDocument()
+    expect(calls.some((call) => call.method === 'POST')).toBe(false)
+  })
+
+  it('says where to fix a CV the server refused', async () => {
+    fakeBackend((call: Call) => {
+      const jobs = jobsRoute(call)
+      if (jobs) return jobs
+      return { status: 415, body: { error: 'cv_type', message: 'the CV must be a PDF or a Word (.docx) file' } }
+    })
+    renderAt('/apply/REQ-1003')
+    await screen.findByRole('heading', { name: 'Apply for Data Engineer' })
+    await fillForm()
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Start technical round' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/choose another file/)
   })
 
   it('shows field errors in place and sends nothing until the form is valid', async () => {
@@ -111,6 +160,7 @@ describe('candidate portal', () => {
     await screen.findByRole('heading', { name: 'Topics to revise' })
     await userEvent.click(screen.getByRole('link', { name: 'Previous' }))
     expect(await screen.findByLabelText('First name')).toHaveValue('Dummyfirst') // same position: kept
+    expect(screen.getByText('dummy-cv.pdf')).toBeInTheDocument() // the chosen CV is kept too
   })
 
   it('shows nothing evaluative on the candidate screens', async () => {

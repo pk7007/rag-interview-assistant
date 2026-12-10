@@ -1,24 +1,31 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import type { CandidateIn } from '@/api/types'
 
-// The application form lives in memory only, from "Your details" to "Start technical round".
-// It is not put in localStorage or the URL, so personal details are not left in the browser.
+// The application form and the chosen CV live in memory only, from "Your details" to "Start
+// technical round". Nothing goes in localStorage or the URL, so personal details are not left
+// in the browser.
+
+/** One filled-in application: the form fields plus the CV file. */
+export interface Draft {
+  candidate: CandidateIn
+  cv: File
+}
 
 interface ApplicationState {
-  /** The form already filled in for this position, if any. */
-  draftFor: (reqId: string) => CandidateIn | undefined
-  saveDraft: (reqId: string, candidate: CandidateIn) => void
+  /** The application already filled in for this position, if any. */
+  draftFor: (reqId: string) => Draft | undefined
+  saveDraft: (reqId: string, draft: Draft) => void
   clearDrafts: () => void
 }
 
 const ApplicationContext = createContext<ApplicationState | null>(null)
 
 export function ApplicationProvider({ children }: { children: ReactNode }) {
-  const [drafts, setDrafts] = useState<Record<string, CandidateIn>>({})
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const value = useMemo<ApplicationState>(
     () => ({
       draftFor: (reqId) => drafts[reqId],
-      saveDraft: (reqId, candidate) => setDrafts((prev) => ({ ...prev, [reqId]: candidate })),
+      saveDraft: (reqId, draft) => setDrafts((prev) => ({ ...prev, [reqId]: draft })),
       clearDrafts: () => setDrafts({}),
     }),
     [drafts],

@@ -42,10 +42,18 @@ export interface CandidateIn {
   message: string
 }
 
+/** The uploaded CV, as the panel report describes it (the file itself is a separate download). */
+export interface CvSummary {
+  filename: string
+  kind: 'pdf' | 'docx'
+  size: number // bytes
+}
+
 /** The application form as the panel sees it in a report. */
 export interface CandidateSummary extends CandidateIn {
   req_id: string
   job_title: string
+  cv: CvSummary | null // null for sessions started before CV upload
 }
 
 export interface SessionOut {

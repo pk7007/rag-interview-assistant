@@ -50,7 +50,28 @@ export interface Call {
   body: unknown
 }
 
-type Handler = (call: Call) => { status?: number; body: unknown } | Promise<{ status?: number; body: unknown }>
+/** A made-up CV file for tests: the bytes only look like a PDF. */
+export function dummyCv(name = 'dummy-cv.pdf', size?: number): File {
+  const content = size === undefined ? '%PDF-1.4 dummy' : 'x'.repeat(size)
+  return new File([content], name, { type: 'application/pdf' })
+}
+
+/** JSON bodies are parsed; a multipart body becomes {application: parsed JSON, cv: File}. */
+function readBody(body: RequestInit['body']): unknown {
+  if (typeof body === 'string') return JSON.parse(body)
+  if (body instanceof FormData) {
+    const application = body.get('application')
+    return {
+      application: typeof application === 'string' ? JSON.parse(application) : application,
+      cv: body.get('cv'),
+    }
+  }
+  return undefined
+}
+
+/** `body` is sent as JSON; `raw` is sent as it is (for file downloads). */
+type Reply = { status?: number; body: unknown; raw?: undefined } | { status?: number; raw: BodyInit; body?: undefined }
+type Handler = (call: Call) => Reply | Promise<Reply>
 
 /** Replace window.fetch with a fake backend. Every call is recorded for assertions. */
 export function fakeBackend(handler: Handler): Call[] {
@@ -62,11 +83,13 @@ export function fakeBackend(handler: Handler): Call[] {
         url: input,
         method: init.method ?? 'GET',
         headers: (init.headers ?? {}) as Record<string, string>,
-        body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined,
+        body: readBody(init.body),
       }
       calls.push(call)
-      const { status = 200, body } = await handler(call)
-      return new Response(JSON.stringify(body), {
+      const reply = await handler(call)
+      const status = reply.status ?? 200
+      if (reply.raw !== undefined) return new Response(reply.raw, { status })
+      return new Response(JSON.stringify(reply.body), {
         status,
         headers: { 'Content-Type': 'application/json' },
       })

@@ -6,10 +6,12 @@ import { useApplication } from '@/candidate/application'
 import { Stepper } from '@/candidate/Stepper'
 import { useJob } from '@/candidate/useJob'
 import {
+  CV_ACCEPT,
   EMPTY_FORM,
   MAX_MESSAGE,
   toCandidate,
   validate,
+  validateCv,
   type FormErrors,
   type FormValues,
 } from '@/candidate/validate'
@@ -18,18 +20,21 @@ import { CandidateLayout } from '@/components/Layout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { formatSize } from '@/lib/size'
 
 type Field = keyof CandidateIn
-const FIELD_ORDER: Field[] = ['first_name', 'last_name', 'email', 'phone', 'experience', 'message']
+const FIELD_ORDER: Array<Field | 'cv'> = ['first_name', 'last_name', 'email', 'phone', 'experience', 'message', 'cv']
 const CONTROL =
   'h-10 rounded-sm border-input-border bg-surface aria-invalid:border-ink aria-invalid:ring-0'
 
 /** A labelled field with its error underneath. Candidate mode: errors are ink plus an icon. */
 function FormField(props: {
-  id: Field
+  id: Field | 'cv'
   label: string
   error?: string
   hint?: string
+  /** Announce the error as soon as it appears (for a check that runs while focus stays put). */
+  alert?: boolean
   children: (describedBy: string | undefined) => ReactNode
 }) {
   const ids = [props.hint ? `${props.id}-hint` : null, props.error ? `${props.id}-error` : null]
@@ -46,7 +51,7 @@ function FormField(props: {
       ) : null}
       {props.children(describedBy)}
       {props.error ? (
-        <p id={`${props.id}-error`} className="flex items-center gap-1.5 text-sm font-medium text-ink">
+        <p id={`${props.id}-error`} role={props.alert ? 'alert' : undefined} className="flex items-center gap-1.5 text-sm font-medium text-ink">
           <CircleAlert aria-hidden="true" className="size-4 shrink-0" />
           {props.error}
         </p>
@@ -61,8 +66,10 @@ export function CandidateFormPage() {
   const navigate = useNavigate()
   const { draftFor, saveDraft } = useApplication()
   const { detail, error: loadError } = useJob(reqId)
-  const [values, setValues] = useState<FormValues>(() => ({ ...EMPTY_FORM, ...draftFor(reqId) }))
-  const [errors, setErrors] = useState<FormErrors>({})
+  const [values, setValues] = useState<FormValues>(() => ({ ...EMPTY_FORM, ...draftFor(reqId)?.candidate }))
+  // A file input cannot be given a file back, so a CV kept from earlier is shown as text.
+  const [cv, setCv] = useState<File | null>(() => draftFor(reqId)?.cv ?? null)
+  const [errors, setErrors] = useState<FormErrors & { cv?: string }>({})
   const [submitCount, setSubmitCount] = useState(0)
   const formRef = useRef<HTMLFormElement>(null)
 
@@ -81,15 +88,22 @@ export function CandidateFormPage() {
     setErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev))
   }
 
+  function chooseCv(file: File | null) {
+    setCv(file)
+    // Say at once if the new file will not do; clear the message when it will.
+    setErrors((prev) => ({ ...prev, cv: file ? validateCv(file) : prev.cv }))
+  }
+
   function onSubmit(event: FormEvent) {
     event.preventDefault()
     const candidate = toCandidate(values)
-    if (candidate === null) {
-      setErrors(validate(values))
+    const cvError = validateCv(cv)
+    if (candidate === null || cvError || cv === null) {
+      setErrors({ ...validate(values), cv: cvError })
       setSubmitCount((n) => n + 1)
       return
     }
-    saveDraft(reqId, candidate)
+    saveDraft(reqId, { candidate, cv })
     navigate(`/prepare/${encodeURIComponent(reqId)}`)
   }
 
@@ -174,6 +188,36 @@ export function CandidateFormPage() {
               aria-describedby={describedBy}
               className="rounded-sm border-input-border bg-surface aria-invalid:border-ink aria-invalid:ring-0"
             />
+          )}
+        </FormField>
+
+        <FormField
+          id="cv"
+          label="Upload your CV"
+          hint="PDF or Word (.docx), up to 2 MB. Use a made-up CV: this is a prototype."
+          error={errors.cv}
+          alert
+        >
+          {(describedBy) => (
+            <div className="space-y-2">
+              <Input
+                id="cv"
+                type="file"
+                accept={CV_ACCEPT}
+                onChange={(e) => chooseCv(e.target.files?.[0] ?? null)}
+                aria-invalid={errors.cv ? true : undefined}
+                aria-describedby={[describedBy, cv ? 'cv-chosen' : null].filter(Boolean).join(' ') || undefined}
+                className={`${CONTROL} cursor-pointer py-1.5 file:mr-3 file:h-7 file:cursor-pointer file:rounded-sm file:border file:border-input-border file:px-3`}
+              />
+              {/* Always mounted, so screen readers announce the text when a file is chosen. */}
+              <p id="cv-chosen" className="text-sm text-ink-muted" aria-live="polite">
+                {cv ? (
+                  <>
+                    Chosen: <span className="break-all text-ink">{cv.name}</span> ({formatSize(cv.size)})
+                  </>
+                ) : null}
+              </p>
+            </div>
           )}
         </FormField>
 

@@ -29,38 +29,46 @@ export class ApiError extends Error {
 
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT'
-  body?: unknown
+  /** A plain object is sent as JSON; FormData as a multipart upload (the browser sets its type). */
+  body?: FormData | Record<string, unknown>
   token?: string // a panel sign-in token, sent as Authorization: Bearer
 }
 
-async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+/** Send the request; a non-2xx reply becomes an ApiError. Returns the raw Response. */
+async function send(path: string, options: RequestOptions): Promise<Response> {
   const headers: Record<string, string> = {}
-  if (options.body !== undefined) headers['Content-Type'] = 'application/json'
+  let body: BodyInit | undefined
+  if (options.body instanceof FormData) {
+    body = options.body // no Content-Type: the browser adds multipart with its boundary
+  } else if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json'
+    body = JSON.stringify(options.body)
+  }
   if (options.token) headers.Authorization = `Bearer ${options.token}`
 
   let response: Response
   try {
-    response = await fetch(`/api${path}`, {
-      method: options.method ?? 'GET',
-      headers,
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
-    })
+    response = await fetch(`/api${path}`, { method: options.method ?? 'GET', headers, body })
   } catch {
     throw unreachable()
   }
+  if (response.ok) return response
 
   const data: unknown = await response.json().catch(() => NOT_JSON)
-  if (!response.ok) {
-    if (isRecord(data) && typeof data.error === 'string') {
-      const message = typeof data.message === 'string' ? data.message : `Request failed (HTTP ${response.status}).`
-      throw new ApiError(response.status, data.error, message)
-    }
-    // No {error, message} body: FastAPI did not answer. The Vite proxy replies 500/502/504
-    // with an empty body when the backend is not running.
-    if (response.status >= 500) throw unreachable()
-    throw new ApiError(response.status, 'http_error', `Request failed (HTTP ${response.status}).`)
+  if (isRecord(data) && typeof data.error === 'string') {
+    const message = typeof data.message === 'string' ? data.message : `Request failed (HTTP ${response.status}).`
+    throw new ApiError(response.status, data.error, message)
   }
+  // No {error, message} body: FastAPI did not answer. The Vite proxy replies 500/502/504
+  // with an empty body when the backend is not running.
+  if (response.status >= 500) throw unreachable()
+  throw new ApiError(response.status, 'http_error', `Request failed (HTTP ${response.status}).`)
+}
+
+async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const response = await send(path, options)
   if (response.status === 204) return undefined as T // e.g. logout: no body by design
+  const data: unknown = await response.json().catch(() => NOT_JSON)
   if (data === NOT_JSON) {
     throw new ApiError(response.status, 'bad_response', 'The server sent an unexpected reply.')
   }
@@ -88,9 +96,12 @@ export function getJob(reqId: string): Promise<JobDetailOut> {
   return request(`/jobs/${encodeURIComponent(reqId)}`)
 }
 
-/** Apply for a position and start its technical round. */
-export function startSession(reqId: string, candidate: CandidateIn): Promise<SessionOut> {
-  return request('/sessions', { method: 'POST', body: { req_id: reqId, candidate } })
+/** Apply for a position and start its technical round: the form as JSON plus the CV file. */
+export function startSession(reqId: string, candidate: CandidateIn, cv: File): Promise<SessionOut> {
+  const form = new FormData()
+  form.append('application', JSON.stringify({ req_id: reqId, candidate }))
+  form.append('cv', cv, cv.name)
+  return request('/sessions', { method: 'POST', body: form })
 }
 
 export function getSession(sessionId: string): Promise<SessionOut> {
@@ -126,6 +137,15 @@ export function listSessions(token: string): Promise<SessionSummary[]> {
 
 export function getReport(sessionId: string, token: string): Promise<SessionReport> {
   return request(`/sessions/${encodeURIComponent(sessionId)}/report`, { token })
+}
+
+/**
+ * The candidate's CV as a file. Fetched with the token in a header (never in a URL), so the
+ * caller saves the returned Blob itself.
+ */
+export async function downloadCv(sessionId: string, token: string): Promise<Blob> {
+  const response = await send(`/sessions/${encodeURIComponent(sessionId)}/cv`, { token })
+  return response.blob()
 }
 
 export function saveHumanScore(

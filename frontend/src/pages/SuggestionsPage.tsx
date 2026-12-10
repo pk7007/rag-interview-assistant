@@ -9,6 +9,15 @@ import { CandidateLayout } from '@/components/Layout'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 
+/** The message to show when the round could not start. A CV problem says where to fix it. */
+function startError(err: unknown): string {
+  if (!(err instanceof ApiError)) return 'Something went wrong. Please try again.'
+  if (err.code === 'cv_type' || err.code === 'cv_too_large') {
+    return 'Your CV could not be accepted: it must be a PDF or Word (.docx) file of 2 MB or less. Go back to Previous and choose another file.'
+  }
+  return err.message
+}
+
 /**
  * Step 4: what to revise and how the round works, then start it. The topics come from the
  * question bank for this role (no AI, nothing about the candidate).
@@ -22,26 +31,26 @@ export function SuggestionsPage() {
   const [starting, setStarting] = useState(false)
   const inFlight = useRef(false) // blocks a double click before the re-render disables the button
   const [started, setStarted] = useState(false)
-  const candidate = draftFor(reqId)
+  const draft = draftFor(reqId)
 
   // Reached without the form (e.g. after a page reload, which clears it): fill it in first.
   // Not after starting: the form is cleared on purpose then, on the way to the interview.
-  if (!candidate && !started) {
+  if (!draft && !started) {
     return <Navigate to={`/apply/${encodeURIComponent(reqId)}`} replace />
   }
 
   async function start() {
-    if (inFlight.current || !candidate) return
+    if (inFlight.current || !draft) return
     inFlight.current = true
     setStarting(true)
     setError(null)
     try {
-      const session = await startSession(reqId, candidate)
+      const session = await startSession(reqId, draft.candidate, draft.cv)
       setStarted(true) // same batch as clearDrafts below, so no redirect back to the form
       navigate(`/interview/${session.session_id}`)
-      clearDrafts() // the server has the form now; do not keep it in the browser
+      clearDrafts() // the server has the form and the CV now; do not keep them in the browser
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.')
+      setError(startError(err))
       inFlight.current = false
       setStarting(false)
     }

@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { SessionReport } from '@/api/types'
 import { DUMMY_CANDIDATE, fakeBackend, renderAt } from '@/test/helpers'
 import { PANEL_BANNER } from './ReportPage'
@@ -14,7 +14,12 @@ const REPORT: SessionReport = {
   status: 'completed',
   created_at: '2026-12-09T10:00:00Z',
   notice: 'AI-assisted first-round notes.',
-  candidate: { ...DUMMY_CANDIDATE, req_id: 'REQ-1003', job_title: 'Data Engineer' },
+  candidate: {
+    ...DUMMY_CANDIDATE,
+    req_id: 'REQ-1003',
+    job_title: 'Data Engineer',
+    cv: { filename: 'dummy-cv.pdf', kind: 'pdf', size: 86_016 },
+  },
   summary: {
     questions_planned: 1,
     questions_answered: 1,
@@ -66,7 +71,7 @@ const REPORT: SessionReport = {
 }
 
 /** Fake panel backend. `expireAfterLogin` makes every panel call answer 401 (session ended). */
-function panelBackend(options: { expireAfterLogin?: boolean } = {}) {
+function panelBackend(options: { expireAfterLogin?: boolean; cvMissing?: boolean; noCv?: boolean } = {}) {
   return fakeBackend((call) => {
     if (call.url === '/api/panel/login') {
       const body = call.body as { username: string; password: string }
@@ -85,7 +90,13 @@ function panelBackend(options: { expireAfterLogin?: boolean } = {}) {
       return { status: 401, body: { error: 'panel_auth_required', message: 'sign in first' } }
     }
     if (call.url === '/api/sessions' && call.method === 'GET') return { body: [] }
-    if (call.url === '/api/sessions/s1/report') return { body: REPORT }
+    if (call.url === '/api/sessions/s1/report') {
+      return { body: options.noCv ? { ...REPORT, candidate: { ...REPORT.candidate, cv: null } } : REPORT }
+    }
+    if (call.url === '/api/sessions/s1/cv') {
+      if (options.cvMissing) return { status: 404, body: { error: 'cv_not_found', message: 'no CV for this session' } }
+      return { raw: '%PDF-1.4 dummy' }
+    }
     if (call.url === '/api/sessions/s1/human-scores') {
       const body = call.body as { scores: Array<{ rubric_id: string; score: number }> }
       const first = body.scores[0]!
@@ -197,6 +208,41 @@ describe('Panel report', () => {
     expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument()
     await waitFor(() => expect(order).toEqual(['save', 'logout']))
     expect(screen.queryByText(/session has ended/i)).not.toBeInTheDocument()
+  })
+
+  it('downloads the CV with the sign-in token, under its own file name', async () => {
+    const calls = panelBackend()
+    const createUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:dummy')
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    let saved: { href: string; download: string } | null = null
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      saved = { href: this.href, download: this.download }
+    })
+    renderAt('/panel/s1')
+    await signIn(PASSWORD)
+    expect(await screen.findByText(/dummy-cv\.pdf/)).toHaveTextContent('dummy-cv.pdf (84 KB)')
+    await userEvent.click(screen.getByRole('button', { name: 'Download CV' }))
+    await waitFor(() => expect(saved).toEqual({ href: 'blob:dummy', download: 'dummy-cv.pdf' }))
+    const blob = createUrl.mock.calls[0]?.[0] as Blob
+    expect(await blob.text()).toBe('%PDF-1.4 dummy') // the bytes, not a JSON string
+    const download = calls.find((c) => c.url === '/api/sessions/s1/cv')
+    expect(download?.headers.Authorization).toBe(`Bearer ${TOKEN}`)
+  })
+
+  it('says so when the CV cannot be downloaded', async () => {
+    panelBackend({ cvMissing: true })
+    renderAt('/panel/s1')
+    await signIn(PASSWORD)
+    await userEvent.click(await screen.findByRole('button', { name: 'Download CV' }))
+    expect(await screen.findByText('no CV for this session')).toHaveAttribute('role', 'alert')
+  })
+
+  it('shows "Not uploaded" for a session started before CV upload', async () => {
+    panelBackend({ noCv: true })
+    renderAt('/panel/s1')
+    await signIn(PASSWORD)
+    expect(await screen.findByText('Not uploaded')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Download CV' })).not.toBeInTheDocument()
   })
 
   it('rejects an out-of-range score without calling the server', async () => {
