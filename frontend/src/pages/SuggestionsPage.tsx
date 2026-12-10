@@ -70,7 +70,7 @@ export function SuggestionsPage() {
 
         {detail ? (
           <section aria-labelledby="topics-heading" className="space-y-4">
-            <h2 id="topics-heading" className="text-lg font-semibold">
+            <h2 id="topics-heading" className="text-xl font-semibold">
               Topics to revise
             </h2>
             <div className="divide-y divide-hairline rounded-md border border-hairline bg-surface">
@@ -91,7 +91,7 @@ export function SuggestionsPage() {
         ) : null}
 
         <section aria-labelledby="tips-heading" className="space-y-3">
-          <h2 id="tips-heading" className="text-lg font-semibold">
+          <h2 id="tips-heading" className="text-xl font-semibold">
             How to answer well
           </h2>
           <ul className="max-w-[65ch] list-disc space-y-2 pl-5 leading-relaxed">

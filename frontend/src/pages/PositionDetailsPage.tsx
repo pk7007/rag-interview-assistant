@@ -42,7 +42,7 @@ export function PositionDetailsPage() {
             </dl>
 
             <section aria-labelledby="jd-heading" className="space-y-4">
-              <h2 id="jd-heading" className="text-lg font-semibold">
+              <h2 id="jd-heading" className="text-xl font-semibold">
                 Job description
               </h2>
               <ul className="max-w-[65ch] list-disc space-y-2 pl-5 leading-relaxed">
