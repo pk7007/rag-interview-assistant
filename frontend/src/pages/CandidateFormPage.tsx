@@ -1,5 +1,5 @@
 import { CircleAlert } from 'lucide-react'
-import { useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { EXPERIENCE_OPTIONS, type CandidateIn } from '@/api/types'
 import { useApplication } from '@/candidate/application'
@@ -63,23 +63,33 @@ export function CandidateFormPage() {
   const { detail, error: loadError } = useJob(reqId)
   const [values, setValues] = useState<FormValues>(() => ({ ...EMPTY_FORM, ...draftFor(reqId) }))
   const [errors, setErrors] = useState<FormErrors>({})
+  const [submitCount, setSubmitCount] = useState(0)
   const formRef = useRef<HTMLFormElement>(null)
+
+  // Move focus to the first wrong field only after the errors have rendered, so a screen
+  // reader announces the field together with its message (aria-invalid, aria-describedby).
+  useEffect(() => {
+    if (submitCount === 0) return
+    const first = FIELD_ORDER.find((f) => errors[f])
+    if (first) formRef.current?.querySelector<HTMLElement>(`#${first}`)?.focus()
+    // Only after a submit; typing that clears an error must not move the focus.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [submitCount])
 
   function set(field: Field, value: string) {
     setValues((prev) => ({ ...prev, [field]: value }))
-    if (errors[field]) setErrors((prev) => ({ ...prev, [field]: undefined }))
+    setErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev))
   }
 
   function onSubmit(event: FormEvent) {
     event.preventDefault()
-    const found = validate(values)
-    setErrors(found)
-    const first = FIELD_ORDER.find((f) => found[f])
-    if (first) {
-      formRef.current?.querySelector<HTMLElement>(`#${first}`)?.focus()
+    const candidate = toCandidate(values)
+    if (candidate === null) {
+      setErrors(validate(values))
+      setSubmitCount((n) => n + 1)
       return
     }
-    saveDraft(reqId, toCandidate(values))
+    saveDraft(reqId, candidate)
     navigate(`/prepare/${encodeURIComponent(reqId)}`)
   }
 

@@ -1,3 +1,4 @@
+import type { ComponentType } from 'react'
 import { Outlet, useParams, type RouteObject } from 'react-router'
 import { ApplicationProvider } from '@/candidate/application'
 import { CandidateFormPage } from '@/pages/CandidateFormPage'
@@ -22,6 +23,13 @@ function ReportRoute() {
   return <ReportPage key={sessionId} />
 }
 
+// The same for positions: moving from one position to another remounts the page, so no job
+// description, topics or half-typed form from the previous position can stay on screen.
+function ByPosition({ page: Page }: { page: ComponentType }) {
+  const { reqId } = useParams()
+  return <Page key={reqId} />
+}
+
 /**
  * Candidate: open positions (/), details, the form, prepare, then the interview.
  * The form is held in memory by ApplicationProvider across those steps only.
@@ -36,9 +44,9 @@ export const routes: RouteObject[] = [
     ),
     children: [
       { path: '/', element: <PositionsPage /> },
-      { path: '/positions/:reqId', element: <PositionDetailsPage /> },
-      { path: '/apply/:reqId', element: <CandidateFormPage /> },
-      { path: '/prepare/:reqId', element: <SuggestionsPage /> },
+      { path: '/positions/:reqId', element: <ByPosition page={PositionDetailsPage} /> },
+      { path: '/apply/:reqId', element: <ByPosition page={CandidateFormPage} /> },
+      { path: '/prepare/:reqId', element: <ByPosition page={SuggestionsPage} /> },
     ],
   },
   { path: '/interview/:sessionId', element: <InterviewRoute /> },

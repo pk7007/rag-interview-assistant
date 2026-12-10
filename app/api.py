@@ -19,7 +19,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlmodel import Session
 
-from app.api_jobs import JobsDep
+from app.api_jobs import JobsDep, TodayDep
 from app.api_jobs import router as jobs_router
 from app.api_panel import auth_router
 from app.api_panel import router as panel_router
@@ -34,6 +34,7 @@ from app.errors import (
     IndexNotBuiltError,
     InterviewCompleteError,
     InvalidHumanScoreError,
+    JobClosedError,
     JobNotFoundError,
     LoginFailedError,
     MaskingError,
@@ -153,6 +154,7 @@ _STATUS: list[tuple[type[BeaconError], int, str]] = [
     (SessionNotFoundError, 404, "session_not_found"),
     (UnknownQuestionError, 404, "question_not_found"),
     (JobNotFoundError, 404, "job_not_found"),
+    (JobClosedError, 409, "job_closed"),
     (AnswerMismatchError, 409, "answer_mismatch"),
     (InterviewCompleteError, 409, "interview_complete"),
     (MaskingError, 503, "masking_unavailable"),
@@ -247,8 +249,10 @@ def create_app() -> FastAPI:
         return {"status": "ok"}
 
     @app.post("/sessions", status_code=201)
-    def start_session(body: StartSessionRequest, service: ServiceDep, jobs: JobsDep) -> SessionOut:
-        job = jobs.get(body.req_id)  # unknown id -> 404 job_not_found
+    def start_session(
+        body: StartSessionRequest, service: ServiceDep, jobs: JobsDep, on: TodayDep
+    ) -> SessionOut:
+        job = jobs.get_open(body.req_id, on)  # unknown -> 404, past apply_before -> 409
         profile = CandidateProfile(
             session_id="",  # set by start_session, in the same commit as the session
             req_id=job.req_id,

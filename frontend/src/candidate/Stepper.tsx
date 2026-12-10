@@ -10,7 +10,7 @@ const STEPS =['Open positions', 'Position details', 'Your details', 'Prepare'] a
 export function Stepper({ current }: { current: number }) {
   return (
     <nav aria-label="Application steps">
-      <ol className="grid grid-cols-4 gap-2">
+      <ol className="grid grid-cols-2 gap-x-2 gap-y-4 sm:grid-cols-4">
         {STEPS.map((label, index) => {
           const done = index < current
           const active = index === current
@@ -28,6 +28,7 @@ export function Stepper({ current }: { current: number }) {
                 {done ? <Check aria-hidden="true" className="size-3.5" /> : null}
                 Step {index + 1}
                 {done ? <span className="sr-only">, done</span> : null}
+                {active ? <span className="sr-only">, current step</span> : null}
               </span>
               <span className="leading-snug">{label}</span>
             </li>

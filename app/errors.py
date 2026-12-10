@@ -87,5 +87,9 @@ class JobNotFoundError(BeaconError):
     """No open position with that requisition id."""
 
 
+class JobClosedError(BeaconError):
+    """The position's apply-before date has passed."""
+
+
 class InvalidHumanScoreError(BeaconError):
     """A human score names a rubric item that this session's answered questions do not have."""

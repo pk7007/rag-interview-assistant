@@ -11,7 +11,7 @@ from httpx import Response
 from sqlmodel import Session
 
 from app.api import app, get_db, get_llm, get_masker_dep, get_store
-from app.api_jobs import get_jobs
+from app.api_jobs import get_jobs, today
 from app.auth import create_panelist, set_active
 from app.jobs import Job, JobBoard
 from app.kb.schema import Role
@@ -41,13 +41,15 @@ def _job(n: int) -> Job:
         experience="1 - 3 years",
         location="Remote",
         posted_at=date(2026, 12, n),
-        apply_before=date(2027, 1, 1),
+        apply_before=date(2026, 12, 31),
         num_questions=n,
         description=("Write SQL",),
     )
 
 
-TEST_JOBS = JobBoard(version=1, note="test", jobs=tuple(_job(n) for n in (1, 2, 3)))
+CLOSED = _job(9).model_copy(update={"apply_before": date(2026, 12, 1)})  # closed before TODAY
+TEST_JOBS = JobBoard(version=1, note="test", jobs=(*(_job(n) for n in (1, 2, 3)), CLOSED))
+TODAY = date(2026, 12, 10)
 
 
 @pytest.fixture
@@ -59,6 +61,7 @@ def client(db: Session, fake_store: VectorStore, masker: Masker) -> Iterator[Tes
     app.dependency_overrides[get_masker_dep] = lambda: masker
     app.dependency_overrides[get_llm] = lambda: FakeLLMClient([grounded_reply(4)] * 10)
     app.dependency_overrides[get_jobs] = lambda: TEST_JOBS
+    app.dependency_overrides[today] = lambda: TODAY
     yield TestClient(app)
     app.dependency_overrides.clear()
 
@@ -139,6 +142,13 @@ def test_unknown_position_404(client: TestClient) -> None:
     assert r.json()["error"] == "job_not_found"
 
 
+def test_closed_position_is_not_listed_and_refuses_applications(client: TestClient) -> None:
+    assert "REQ-0009" not in [j["req_id"] for j in client.get("/jobs").json()]
+    r = client.post("/sessions", json={"req_id": "REQ-0009", "candidate": CANDIDATE})
+    assert r.status_code == 409
+    assert r.json()["error"] == "job_closed"
+
+
 def test_jobs_list_and_detail(client: TestClient) -> None:
     jobs = client.get("/jobs").json()
     assert [j["req_id"] for j in jobs] == ["REQ-0003", "REQ-0002", "REQ-0001"]  # newest first
@@ -172,6 +182,7 @@ def test_application_never_reaches_the_llm(
             get_masker_dep: lambda: masker,
             get_llm: lambda: llm,
             get_jobs: lambda: TEST_JOBS,
+            today: lambda: TODAY,
         }
     )
     try:

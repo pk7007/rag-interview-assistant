@@ -39,10 +39,12 @@ export function PositionsPage() {
   }, [])
 
   const visible = jobs?.filter((job) => matches(job, query)) ?? []
+  // A position hidden by the search is not a choice any more: Next must not open it.
+  const chosen = visible.some((job) => job.req_id === selected) ? selected : null
 
   function onSubmit(event: FormEvent) {
     event.preventDefault()
-    if (selected) navigate(`/positions/${encodeURIComponent(selected)}`)
+    if (chosen) navigate(`/positions/${encodeURIComponent(chosen)}`)
   }
 
   return (
@@ -64,7 +66,7 @@ export function PositionsPage() {
 
         {jobs !== null ? (
           <fieldset className="space-y-4">
-            <legend className="sr-only">Open positions</legend>
+            <legend className="sr-only">Choose a position</legend>
             <div className="flex flex-wrap items-end justify-between gap-4">
               <p aria-live="polite" className="text-sm text-ink-muted">
                 {visible.length} of {jobs.length} positions
@@ -110,8 +112,9 @@ export function PositionsPage() {
                             type="radio"
                             name="position"
                             value={job.req_id}
-                            checked={selected === job.req_id}
+                            checked={chosen === job.req_id}
                             onChange={() => setSelected(job.req_id)}
+                            aria-describedby={`${id}-exp ${id}-loc`}
                             className="size-4 accent-ink"
                           />
                         </td>
@@ -121,8 +124,8 @@ export function PositionsPage() {
                             <span className="font-mono text-xs text-ink-muted">{job.req_id}</span>
                           </label>
                         </td>
-                        <td className="px-4 py-3 whitespace-nowrap">{job.experience}</td>
-                        <td className="px-4 py-3">{job.location}</td>
+                        <td id={`${id}-exp`} className="px-4 py-3 whitespace-nowrap">{job.experience}</td>
+                        <td id={`${id}-loc`} className="px-4 py-3">{job.location}</td>
                         <td className="px-4 py-3 whitespace-nowrap">{formatDate(job.posted_at)}</td>
                       </tr>
                     )
@@ -137,7 +140,7 @@ export function PositionsPage() {
         ) : null}
 
         <div className="flex justify-end">
-          <Button type="submit" disabled={!selected} className="h-11 rounded-sm px-5 text-base">
+          <Button type="submit" disabled={!chosen} className="h-11 rounded-sm px-5 text-base">
             Next
           </Button>
         </div>

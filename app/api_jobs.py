@@ -6,6 +6,7 @@ are still turned into HTTP errors by the handler in app/api.py.
 
 from __future__ import annotations
 
+from datetime import date
 from functools import lru_cache
 from typing import Annotated
 
@@ -39,10 +40,18 @@ class JobDetailOut(BaseModel):
 router = APIRouter(prefix="/jobs", tags=["candidate portal"])
 
 
+def today() -> date:
+    """Today's date (a dependency, so tests can fix it)."""
+    return date.today()
+
+
+TodayDep = Annotated[date, Depends(today)]
+
+
 @router.get("")
-def list_jobs(jobs: JobsDep) -> list[Job]:
-    """Open positions, newest first."""
-    return sorted(jobs.jobs, key=lambda j: j.posted_at, reverse=True)
+def list_jobs(jobs: JobsDep, on: TodayDep) -> list[Job]:
+    """Positions still taking applications, newest first."""
+    return jobs.open_jobs(on)
 
 
 @router.get("/{req_id}")

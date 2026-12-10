@@ -104,9 +104,16 @@ export function SuggestionsPage() {
         {error ? <ErrorNotice message={error} /> : null}
 
         <div className="flex justify-between gap-4">
-          <Button asChild variant="outline" className="h-11 rounded-sm border-input-border px-5 text-base">
-            <Link to={`/apply/${encodeURIComponent(reqId)}`}>Previous</Link>
-          </Button>
+          {starting ? (
+            // Not a link while the round is starting: leaving now would still create a session.
+            <Button disabled variant="outline" className="h-11 rounded-sm border-input-border px-5 text-base">
+              Previous
+            </Button>
+          ) : (
+            <Button asChild variant="outline" className="h-11 rounded-sm border-input-border px-5 text-base">
+              <Link to={`/apply/${encodeURIComponent(reqId)}`}>Previous</Link>
+            </Button>
+          )}
           <Button
             type="button"
             onClick={start}

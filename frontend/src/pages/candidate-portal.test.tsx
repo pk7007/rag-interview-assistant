@@ -93,6 +93,26 @@ describe('candidate portal', () => {
     expect(within(alert).getByText(/not open any more/)).toBeInTheDocument()
   })
 
+  it('does not open a position that the search has hidden', async () => {
+    portalBackend()
+    renderAt('/')
+    await userEvent.click(await screen.findByLabelText(/Data Engineer/))
+    expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled()
+    await userEvent.type(screen.getByLabelText('Search positions'), 'chennai')
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled()
+  })
+
+  it('keeps the form when going back from Prepare (in memory, same position)', async () => {
+    portalBackend()
+    renderAt('/apply/REQ-1003')
+    await screen.findByRole('heading', { name: 'Apply for Data Engineer' })
+    await fillForm()
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+    await screen.findByRole('heading', { name: 'Topics to revise' })
+    await userEvent.click(screen.getByRole('link', { name: 'Previous' }))
+    expect(await screen.findByLabelText('First name')).toHaveValue('Dummyfirst') // same position: kept
+  })
+
   it('shows nothing evaluative on the candidate screens', async () => {
     portalBackend()
     renderAt('/')

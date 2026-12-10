@@ -22,7 +22,7 @@ from pydantic import (
     field_validator,
 )
 
-from app.errors import BankValidationError, JobNotFoundError
+from app.errors import BankValidationError, JobClosedError, JobNotFoundError
 from app.kb.schema import QuestionBank, Role
 
 MAX_CONCEPTS = 6  # concepts listed per topic on the suggestions screen
@@ -95,6 +95,21 @@ class JobBoard(BaseModel):
             if job.req_id == req_id:
                 return job
         raise JobNotFoundError(f"no open position {req_id!r}")
+
+    def open_jobs(self, today: date) -> list[Job]:
+        """Positions still taking applications (apply_before is the last day), newest first."""
+        return sorted(
+            (j for j in self.jobs if j.apply_before >= today),
+            key=lambda j: (j.posted_at, j.req_id),
+            reverse=True,
+        )
+
+    def get_open(self, req_id: str, today: date) -> Job:
+        """The position, if it is still taking applications."""
+        job = self.get(req_id)
+        if job.apply_before < today:
+            raise JobClosedError(f"position {req_id!r} closed on {job.apply_before.isoformat()}")
+        return job
 
 
 class PrepTopic(BaseModel):
