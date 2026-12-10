@@ -11,7 +11,8 @@ from functools import lru_cache
 from pathlib import Path
 
 from app.config import Settings, get_settings
-from app.kb.loader import load_bank
+from app.errors import IndexNotBuiltError
+from app.kb.loader import bank_fingerprint, load_bank
 from app.llm.client import LLMClient, OllamaClient
 from app.masking import Masker, bank_words, get_masker
 from app.retrieval.embedder import SentenceTransformerEmbedder
@@ -20,8 +21,25 @@ from app.retrieval.store import VectorStore
 
 @lru_cache(maxsize=1)
 def get_store() -> VectorStore:
+    """The vector store, checked against the question bank on disk.
+
+    If the bank was edited after `make ingest`, the store would still serve the old questions
+    and rubrics (and grounding would accept the old rubric ids), so refuse with a clear error.
+    A raised error is not cached, so the app recovers once the index is rebuilt.
+    """
     s = get_settings()
-    return VectorStore(s.chroma_dir, SentenceTransformerEmbedder(s.embed_model), s.collection_name)
+    store = VectorStore(s.chroma_dir, SentenceTransformerEmbedder(s.embed_model), s.collection_name)
+    check_bank_matches(store, bank_fingerprint(load_bank(s.bank_path)))
+    return store
+
+
+def check_bank_matches(store: VectorStore, bank_hash: str) -> None:
+    """Raise IndexNotBuiltError if the store was built from a different question bank."""
+    built_from = store.info().get("bank_sha256")
+    if built_from != bank_hash:
+        raise IndexNotBuiltError(
+            "the question bank changed since the index was built. Run `make ingest` again."
+        )
 
 
 @lru_cache(maxsize=1)

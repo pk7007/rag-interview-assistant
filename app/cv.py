@@ -100,6 +100,11 @@ def save_cv(cv_dir: Path, session_id: str, cv: CvFile) -> Path:
     """Write the CV; "xb" refuses to overwrite an existing file."""
     cv_dir.mkdir(parents=True, exist_ok=True)
     path = cv_path(cv_dir, session_id, cv.kind)
-    with path.open("xb") as f:
-        f.write(cv.data)
+    with path.open("xb") as f:  # "xb": fails if the file exists, so nothing is overwritten
+        try:
+            f.write(cv.data)
+        except BaseException:  # e.g. disk full: do not leave half a file behind
+            f.close()
+            path.unlink(missing_ok=True)
+            raise
     return path

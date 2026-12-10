@@ -31,12 +31,10 @@ from app.interview.models import (
     Turn,
     TurnStatus,
 )
-from app.interview.panel import session_report
 from app.interview.selector import next_difficulty, pick_next_question
 from app.kb.schema import Role
 from app.llm.client import LLMClient
 from app.masking import Masker
-from app.report import SessionReport
 from app.retrieval.retriever import get_rubric
 from app.retrieval.store import VectorStore
 from app.scoring.grading import grade_answer
@@ -158,7 +156,9 @@ class InterviewService:
             self.db.commit()
         except IntegrityError:  # a parallel request added this position first: reuse it
             self.db.rollback()
-            return next(t for t in self._turns(session_id) if t.status in _OPEN)
+            winner = next((t for t in self._turns(session_id) if t.status in _OPEN), None)
+            # None only if the winner was answered in between: ask again from the top.
+            return winner if winner is not None else self.next_question(session_id)
         self.db.refresh(turn)
         log.info("session %s asked %s (position %d)", session_id, hit.qid, turn.position)
         return turn
@@ -226,5 +226,21 @@ class InterviewService:
         )
         return turn
 
-    def report(self, session_id: str) -> SessionReport:
-        return session_report(self.db, session_id)
+
+def release_interrupted_turns(db: Session) -> int:
+    """Put SCORING turns back to ASKED. Called once at startup.
+
+    A turn is SCORING only while its answer is being graded. When the server starts, nothing
+    is being graded, so a SCORING turn was cut off by a crash or restart; without this the
+    candidate could never answer it (submit only accepts ASKED). Assumes one server process.
+    """
+    result = db.execute(
+        update(Turn)
+        .where(col(Turn.status) == TurnStatus.SCORING.value)
+        .values(status=TurnStatus.ASKED.value)
+    )
+    db.commit()
+    released = int(result.rowcount)  # type: ignore[attr-defined]
+    if released:
+        log.warning("released %d turn(s) interrupted while scoring", released)
+    return released

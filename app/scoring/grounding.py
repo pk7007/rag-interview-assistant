@@ -9,6 +9,7 @@ Anything else is flagged with a reason and does not count towards the totals.
 
 from __future__ import annotations
 
+import unicodedata
 from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, computed_field
@@ -45,8 +46,25 @@ class GroundedItem(BaseModel):
         return self.status is Status.ACCEPTED
 
 
+# Curly quotes and long dashes count as their plain versions: a model often "straightens"
+# them when it copies a quote.
+_PLAIN = str.maketrans(
+    {
+        chr(0x2018): "'",  # left single quote
+        chr(0x2019): "'",  # right single quote (also the curly apostrophe)
+        chr(0x201C): '"',  # left double quote
+        chr(0x201D): '"',  # right double quote
+        chr(0x2013): "-",  # en dash
+        chr(0x2014): "-",  # em dash
+    }
+)
+
+
 def normalise(text: str) -> str:
-    """Collapse all whitespace and ignore case, so line breaks or capitals don't matter."""
+    """Compare text loosely: Unicode compatibility form (NFKC), no invisible format
+    characters, plain quotes and dashes, all whitespace collapsed, case ignored."""
+    text = unicodedata.normalize("NFKC", text).translate(_PLAIN)
+    text = "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
     return " ".join(text.split()).casefold()
 
 

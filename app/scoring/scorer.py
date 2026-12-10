@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import re
+import unicodedata
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -24,7 +25,8 @@ MAX_ATTEMPTS = 2  # first try + one retry
 
 # Remove our delimiter tags from candidate text so an answer cannot "close" the data block
 # and smuggle instructions outside it.
-_DELIMITER_RE = re.compile(r"</?\s*candidate_answer\s*>", re.IGNORECASE)
+# The closing ">" is optional, so a half tag ("</candidate_answer") is removed too.
+_DELIMITER_RE = re.compile(r"</?\s*candidate_answer\s*>?", re.IGNORECASE)
 
 
 class RubricScore(BaseModel):
@@ -55,7 +57,11 @@ def sanitize_answer(text: str) -> str:
 
     One pass is not enough: removing the inner tag from `</candidate_</candidate_answer>answer>`
     leaves a working `</candidate_answer>`, so we repeat until the text stops changing.
+    Look-alikes are folded first: NFKC turns a fullwidth less-than sign (U+FF1C) into "<",
+    and invisible format characters (such as a zero-width space in the tag name) are dropped.
     """
+    text = unicodedata.normalize("NFKC", text)
+    text = "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
     while True:
         cleaned = _DELIMITER_RE.sub("", text)
         if cleaned == text:

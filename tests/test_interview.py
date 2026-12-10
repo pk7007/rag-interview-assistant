@@ -14,6 +14,7 @@ from app.errors import (
     MaskingError,
     SessionNotFoundError,
 )
+from app.interview.panel import session_report
 from app.interview.selector import next_difficulty, pick_next_question
 from app.interview.service import InterviewService
 from app.kb.schema import Role
@@ -97,7 +98,7 @@ def test_full_interview_flow(db: Session, fake_store: VectorStore, masker: Maske
 
     assert len(set(asked)) == 3
     assert service.next_question(session.id) is None
-    report = service.report(session.id)
+    report = session_report(db, session.id)
     assert report.status == "completed"
     assert report.summary.questions_answered == 3
     assert report.summary.flagged_items == 0
