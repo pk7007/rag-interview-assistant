@@ -106,6 +106,31 @@ ollama pull qwen2.5:7b && make run   # API on http://127.0.0.1:8000/docs
 
 On Windows without `make`, `python tasks.py <target>` runs the same commands.
 
+### Ollama (live scoring)
+
+Without Ollama the interview still runs, but every answer is marked "Needs human review" with `Ollama call failed (ConnectionError)`.
+
+1. Install Ollama from [ollama.com/download](https://ollama.com/download).
+   - On Windows, `OllamaSetup.exe` installs for the current user, with no admin rights needed. It starts the server at sign-in.
+   - On macOS and Linux, follow the instructions on the same page. If the server isn't running afterwards, start it with `ollama serve`.
+2. Download the model, about 4.7 GB:
+   ```bash
+   ollama pull qwen2.5:7b
+   ```
+3. Check that the server is running and the model is listed:
+   ```bash
+   ollama list                               # should show qwen2.5:7b
+   curl http://127.0.0.1:11434/api/version   # should return {"version": ...}
+   ```
+4. Start the backend with `make run`. You don't need to restart it after installing Ollama, because it connects on each scoring call.
+
+Settings:
+- The backend uses `http://127.0.0.1:11434` and `qwen2.5:7b` by default. Override them with `OLLAMA_HOST` and `OLLAMA_MODEL` in `.env`.
+- A host other than this machine is refused unless `BEACON_ALLOW_REMOTE_LLM=1` is set, so masked answers stay on this machine.
+- Each call times out after 120 s. Scoring retries once, then marks the answer for human review.
+
+Without a GPU, the model runs on the CPU. Each answer then takes noticeably longer to score, and the candidate waits on submit until scoring finishes.
+
 ### Web app
 
 Requirements: Node 20 or newer.
