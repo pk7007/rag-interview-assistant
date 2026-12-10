@@ -81,6 +81,18 @@ class CandidateProfile(SQLModel, table=True):
     created_at: datetime = Field(default_factory=_now)
 
 
+class CandidateCV(SQLModel, table=True):
+    """Facts about an uploaded CV. The file itself is in Settings.cv_dir as <session_id>.<kind>
+    (app/cv.py). Panel-only, like CandidateProfile: never parsed, scored, embedded or logged."""
+
+    session_id: str = Field(foreign_key="interviewsession.id", primary_key=True)
+    filename: str  # cleaned display name, never a path
+    kind: str  # "pdf" or "docx"
+    size: int
+    sha256: str
+    created_at: datetime = Field(default_factory=_now)
+
+
 class Panelist(SQLModel, table=True):
     """A panel member who can sign in. Created with `tasks.py panelist add`, never by the web."""
 

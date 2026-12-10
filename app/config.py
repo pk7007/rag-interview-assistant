@@ -20,6 +20,7 @@ class Settings:
     results_dir: Path
     embed_model: str
     db_path: Path = PROJECT_ROOT / "artifacts" / "beacon.sqlite3"
+    cv_dir: Path = PROJECT_ROOT / "artifacts" / "cvs"  # uploaded CVs (gitignored, panel-only)
     colleges_path: Path = PROJECT_ROOT / "data" / "masking" / "colleges.json"
     tech_terms_path: Path = PROJECT_ROOT / "data" / "masking" / "tech_terms.json"
     jobs_path: Path = PROJECT_ROOT / "data" / "jobs.json"

@@ -66,6 +66,16 @@ class ReportSummary(BaseModel):
     human_scored_items: int  # rubric items at least one panelist has scored
 
 
+class CvSummary(BaseModel):
+    """What the panel sees about the uploaded CV; the file is fetched from /sessions/{id}/cv."""
+
+    model_config = ConfigDict(frozen=True)
+
+    filename: str
+    kind: str  # "pdf" or "docx"
+    size: int  # bytes
+
+
 class CandidateSummary(BaseModel):
     """The application form, for the panel only (never shown on candidate screens)."""
 
@@ -79,6 +89,7 @@ class CandidateSummary(BaseModel):
     phone: str
     experience: str
     message: str
+    cv: CvSummary | None = None  # None for applications made before CV upload existed
 
 
 class SessionReport(BaseModel):

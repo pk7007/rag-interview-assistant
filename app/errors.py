@@ -95,6 +95,18 @@ class InvalidHumanScoreError(BeaconError):
     """A human score names a rubric item that this session's answered questions do not have."""
 
 
+class CvTooLargeError(BeaconError):
+    """The uploaded CV is bigger than the size limit."""
+
+
+class CvTypeError(BeaconError):
+    """The uploaded CV is empty, or is not really a PDF or a Word (.docx) file."""
+
+
+class CvNotFoundError(BeaconError):
+    """This session has no CV on file."""
+
+
 # ---- evaluation -------------------------------------------------------------------------
 
 

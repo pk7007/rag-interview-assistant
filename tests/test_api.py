@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from datetime import date
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,6 +15,7 @@ from sqlmodel import Session
 from app.api import app, get_db, get_llm, get_masker_dep, get_store
 from app.api_jobs import get_jobs, today
 from app.auth import create_panelist, set_active
+from app.deps import get_cv_dir
 from app.jobs import Job, JobBoard
 from app.kb.schema import Role
 from app.llm.client import FakeLLMClient
@@ -31,6 +34,19 @@ CANDIDATE = {
     "experience": "1-3 years",
     "message": "Applying for the dummy data role.",
 }
+
+
+# A tiny dummy "PDF": the checks look at the first bytes, the file is never parsed.
+DUMMY_PDF = ("dummy-cv.pdf", b"%PDF-1.4\n% dummy CV for tests\n%%EOF\n", "application/pdf")
+
+
+@pytest.fixture(autouse=True)
+def cv_dir(tmp_path: Path) -> Iterator[Path]:
+    """Every test stores CVs in its own temporary folder, never in artifacts/."""
+    folder = tmp_path / "cvs"
+    app.dependency_overrides[get_cv_dir] = lambda: folder
+    yield folder
+    app.dependency_overrides.pop(get_cv_dir, None)
 
 
 def _job(n: int) -> Job:
@@ -78,9 +94,18 @@ def panel(client: TestClient) -> dict[str, str]:
     return _sign_in(client, "panel.asha")
 
 
+def _apply(
+    client: TestClient,
+    body: dict,  # type: ignore[type-arg]
+    cv: tuple[str, bytes, str] = DUMMY_PDF,
+) -> Response:
+    """POST /sessions as the browser sends it: the application JSON plus the CV file."""
+    return client.post("/sessions", data={"application": json.dumps(body)}, files={"cv": cv})
+
+
 def _start(client: TestClient, n: int = 2) -> str:
     """Apply for the test position REQ-000n (a data role with n questions)."""
-    r = client.post("/sessions", json={"req_id": f"REQ-000{n}", "candidate": CANDIDATE})
+    r = _apply(client, {"req_id": f"REQ-000{n}", "candidate": CANDIDATE})
     assert r.status_code == 201, r.text
     return str(r.json()["session_id"])
 
@@ -131,20 +156,20 @@ def test_full_flow_over_http(client: TestClient, panel: dict[str, str]) -> None:
     ],
 )
 def test_bad_session_request_422(client: TestClient, body: dict) -> None:  # type: ignore[type-arg]
-    r = client.post("/sessions", json=body)
+    r = _apply(client, body)
     assert r.status_code == 422
     assert "not-an-email" not in r.text and "call me" not in r.text  # no submitted values echoed
 
 
 def test_unknown_position_404(client: TestClient) -> None:
-    r = client.post("/sessions", json={"req_id": "REQ-9999", "candidate": CANDIDATE})
+    r = _apply(client, {"req_id": "REQ-9999", "candidate": CANDIDATE})
     assert r.status_code == 404
     assert r.json()["error"] == "job_not_found"
 
 
 def test_closed_position_is_not_listed_and_refuses_applications(client: TestClient) -> None:
     assert "REQ-0009" not in [j["req_id"] for j in client.get("/jobs").json()]
-    r = client.post("/sessions", json={"req_id": "REQ-0009", "candidate": CANDIDATE})
+    r = _apply(client, {"req_id": "REQ-0009", "candidate": CANDIDATE})
     assert r.status_code == 409
     assert r.json()["error"] == "job_closed"
 
@@ -478,3 +503,136 @@ def test_each_panelist_scores_separately(client: TestClient, panel: dict[str, st
         "Asha (dummy)": False,
         "Ben (dummy)": True,
     }
+
+
+# ---- CV upload ------------------------------------------------------------------------------
+
+
+def _docx_bytes() -> bytes:
+    """A minimal dummy .docx: a zip holding word/document.xml (never parsed by the app)."""
+    import io
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("word/document.xml", "<w:document>dummy CV</w:document>")
+    return buf.getvalue()
+
+
+APPLY_2 = {"req_id": "REQ-0002", "candidate": CANDIDATE}
+
+
+def _session_count(client: TestClient, panel: dict[str, str]) -> int:
+    return len(client.get("/sessions", headers=panel).json())
+
+
+def test_cv_pdf_and_docx_are_stored(
+    client: TestClient, panel: dict[str, str], cv_dir: Path
+) -> None:
+    docx = ("dummy-cv.docx", _docx_bytes(), "application/octet-stream")
+    for cv, kind in ((DUMMY_PDF, "pdf"), (docx, "docx")):
+        r = _apply(client, APPLY_2, cv=cv)
+        assert r.status_code == 201, r.text
+        sid = r.json()["session_id"]
+        assert (cv_dir / f"{sid}.{kind}").read_bytes() == cv[1]
+        report = client.get(f"/sessions/{sid}/report", headers=panel).json()
+        assert report["candidate"]["cv"] == {
+            "filename": cv[0],
+            "kind": kind,
+            "size": len(cv[1]),
+        }
+
+
+@pytest.mark.parametrize(
+    ("cv", "status", "code"),
+    [
+        (("big.pdf", b"%PDF-" + b"x" * (2 * 1024 * 1024), "application/pdf"), 413, "cv_too_large"),
+        (("renamed.pdf", b"just some text, not a PDF", "application/pdf"), 415, "cv_type"),
+        (("cv.docx", b"%PDF-1.4 a pdf with the wrong name", "application/pdf"), 415, "cv_type"),
+        (("cv.pdf", b"PK\x03\x04 not really a zip", "application/pdf"), 415, "cv_type"),
+        (("cv.exe", b"MZ\x90\x00", "application/octet-stream"), 415, "cv_type"),
+    ],
+)
+def test_bad_cv_is_refused_and_creates_nothing(
+    client: TestClient,
+    panel: dict[str, str],
+    cv_dir: Path,
+    cv: tuple[str, bytes, str],
+    status: int,
+    code: str,
+) -> None:
+    before = _session_count(client, panel)
+    r = _apply(client, APPLY_2, cv=cv)
+    assert r.status_code == status
+    assert r.json()["error"] == code
+    assert _session_count(client, panel) == before
+    assert not cv_dir.exists() or not any(cv_dir.iterdir())
+
+
+def test_cv_is_required(client: TestClient) -> None:
+    r = client.post("/sessions", data={"application": json.dumps(APPLY_2)})
+    assert r.status_code == 422
+    assert "cv" in r.json()["message"]
+
+
+def test_bad_application_json_is_422_without_values(client: TestClient) -> None:
+    r = client.post("/sessions", data={"application": "{not json"}, files={"cv": DUMMY_PDF})
+    assert r.status_code == 422 and r.json()["error"] == "invalid_request"
+    bad = {"req_id": "REQ-0002", "candidate": {**CANDIDATE, "email": "not-an-email"}}
+    r = _apply(client, bad)
+    assert r.status_code == 422
+    assert "application.candidate.email" in r.json()["message"]
+    assert "not-an-email" not in r.text
+
+
+def test_unsafe_cv_filename_is_cleaned(client: TestClient, panel: dict[str, str]) -> None:
+    r = _apply(client, APPLY_2, cv=("../../etc/x.pdf", DUMMY_PDF[1], "application/pdf"))
+    assert r.status_code == 201, r.text
+    sid = r.json()["session_id"]
+    report = client.get(f"/sessions/{sid}/report", headers=panel).json()
+    assert report["candidate"]["cv"]["filename"] == "x.pdf"
+
+
+def test_cv_download_needs_sign_in_and_is_an_attachment(
+    client: TestClient, panel: dict[str, str]
+) -> None:
+    sid = _start(client)
+    assert client.get(f"/sessions/{sid}/cv").status_code == 401
+    r = client.get(f"/sessions/{sid}/cv", headers=panel)
+    assert r.status_code == 200
+    assert r.content == DUMMY_PDF[1]
+    assert r.headers["content-type"] == "application/pdf"
+    assert r.headers["content-disposition"].startswith("attachment")
+    assert "dummy-cv.pdf" in r.headers["content-disposition"]
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert r.headers["cache-control"] == "no-store"
+
+
+def test_cv_download_unknown_session_404(client: TestClient, panel: dict[str, str]) -> None:
+    for sid in ("0" * 32, "..%2F..%2Fetc", "not-a-session"):
+        r = client.get(f"/sessions/{sid}/cv", headers=panel)
+        assert r.status_code == 404, sid
+
+
+def test_cv_never_reaches_the_llm(db: Session, fake_store: VectorStore, masker: Masker) -> None:
+    llm = FakeLLMClient([grounded_reply(4)] * 5)
+    app.dependency_overrides.update(
+        {
+            get_db: lambda: db,
+            get_store: lambda: fake_store,
+            get_masker_dep: lambda: masker,
+            get_llm: lambda: llm,
+            get_jobs: lambda: TEST_JOBS,
+            today: lambda: TODAY,
+        }
+    )
+    try:
+        client = TestClient(app)
+        sid = _start(client)
+        _answer_one(client, sid)
+    finally:
+        for dep in (get_db, get_store, get_masker_dep, get_llm, get_jobs, today):
+            app.dependency_overrides.pop(dep, None)
+    assert llm.calls
+    sent = str(llm.calls)
+    assert "dummy CV for tests" not in sent and "dummy-cv.pdf" not in sent

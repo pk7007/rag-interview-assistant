@@ -8,14 +8,15 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Annotated, Literal
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, Request, Response
+from fastapi import Depends, FastAPI, File, Form, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 from sqlmodel import Session
 
 from app.api_jobs import JobsDep, TodayDep
@@ -23,13 +24,17 @@ from app.api_jobs import router as jobs_router
 from app.api_panel import auth_router
 from app.api_panel import router as panel_router
 from app.config import get_settings
+from app.cv import MAX_CV_BYTES, check_cv
 from app.db import get_db
-from app.deps import get_llm, get_masker_dep, get_store
+from app.deps import get_cv_dir, get_llm, get_masker_dep, get_store
 from app.errors import (
     AccountLockedError,
     AnswerMismatchError,
     BeaconError,
     ConfigError,
+    CvNotFoundError,
+    CvTooLargeError,
+    CvTypeError,
     EmbedderMismatchError,
     IndexNotBuiltError,
     InterviewCompleteError,
@@ -55,6 +60,8 @@ from app.retrieval.store import VectorStore
 log = logging.getLogger(__name__)
 
 MAX_ANSWER_CHARS = 5000
+# The application JSON: a few short fields plus a message of up to 2000 characters.
+MAX_APPLICATION_CHARS = 5000
 
 # ---- request / response models --------------------------------------------------------------
 
@@ -123,6 +130,19 @@ def get_service(
 
 
 ServiceDep = Annotated[InterviewService, Depends(get_service)]
+CvDirDep = Annotated[Path, Depends(get_cv_dir)]
+
+
+def _parse_application(raw: str) -> StartSessionRequest:
+    """The application arrives as a JSON text field next to the CV file. Validate it with the
+    same model as before; on failure raise the normal 422 (field names only, no values)."""
+    try:
+        return StartSessionRequest.model_validate_json(raw)
+    except ValidationError as exc:
+        raise RequestValidationError(
+            [{**e, "loc": ("body", "application", *e["loc"])} for e in exc.errors()]
+        ) from None
+
 
 # ---- errors -> HTTP ---------------------------------------------------------------------------
 
@@ -143,6 +163,9 @@ _STATUS: list[tuple[type[BeaconError], int, str]] = [
     (LoginFailedError, 401, "login_failed"),
     (AccountLockedError, 423, "account_locked"),
     (InvalidHumanScoreError, 422, "invalid_human_score"),
+    (CvTooLargeError, 413, "cv_too_large"),
+    (CvTypeError, 415, "cv_type"),
+    (CvNotFoundError, 404, "cv_not_found"),
 ]
 
 
@@ -226,16 +249,27 @@ def create_app() -> FastAPI:
 
     @app.post("/sessions", status_code=201)
     def start_session(
-        body: StartSessionRequest, service: ServiceDep, jobs: JobsDep, on: TodayDep
+        application: Annotated[str, Form(max_length=MAX_APPLICATION_CHARS)],
+        cv: Annotated[UploadFile, File()],
+        service: ServiceDep,
+        jobs: JobsDep,
+        on: TodayDep,
+        cv_dir: CvDirDep,
     ) -> SessionOut:
+        """Multipart: `application` is the StartSessionRequest JSON, `cv` the CV file.
+        Everything is checked before anything is stored, so a bad CV creates no session."""
+        body = _parse_application(application)
         job = jobs.get_open(body.req_id, on)  # unknown -> 404, past apply_before -> 409
+        checked = check_cv(cv.file.read(MAX_CV_BYTES + 1), cv.filename)  # 413 / 415
         profile = CandidateProfile(
             session_id="",  # set by start_session, in the same commit as the session
             req_id=job.req_id,
             job_title=job.title,
             **body.candidate.model_dump(),
         )
-        s = service.start_session(job.role, job.num_questions, profile=profile)
+        s = service.start_session(
+            job.role, job.num_questions, profile=profile, cv=checked, cv_dir=cv_dir
+        )
         return SessionOut(
             session_id=s.id, role=Role(s.role), num_questions=s.num_questions, status=s.status
         )

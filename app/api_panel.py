@@ -8,21 +8,32 @@ Errors are raised as module exceptions; app/api.py turns them into HTTP response
 from __future__ import annotations
 
 from datetime import datetime
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response
+from fastapi.responses import FileResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from sqlmodel import Session
 
 from app.auth import MAX_PASSWORD_LEN, current_panelist, login, logout
+from app.cv import MEDIA_TYPES
 from app.db import get_db
+from app.deps import get_cv_dir
 from app.errors import PanelAuthError
 from app.interview.models import Panelist
-from app.interview.panel import SessionSummary, list_sessions, save_human_scores, session_report
+from app.interview.panel import (
+    SessionSummary,
+    list_sessions,
+    save_human_scores,
+    session_report,
+    stored_cv,
+)
 from app.report import SessionReport
 
 DbDep = Annotated[Session, Depends(get_db)]
+CvDirDep = Annotated[Path, Depends(get_cv_dir)]
 # auto_error=False: a missing header reaches current_panelist, which raises our own 401.
 _bearer = HTTPBearer(auto_error=False)
 BearerDep = Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)]
@@ -127,6 +138,21 @@ def sessions(
 def report(session_id: str, db: DbDep, panelist: PanelistDep) -> SessionReport:
     # Database only: the report must load even if the index or the LLM is down.
     return session_report(db, session_id, viewer_id=_id(panelist))
+
+
+@router.get("/sessions/{session_id}/cv", response_class=FileResponse)
+def download_cv(
+    session_id: str, db: DbDep, panelist: PanelistDep, cv_dir: CvDirDep
+) -> FileResponse:
+    """The candidate's CV, as an attachment. nosniff plus the stored type means the browser
+    saves it and never runs it; no-store keeps personal data out of shared caches."""
+    record, path = stored_cv(db, cv_dir, session_id)
+    return FileResponse(
+        path,
+        media_type=MEDIA_TYPES[record.kind],
+        filename=record.filename,
+        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"},
+    )
 
 
 @router.put("/sessions/{session_id}/human-scores")

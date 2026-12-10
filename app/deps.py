@@ -8,6 +8,7 @@ web app.
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 
 from app.config import Settings, get_settings
 from app.kb.loader import load_bank
@@ -33,6 +34,11 @@ def get_masker_dep() -> Masker:
         for text in (q.question, q.reference_answer, *(r.criterion for r in q.rubric))
     ]
     return get_masker(s.colleges_path, s.tech_terms_path, tuple(bank_words(texts)), s.spacy_model)
+
+
+def get_cv_dir() -> Path:
+    """Where uploaded CVs are stored (a dependency, so tests can use a temporary folder)."""
+    return get_settings().cv_dir
 
 
 @lru_cache(maxsize=1)

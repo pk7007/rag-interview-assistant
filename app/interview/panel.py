@@ -8,14 +8,17 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import UTC, datetime
+from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import case, delete, func
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlmodel import Session, col, select
 
-from app.errors import InvalidHumanScoreError, SessionNotFoundError
+from app.cv import cv_path
+from app.errors import CvNotFoundError, InvalidHumanScoreError, SessionNotFoundError
 from app.interview.models import (
+    CandidateCV,
     CandidateProfile,
     HumanScore,
     InterviewSession,
@@ -23,7 +26,14 @@ from app.interview.models import (
     Turn,
     TurnStatus,
 )
-from app.report import CandidateSummary, PanelScore, SessionReport, build_report, grounded_items
+from app.report import (
+    CandidateSummary,
+    CvSummary,
+    PanelScore,
+    SessionReport,
+    build_report,
+    grounded_items,
+)
 
 
 class SessionSummary(BaseModel):
@@ -92,8 +102,21 @@ def session_report(db: Session, session_id: str, viewer_id: int | None = None) -
     profile = db.get(CandidateProfile, session_id)
     if profile is None:
         return report
+    record = db.get(CandidateCV, session_id)
+    cv = None if record is None else CvSummary.model_validate(record, from_attributes=True)
     candidate = CandidateSummary.model_validate(profile, from_attributes=True)
-    return report.model_copy(update={"candidate": candidate})
+    return report.model_copy(update={"candidate": candidate.model_copy(update={"cv": cv})})
+
+
+def stored_cv(db: Session, cv_dir: Path, session_id: str) -> tuple[CandidateCV, Path]:
+    """A session's CV record and file, or CvNotFoundError."""
+    record = db.get(CandidateCV, session_id)
+    if record is None:
+        raise CvNotFoundError("no CV for this session")
+    path = cv_path(cv_dir, session_id, record.kind)
+    if not path.is_file():
+        raise CvNotFoundError("no CV for this session")
+    return record, path
 
 
 def _answered_counts(db: Session) -> dict[str, tuple[int, int]]:

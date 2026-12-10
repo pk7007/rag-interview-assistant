@@ -13,14 +13,17 @@ import json
 import logging
 import random
 from datetime import UTC, datetime
+from pathlib import Path
 from statistics import mean
 
 from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, select
 
+from app.cv import CvFile, save_cv
 from app.errors import AnswerMismatchError, InterviewCompleteError, SessionNotFoundError
 from app.interview.models import (
+    CandidateCV,
     CandidateProfile,
     InterviewSession,
     SessionStatus,
@@ -69,11 +72,14 @@ class InterviewService:
         num_questions: int,
         start_difficulty: int = 2,
         profile: CandidateProfile | None = None,
+        cv: CvFile | None = None,
+        cv_dir: Path | None = None,
     ) -> InterviewSession:
-        """Create a session; with `profile`, save the application form in the same commit.
+        """Create a session; with `profile` (and `cv`), save the application in the same commit.
 
-        The profile is stored for the panel only: it is never masked, scored, embedded or
-        logged (only the session id is).
+        The profile and CV are stored for the panel only: never masked, scored, embedded or
+        logged (only the session id is). The CV file is written first and removed again if the
+        commit fails, so a session never points at a missing file.
         """
         session = InterviewSession(
             role=role.value,
@@ -85,7 +91,26 @@ class InterviewService:
         if profile is not None:
             profile.session_id = session.id
             self.db.add(profile)
-        self.db.commit()
+        cv_file = None
+        if cv is not None:
+            if cv_dir is None:
+                raise ValueError("cv_dir is required with a cv")
+            cv_file = save_cv(cv_dir, session.id, cv)
+            self.db.add(
+                CandidateCV(
+                    session_id=session.id,
+                    filename=cv.filename,
+                    kind=cv.kind,
+                    size=cv.size,
+                    sha256=cv.sha256,
+                )
+            )
+        try:
+            self.db.commit()
+        except Exception:
+            if cv_file is not None:
+                cv_file.unlink(missing_ok=True)
+            raise
         self.db.refresh(session)
         log.info("session %s started: role=%s n=%d", session.id, role.value, num_questions)
         return session
