@@ -71,7 +71,8 @@ The AI never selects or rejects a candidate. **Dummy data only.**
 - **Candidate portal** (added 2026-12-10 at the user's request, modelled on a careers-site flow):
   - The steps are: open positions → position details → application form → prepare → interview.
   - Positions are dummy postings in `data/jobs.json`, validated by `app/jobs.py`. Each one maps to a bank role and a question count. A position past its `apply_before` date is not listed, and applying to it returns 409.
-  - The form collects name, email, phone, experience and a message. It is stored in `CandidateProfile` for the panel only and never reaches the masker, the LLM, the embeddings or the logs. No CV upload is taken.
+  - The form collects name, email, phone, experience and a message. It is stored in `CandidateProfile` for the panel only and never reaches the masker, the LLM, the embeddings or the logs.
+  - **CV upload** (added 2026-12-10): required, PDF or Word (.docx), up to 2 MB (`app/cv.py`). The type is decided by the file's content (`%PDF-`, or a zip holding `word/document.xml`) and must match the extension; otherwise 415, and over 2 MB 413. Nothing is stored when the CV is refused. The file is saved as `artifacts/cvs/<session_id>.<pdf|docx>` with a `CandidateCV` row (cleaned display name, size, SHA-256). It is never parsed and never reaches the masker, the LLM, the embeddings or the logs. Panelists download it from `GET /sessions/{id}/cv` (sign-in required, sent as a `nosniff` attachment).
   - Prepare lists the bank's topics and their most common tags for the role. No AI is used.
 
 ## Phase 3: Evaluate and hand over (built; human scores pending)

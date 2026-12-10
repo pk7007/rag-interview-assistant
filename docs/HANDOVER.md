@@ -93,7 +93,7 @@ Re-running `eval-scoring-run` never overwrites or drops a row someone has scored
 | Grounding | `check_grounding`: the rubric id must be retrieved, and quotes of at least 3 words must appear in the masked answer |
 | Retry once, then human review | `score_answer` (`MAX_ATTEMPTS = 2`) |
 | Answers are data | `<candidate_answer>` delimiters plus `sanitize_answer` |
-| No personal data in logs | logs record ids and counts; the application form never reaches masker, LLM, embeddings or logs (tested) |
+| No personal data in logs | logs record ids and counts; the application form and the CV never reach masker, LLM, embeddings or logs (tested) |
 | AI never decides | no endpoint or screen recommends hire or reject; candidate screens show no scores |
 | Honest metrics | `eval_scoring.py` reports nothing for n = 0; `human_score` is never written by code |
 | Secrets | `.env` only, never read by tools; `.env.example` is committed |
@@ -108,6 +108,7 @@ Re-running `eval-scoring-run` never overwrites or drops a row someone has scored
 - **Scoring runs on the CPU** on the development laptop; see `results/scoring_run.json` for measured times. Scoring is synchronous, so the candidate waits on submit.
 - **`POST /sessions` is unauthenticated and not rate-limited.** Anyone on the machine can create sessions.
 - **Contact details are stored as plain text** in SQLite (`candidateprofile`), with no retention period and no delete path. That's acceptable for dummy data only.
+- **CVs are stored as plain files** in `artifacts/cvs/` (named by session id), with no retention period, no delete path and no virus scan. They are never parsed or sent to the AI. Requests over about 2 MB are refused from their Content-Length before the body is read; put a body-size limit on any reverse proxy too. **Treat CVs as untrusted files:** the type check is only on the first bytes, so open them with an up-to-date viewer. A crash between saving a file and the database commit can leave an orphan file in `artifacts/cvs/`.
 - **Prep topics are thin:** 2 topics per role, because the bank has only 2 topics per role.
 - **No test covers old sessions** created before the candidate form existed (no profile row).
 - **Access control is basic:** no roles, password reset or audit log, and no per-IP rate limit (only a per-account lockout).

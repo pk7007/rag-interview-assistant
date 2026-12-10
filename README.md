@@ -21,8 +21,8 @@ Built as an AI/ML internship prototype ("Interview Beacon", Saksoft). Status:
 | Grounding check, scoring run | **107 of 108** rubric items accepted; 1 flagged (quote not in the answer); 0 scoring failures (30 dummy answers, `qwen2.5:7b`) | [`results/scoring_run.json`](results/scoring_run.json), produced by [`scripts/eval_scoring_run.py`](scripts/eval_scoring_run.py) |
 | Scoring time per answer (CPU only, no GPU) | median **29.9 s**, p90 **40.6 s**, max **51.5 s** (n = 30) | same file |
 | **Scoring accuracy vs humans** | **not measured yet: 0 of 108 rows human-scored** | [`results/scoring.json`](results/scoring.json), produced by [`scripts/eval_scoring.py`](scripts/eval_scoring.py) |
-| Backend tests | **243 passing** (fast suite; 1 more slow test loads the real model) | `python tasks.py test` |
-| Front-end tests | **38 passing** (Vitest + Testing Library) | `python tasks.py ui-test` |
+| Backend tests | **284 passing** (fast suite; 1 more slow test loads the real model) | `python tasks.py test` |
+| Front-end tests | **48 passing** (Vitest + Testing Library) | `python tasks.py ui-test` |
 
 Per role (recall@1 / MRR): backend 1.000 / 1.000, data 0.900 / 0.950, ml 0.900 / 0.950.
 
@@ -171,7 +171,7 @@ make ui-dev           # terminal 2: http://127.0.0.1:5173 (proxies /api to the A
 - **Candidate:** four steps, then the interview.
   1. `/` lists the open positions, with search. These are dummy postings in `data/jobs.json`; a position past its apply-before date is hidden and refuses applications.
   2. `/positions/<req_id>` shows the job description.
-  3. `/apply/<req_id>` is the application form: name, email, contact number, experience and a message. Use dummy details only; the form stays in browser memory until the round starts.
+  3. `/apply/<req_id>` is the application form: name, email, contact number, experience, a message and **a CV upload** (PDF or Word .docx, up to 2 MB). Use dummy details and a dummy CV only; the form and the file stay in browser memory until the round starts.
   4. `/prepare/<req_id>` lists topics to revise, taken from the question bank for that role (no AI).
 
   Then `/interview/<id>` asks one question at a time. The role and the number of questions come from the position. Candidate screens never show a score, a rubric or a flag.
@@ -192,12 +192,13 @@ make ui-dev           # terminal 2: http://127.0.0.1:5173 (proxies /api to the A
 |---|---|---|
 | `GET` | `/jobs` | Open positions (dummy), newest first |
 | `GET` | `/jobs/{req_id}` | One position's description plus topics to revise (from the question bank) |
-| `POST` | `/sessions` | Apply and start the interview: `{req_id, candidate: {first_name, last_name, email, phone, experience, message}}`. Returns 404 for an unknown position and 409 for a closed one |
+| `POST` | `/sessions` | Apply and start the interview. **Multipart:** an `application` field holding `{req_id, candidate: {first_name, last_name, email, phone, experience, message}}` as JSON, and a `cv` file (PDF or .docx, ≤ 2 MB, checked by content). Returns 404 for an unknown position, 409 for a closed one, 413 for a CV that is too big and 415 for one that is not a real PDF or .docx; a refused CV creates no session |
 | `GET` | `/sessions/{id}/next` | Get the current or next question |
 | `POST` | `/sessions/{id}/answers` | Submit an answer. The response has **no scores**, because it is candidate-facing |
 | `GET` | `/sessions/{id}` | Session info for resuming (role, size, status), no scores |
 | `GET` | `/sessions` | **Panel.** List sessions with the candidate's name, the position, and answered / needs-review counts (`limit`, `offset`) |
 | `GET` | `/sessions/{id}/report` | **Panel.** The application form, per-item AI scores, quotes, flags, and the panel's own scores |
+| `GET` | `/sessions/{id}/cv` | **Panel.** Download the candidate's CV as an attachment (`nosniff`, `no-store`) |
 | `PUT` | `/sessions/{id}/human-scores` | **Panel.** Save or clear (`null`) the panel's 0–5 score for rubric items |
 | `POST` | `/panel/login` | Sign in with username and password; returns a token valid for 8 hours |
 | `POST` | `/panel/logout` | End this sign-in |
@@ -257,6 +258,7 @@ docs/HANDOVER.md how to pick the project up: run, layout, evaluation loop, open 
 - **A locked account says so (HTTP 423).** That tells a caller the username exists. It is accepted because panelists need to know why they cannot sign in and the API listens on 127.0.0.1 only. Anyone on the machine can also lock a known account by guessing wrong five times.
 - **Access control is basic.** Panelists sign in individually, but there are no roles, no password reset, no audit log and no per-IP rate limit (only the per-account lockout). Accounts are made from the command line. The candidate side is guarded only by the unguessable session id. That is fine for a local prototype, not for a shared deployment.
 - **Scoring is synchronous.** A slow local LLM holds a worker for up to about 2 × 120 s.
+- **CVs are stored as files** in `artifacts/cvs/`, with no retention period and no delete path. They are never parsed and never sent to the AI, so the panel reads them by hand. A request larger than about 2 MB is refused from its Content-Length before the body is read. CVs are untrusted files: only their first bytes are checked.
 
 ## Roadmap
 
