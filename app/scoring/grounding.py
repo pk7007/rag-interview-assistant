@@ -9,11 +9,11 @@ Anything else is flagged with a reason and does not count towards the totals.
 
 from __future__ import annotations
 
-import unicodedata
 from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, computed_field
 
+from app.masking import fold_text
 from app.retrieval.retriever import RetrievedRubric
 from app.scoring.scorer import ScoreReply
 
@@ -63,8 +63,7 @@ _PLAIN = str.maketrans(
 def normalise(text: str) -> str:
     """Compare text loosely: Unicode compatibility form (NFKC), no invisible format
     characters, plain quotes and dashes, all whitespace collapsed, case ignored."""
-    text = unicodedata.normalize("NFKC", text).translate(_PLAIN)
-    text = "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
+    text = fold_text(text).translate(_PLAIN)
     return " ".join(text.split()).casefold()
 
 

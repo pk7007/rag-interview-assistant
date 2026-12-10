@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import lru_cache
@@ -222,6 +223,9 @@ class Masker:
         return analyzer
 
     def mask(self, text: str) -> MaskedText:
+        # Fold look-alikes FIRST, so an email typed in fullwidth letters is detected and masked
+        # here instead of slipping past Presidio. Everything downstream sees this same text.
+        text = fold_text(text)
         if not text.strip():
             return MaskedText(text=text, counts={})
         try:
@@ -242,6 +246,13 @@ class Masker:
             raise MaskingError(f"masking failed: {type(exc).__name__}") from exc
         log.info("masked text: %s", masked.counts)  # counts only, never values
         return masked
+
+
+def fold_text(text: str) -> str:
+    """Unicode compatibility form (NFKC: fullwidth letters become plain ones) without invisible
+    format characters (such as zero-width spaces). Applied before masking and in comparisons."""
+    text = unicodedata.normalize("NFKC", text)
+    return "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
 
 
 def bank_words(texts: list[str]) -> list[str]:

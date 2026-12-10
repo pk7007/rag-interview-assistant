@@ -260,6 +260,9 @@ docs/HANDOVER.md how to pick the project up: run, layout, evaluation loop, open 
 - **A locked account says so (HTTP 423).** That tells a caller the username exists. It is accepted because panelists need to know why they cannot sign in and the API listens on 127.0.0.1 only. Anyone on the machine can also lock a known account by guessing wrong five times.
 - **Access control is basic.** Panelists sign in individually, but there are no roles, no password reset, no audit log and no per-IP rate limit (only the per-account lockout). Accounts are made from the command line. The candidate side is guarded only by the unguessable session id. That is fine for a local prototype, not for a shared deployment.
 - **Scoring is synchronous.** A slow local LLM holds a worker for up to about 2 × 120 s.
+- **One server process only.** At startup the server puts any question that was being scored back to "asked" (a crash mid-scoring would otherwise block that candidate). With several workers, one starting up could reset another's live scoring.
+- **Browsers:** request timeouts use `AbortSignal.timeout`, so the web app needs Chrome 103+, Firefox 100+ or Safari 16.4+.
+- **Edit the bank, then re-ingest.** If `data/question_bank.json` changes after `make ingest`, the API refuses with 503 `index_not_built` until the index is rebuilt, rather than serve old questions and rubrics.
 - **CVs are stored as files** in `artifacts/cvs/`, with no retention period and no delete path. They are never parsed and never sent to the AI, so the panel reads them by hand. A request larger than about 2 MB is refused from its Content-Length before the body is read. CVs are untrusted files: only their first bytes are checked.
 
 ## Roadmap

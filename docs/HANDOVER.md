@@ -107,6 +107,7 @@ Re-running `eval-scoring-run` never overwrites or drops a row someone has scored
   - No acceptance threshold for scoring quality has been agreed.
 - **Scoring runs on the CPU** on the development laptop; see `results/scoring_run.json` for measured times. Scoring is synchronous, so the candidate waits on submit.
 - **`POST /sessions` is unauthenticated and not rate-limited.** Anyone on the machine can create sessions.
+- **One server process only:** at startup, questions cut off mid-scoring are put back to "asked". Do not run several workers without changing this.
 - **Contact details are stored as plain text** in SQLite (`candidateprofile`), with no retention period and no delete path. That's acceptable for dummy data only.
 - **CVs are stored as plain files** in `artifacts/cvs/` (named by session id), with no retention period, no delete path and no virus scan. They are never parsed or sent to the AI. Requests over about 2 MB are refused from their Content-Length before the body is read; put a body-size limit on any reverse proxy too. **Treat CVs as untrusted files:** the type check is only on the first bytes, so open them with an up-to-date viewer. A crash between saving a file and the database commit can leave an orphan file in `artifacts/cvs/`.
 - **Prep topics are thin:** 2 topics per role, because the bank has only 2 topics per role.

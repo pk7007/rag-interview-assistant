@@ -117,9 +117,16 @@ def _unexpected(exc: Exception) -> JSONResponse:
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """At startup, free any question whose scoring was cut off by a crash or restart."""
-    with Session(get_engine()) as db:
-        release_interrupted_turns(db)
+    """At startup, free any question whose scoring was cut off by a crash or restart.
+
+    If the database cannot be opened (e.g. it is outdated), start anyway: every request then
+    gets the clear 503 from the error mapping below instead of the server not starting.
+    """
+    try:
+        with Session(get_engine()) as db:
+            release_interrupted_turns(db)
+    except BeaconError as exc:
+        log.error("startup check skipped: %s", type(exc).__name__)
     yield
 
 

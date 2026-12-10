@@ -9,13 +9,12 @@ from __future__ import annotations
 
 import logging
 import re
-import unicodedata
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.errors import LLMUnavailableError
 from app.llm.client import LLMClient
-from app.masking import MaskedText
+from app.masking import MaskedText, fold_text
 from app.prompts import load_prompt
 from app.retrieval.retriever import RetrievedRubric
 
@@ -57,11 +56,11 @@ def sanitize_answer(text: str) -> str:
 
     One pass is not enough: removing the inner tag from `</candidate_</candidate_answer>answer>`
     leaves a working `</candidate_answer>`, so we repeat until the text stops changing.
-    Look-alikes are folded first: NFKC turns a fullwidth less-than sign (U+FF1C) into "<",
-    and invisible format characters (such as a zero-width space in the tag name) are dropped.
+    Look-alikes are folded first (fold_text: a fullwidth less-than sign becomes "<", and a
+    zero-width space in the tag name is dropped). The masker already folded the answer, so
+    this is a second guard; folding twice changes nothing.
     """
-    text = unicodedata.normalize("NFKC", text)
-    text = "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
+    text = fold_text(text)
     while True:
         cleaned = _DELIMITER_RE.sub("", text)
         if cleaned == text:
