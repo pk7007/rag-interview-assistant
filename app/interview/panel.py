@@ -119,15 +119,15 @@ def stored_cv(db: Session, cv_dir: Path, session_id: str) -> tuple[CandidateCV, 
     return record, path
 
 
-def _answered_counts(db: Session) -> dict[str, tuple[int, int]]:
-    """{session_id: (answered, needing review)} for every session, in one grouped query."""
+def _answered_counts(db: Session, session_ids: list[str]) -> dict[str, tuple[int, int]]:
+    """{session_id: (answered, needing review)} for the given sessions, in one grouped query."""
     statement = (
         select(
             Turn.session_id,
             func.count(),
             func.sum(case((col(Turn.needs_human_review), 1), else_=0)),
         )
-        .where(Turn.status == TurnStatus.ANSWERED.value)
+        .where(Turn.status == TurnStatus.ANSWERED.value, col(Turn.session_id).in_(session_ids))
         .group_by(col(Turn.session_id))
     )
     return {sid: (answered, review or 0) for sid, answered, review in db.exec(statement)}
@@ -142,7 +142,7 @@ def list_sessions(db: Session, limit: int = 50, offset: int = 0) -> list[Session
         .limit(limit)
     )
     sessions = list(sessions)
-    counts = _answered_counts(db)
+    counts = _answered_counts(db, [s.id for s in sessions])
     profiles = {
         p.session_id: p
         for p in db.exec(
