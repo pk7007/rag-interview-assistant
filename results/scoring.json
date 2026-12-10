@@ -1,0 +1,32 @@
+{
+  "script": "scripts/eval_scoring.py",
+  "generated_at": "2026-12-10T09:27:30+00:00",
+  "git_commit": "e2aa5f5",
+  "scoring_run": {
+    "generated_at": "2026-12-10T09:27:09+00:00",
+    "git_commit": "e2aa5f5",
+    "model": "qwen2.5:7b"
+  },
+  "human_scores": "human_scores.csv",
+  "sheet_rows": 108,
+  "human_scored": 0,
+  "not_compared": {
+    "ai_item_flagged": 0,
+    "answer_or_criterion_changed_since_scored": 0,
+    "not_in_latest_run": 0
+  },
+  "overall": {
+    "compared": 0,
+    "ai_item_flagged": 0,
+    "coverage": null,
+    "agreement_on_accepted_items": null
+  },
+  "by_role": {},
+  "by_intended_quality": {},
+  "caveats": [
+    "agreement is on grounding-accepted items only; read it with its coverage",
+    "items are clustered by answer (several rubric items per answer), so they are not independent; per-role and per-quality slices are small",
+    "intended quality is the answer writer's intent, not an independent label"
+  ],
+  "note": "no human scores to compare yet; fill in human_score in the CSV"
+}
