@@ -680,3 +680,14 @@ def test_upload_without_content_length_is_refused(client: TestClient) -> None:
         headers={"Content-Type": "multipart/form-data; boundary=x"},
     )
     assert r.status_code == 411
+
+
+def test_chunked_body_without_length_is_refused_on_every_route(client: TestClient) -> None:
+    """A chunked body has no length to check; refuse it before it is read into memory."""
+
+    def chunks():
+        yield b'{"username": "a", "password": "b"}'
+
+    r = client.post("/panel/login", content=chunks(), headers={"Content-Type": "application/json"})
+    assert r.status_code == 411
+    assert r.json()["error"] == "length_required"

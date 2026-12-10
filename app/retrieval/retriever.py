@@ -1,7 +1,9 @@
-"""Public retrieval API used by the interview flow.
+"""Public retrieval API: the interview flow and the retrieval eval.
 
-- search_questions(): pick the next question to ask (filtered by role/difficulty, skipping
-  ones already asked). Returns only the question text, never the reference answer.
+- list_questions(): the live interview's selector uses this metadata filter (role, difficulty,
+  not asked before) to choose the next question by rule.
+- search_questions(): semantic search over the bank, measured by `make eval`; the live flow does
+  not use it. Returns only the question text, never the reference answer.
 - get_rubric(): fetch one question's rubric. The returned RetrievedRubric is the "retrieved
   set" that the Phase 2 grounding check validates scores against.
 """

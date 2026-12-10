@@ -155,6 +155,9 @@ def create_app() -> FastAPI:
             return _error(413, "cv_too_large", "the CV must be 2 MB or smaller")
         if request.method == "POST" and request.url.path == "/sessions" and not length.isdigit():
             return _error(411, "length_required", "send the application with a Content-Length")
+        # A chunked body has no length to check, and would be read whole before any field limit.
+        if not length.isdigit() and "transfer-encoding" in request.headers:
+            return _error(411, "length_required", "send the request with a Content-Length")
         return await call_next(request)
 
     app.add_middleware(
