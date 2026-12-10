@@ -1,0 +1,122 @@
+import { useRef, useState } from 'react'
+import { Link, Navigate, useNavigate, useParams } from 'react-router'
+import { ApiError, startSession } from '@/api/client'
+import { useApplication } from '@/candidate/application'
+import { Stepper } from '@/candidate/Stepper'
+import { useJob } from '@/candidate/useJob'
+import { ErrorNotice } from '@/components/ErrorNotice'
+import { CandidateLayout } from '@/components/Layout'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+
+/**
+ * Step 4: what to revise and how the round works, then start it. The topics come from the
+ * question bank for this role (no AI, nothing about the candidate).
+ */
+export function SuggestionsPage() {
+  const reqId = useParams().reqId ?? ''
+  const navigate = useNavigate()
+  const { draftFor, clearDrafts } = useApplication()
+  const { detail, error: loadError } = useJob(reqId)
+  const [error, setError] = useState<string | null>(null)
+  const [starting, setStarting] = useState(false)
+  const inFlight = useRef(false) // blocks a double click before the re-render disables the button
+  const [started, setStarted] = useState(false)
+  const candidate = draftFor(reqId)
+
+  // Reached without the form (e.g. after a page reload, which clears it): fill it in first.
+  // Not after starting: the form is cleared on purpose then, on the way to the interview.
+  if (!candidate && !started) {
+    return <Navigate to={`/apply/${encodeURIComponent(reqId)}`} replace />
+  }
+
+  async function start() {
+    if (inFlight.current || !candidate) return
+    inFlight.current = true
+    setStarting(true)
+    setError(null)
+    try {
+      const session = await startSession(reqId, candidate)
+      setStarted(true) // same batch as clearDrafts below, so no redirect back to the form
+      navigate(`/interview/${session.session_id}`)
+      clearDrafts() // the server has the form now; do not keep it in the browser
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.')
+      inFlight.current = false
+      setStarting(false)
+    }
+  }
+
+  const job = detail?.job
+
+  return (
+    <CandidateLayout>
+      <div className="space-y-10">
+        <Stepper current={3} />
+        <div className="space-y-3">
+          <h1 className="text-[2rem] leading-tight font-semibold text-balance tracking-[-0.01em]">
+            Get ready for the technical round
+          </h1>
+          <p className="max-w-[60ch] text-ink-muted">
+            {job
+              ? `You will answer ${job.num_questions} questions for ${job.title}, one at a time, in your own words.`
+              : 'You will answer a few questions, one at a time, in your own words.'}{' '}
+            There is no timer, and people on the panel read every answer.
+          </p>
+        </div>
+
+        {loadError ? <ErrorNotice message={loadError} /> : null}
+        {!detail && !loadError ? <Skeleton className="h-48 w-full" /> : null}
+
+        {detail ? (
+          <section aria-labelledby="topics-heading" className="space-y-4">
+            <h2 id="topics-heading" className="text-lg font-semibold">
+              Topics to revise
+            </h2>
+            <div className="divide-y divide-hairline rounded-md border border-hairline bg-surface">
+              {detail.prep_topics.map((t) => (
+                <div key={t.topic} className="space-y-2 px-5 py-4">
+                  <h3 className="font-medium text-ink">{t.topic}</h3>
+                  <ul className="flex flex-wrap gap-2">
+                    {t.concepts.map((c) => (
+                      <li key={c} className="rounded-sm border border-hairline px-2 py-0.5 text-sm text-ink-muted">
+                        {c}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        <section aria-labelledby="tips-heading" className="space-y-3">
+          <h2 id="tips-heading" className="text-lg font-semibold">
+            How to answer well
+          </h2>
+          <ul className="max-w-[65ch] list-disc space-y-2 pl-5 leading-relaxed">
+            <li>Explain the idea first, then give a short example from your own work or study.</li>
+            <li>Say when you would not use an approach, and why.</li>
+            <li>Keep personal details out of your answers; they are not needed.</li>
+          </ul>
+        </section>
+
+        {error ? <ErrorNotice message={error} /> : null}
+
+        <div className="flex justify-between gap-4">
+          <Button asChild variant="outline" className="h-11 rounded-sm border-input-border px-5 text-base">
+            <Link to={`/apply/${encodeURIComponent(reqId)}`}>Previous</Link>
+          </Button>
+          <Button
+            type="button"
+            onClick={start}
+            disabled={starting || !!loadError}
+            className="h-11 rounded-sm px-5 text-base"
+          >
+            {starting ? 'Starting…' : 'Start technical round'}
+          </Button>
+        </div>
+      </div>
+    </CandidateLayout>
+  )
+}

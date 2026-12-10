@@ -4,10 +4,12 @@
 
 import type {
   AnswerOut,
+  CandidateIn,
   HumanScoresOut,
+  Job,
+  JobDetailOut,
   LoginOut,
   NextQuestionOut,
-  Role,
   SessionOut,
   SessionReport,
   SessionSummary,
@@ -78,8 +80,17 @@ function unreachable(): ApiError {
 
 // ---- candidate --------------------------------------------------------------------------------
 
-export function startSession(role: Role, numQuestions: number): Promise<SessionOut> {
-  return request('/sessions', { method: 'POST', body: { role, num_questions: numQuestions } })
+export function listJobs(): Promise<Job[]> {
+  return request('/jobs')
+}
+
+export function getJob(reqId: string): Promise<JobDetailOut> {
+  return request(`/jobs/${encodeURIComponent(reqId)}`)
+}
+
+/** Apply for a position and start its technical round. */
+export function startSession(reqId: string, candidate: CandidateIn): Promise<SessionOut> {
+  return request('/sessions', { method: 'POST', body: { req_id: reqId, candidate } })
 }
 
 export function getSession(sessionId: string): Promise<SessionOut> {

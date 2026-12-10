@@ -1,0 +1,102 @@
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it } from 'vitest'
+import { DUMMY_CANDIDATE, fakeBackend, jobsRoute, renderAt, type Call } from '@/test/helpers'
+
+const SESSION = { session_id: 's9', role: 'data', num_questions: 5, status: 'active' }
+const Q1 = { position: 1, total: 5, qid: 'data-sql-001', question: 'What is a LEFT JOIN?', topic: 'sql', difficulty: 2 }
+
+function portalBackend() {
+  return fakeBackend((call: Call) => {
+    const jobs = jobsRoute(call)
+    if (jobs) return jobs
+    if (call.url === '/api/sessions' && call.method === 'POST') return { status: 201, body: SESSION }
+    if (call.url === '/api/sessions/s9') return { body: SESSION }
+    if (call.url === '/api/sessions/s9/next') return { body: { done: false, question: Q1 } }
+    return { status: 404, body: { error: 'not_found', message: 'nope' } }
+  })
+}
+
+async function fillForm() {
+  const c = DUMMY_CANDIDATE
+  await userEvent.type(screen.getByLabelText('First name'), c.first_name)
+  await userEvent.type(screen.getByLabelText('Last name'), c.last_name)
+  await userEvent.type(screen.getByLabelText('Email'), c.email)
+  await userEvent.type(screen.getByLabelText('Contact number'), c.phone)
+  await userEvent.selectOptions(screen.getByLabelText('Current experience'), c.experience)
+  await userEvent.type(screen.getByLabelText(/Message to the panel/), c.message)
+}
+
+describe('candidate portal', () => {
+  it('goes from the list to the details, the form, the prep topics and the interview', async () => {
+    const calls = portalBackend()
+    renderAt('/')
+
+    // Step 1: list and search
+    expect(await screen.findByText('Data Engineer')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled()
+    await userEvent.type(screen.getByLabelText('Search positions'), 'chennai')
+    expect(screen.queryByText('Data Engineer')).not.toBeInTheDocument()
+    expect(screen.getByText('1 of 2 positions')).toBeInTheDocument()
+    await userEvent.clear(screen.getByLabelText('Search positions'))
+    await userEvent.click(screen.getByLabelText(/Data Engineer/))
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+
+    // Step 2: job description
+    expect(await screen.findByRole('heading', { name: 'Data Engineer' })).toBeInTheDocument()
+    expect(screen.getByText('Write and tune SQL')).toBeInTheDocument()
+    expect(screen.getByRole('navigation', { name: 'Application steps' })).toHaveTextContent('Position details')
+    await userEvent.click(screen.getByRole('link', { name: 'Apply for this position' }))
+
+    // Step 3: the form
+    await screen.findByRole('heading', { name: 'Apply for Data Engineer' })
+    await fillForm()
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+
+    // Step 4: prep topics from the bank, then start
+    expect(await screen.findByRole('heading', { name: 'Topics to revise' })).toBeInTheDocument()
+    expect(screen.getByText('Modeling')).toBeInTheDocument()
+    expect(screen.getByText(/answer 5 questions for Data Engineer/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Start technical round' }))
+
+    expect(await screen.findByRole('heading', { name: Q1.question })).toBeInTheDocument()
+    const post = calls.find((c) => c.url === '/api/sessions' && c.method === 'POST')
+    expect(post?.body).toEqual({ req_id: 'REQ-1003', candidate: DUMMY_CANDIDATE })
+  })
+
+  it('shows field errors in place and sends nothing until the form is valid', async () => {
+    const calls = portalBackend()
+    renderAt('/apply/REQ-1003')
+    await screen.findByRole('heading', { name: 'Apply for Data Engineer' })
+    await userEvent.type(screen.getByLabelText('Email'), 'not-an-email')
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+
+    const first = screen.getByLabelText('First name')
+    expect(first).toHaveFocus()
+    expect(first).toHaveAttribute('aria-invalid', 'true')
+    expect(first).toHaveAccessibleDescription('Enter your first name.')
+    expect(screen.getByLabelText('Email')).toHaveAccessibleDescription('Enter an email like name@example.com.')
+    expect(screen.queryByRole('heading', { name: 'Topics to revise' })).not.toBeInTheDocument()
+    expect(calls.some((c) => c.method === 'POST')).toBe(false)
+  })
+
+  it('sends a reload of the prepare step back to the form (the form is kept in memory only)', async () => {
+    portalBackend()
+    renderAt('/prepare/REQ-1003')
+    expect(await screen.findByLabelText('First name')).toBeInTheDocument()
+  })
+
+  it('explains a position that is no longer open', async () => {
+    portalBackend()
+    renderAt('/positions/REQ-9999')
+    const alert = await screen.findByRole('alert')
+    expect(within(alert).getByText(/not open any more/)).toBeInTheDocument()
+  })
+
+  it('shows nothing evaluative on the candidate screens', async () => {
+    portalBackend()
+    renderAt('/')
+    await screen.findByText('Data Engineer')
+    expect(document.body.textContent).not.toMatch(/score|rubric/i)
+  })
+})

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fakeBackend } from '@/test/helpers'
+import { DUMMY_CANDIDATE, fakeBackend } from '@/test/helpers'
 import { ApiError, getReport, logout, saveHumanScore, startSession, submitAnswer } from './client'
 
 describe('api client', () => {
@@ -8,11 +8,11 @@ describe('api client', () => {
       status: 201,
       body: { session_id: 's1', role: 'data', num_questions: 3, status: 'active' },
     }))
-    await startSession('data', 3)
+    await startSession('REQ-1003', DUMMY_CANDIDATE)
     expect(calls[0]).toMatchObject({
       url: '/api/sessions',
       method: 'POST',
-      body: { role: 'data', num_questions: 3 },
+      body: { req_id: 'REQ-1003', candidate: DUMMY_CANDIDATE },
     })
   })
 
@@ -28,13 +28,13 @@ describe('api client', () => {
 
   it('reports an unreachable server as a network error', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
-    const err = await startSession('ml', 1).catch((e: unknown) => e)
+    const err = await startSession('REQ-1004', DUMMY_CANDIDATE).catch((e: unknown) => e)
     expect(err).toMatchObject({ status: 0, code: 'network_error' })
   })
 
   it('treats an empty 5xx from the dev proxy (backend down) as a network error', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 502 })))
-    const err = await startSession('ml', 1).catch((e: unknown) => e)
+    const err = await startSession('REQ-1004', DUMMY_CANDIDATE).catch((e: unknown) => e)
     expect(err).toMatchObject({ status: 0, code: 'network_error' })
   })
 
@@ -56,7 +56,7 @@ describe('api client', () => {
   it('sends the sign-in token as a Bearer header, only on panel calls', async () => {
     const calls = fakeBackend(() => ({ body: {} }))
     await getReport('s1', 'secret-token')
-    await startSession('ml', 1)
+    await startSession('REQ-1004', DUMMY_CANDIDATE)
     expect(calls[0]?.headers.Authorization).toBe('Bearer secret-token')
     expect(calls[1]?.headers.Authorization).toBeUndefined()
   })

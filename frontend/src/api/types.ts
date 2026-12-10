@@ -4,6 +4,50 @@
 export type Role = 'backend' | 'data' | 'ml'
 export type SessionStatus = 'active' | 'completed'
 
+// ---- candidate portal (app/jobs.py, app/api_jobs.py) ------------------------------------------
+
+export interface Job {
+  req_id: string
+  title: string
+  role: Role
+  experience: string
+  location: string
+  posted_at: string // ISO date, e.g. "2026-12-08"
+  apply_before: string
+  num_questions: number
+  description: string[]
+}
+
+/** A topic to revise before the round, from the question bank (no AI). */
+export interface PrepTopic {
+  topic: string
+  concepts: string[]
+}
+
+export interface JobDetailOut {
+  job: Job
+  prep_topics: PrepTopic[]
+}
+
+export const EXPERIENCE_OPTIONS = ['0-1 years', '1-3 years', '3-5 years', '5-8 years', '8+ years'] as const
+export type Experience = (typeof EXPERIENCE_OPTIONS)[number]
+
+/** The application form. Stored for the panel only; never shown back on candidate screens. */
+export interface CandidateIn {
+  first_name: string
+  last_name: string
+  email: string
+  phone: string
+  experience: Experience
+  message: string
+}
+
+/** The application form as the panel sees it in a report. */
+export interface CandidateSummary extends CandidateIn {
+  req_id: string
+  job_title: string
+}
+
 export interface SessionOut {
   session_id: string
   role: Role
@@ -91,12 +135,15 @@ export interface SessionReport {
   status: SessionStatus
   created_at: string
   notice: string
+  candidate: CandidateSummary | null // null for sessions started before the candidate portal
   summary: ReportSummary
   questions: QuestionReport[]
 }
 
 export interface SessionSummary {
   session_id: string
+  candidate_name: string | null
+  job_title: string | null
   role: Role
   status: SessionStatus
   created_at: string

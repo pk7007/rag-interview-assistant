@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { SessionReport } from '@/api/types'
-import { fakeBackend, renderAt } from '@/test/helpers'
+import { DUMMY_CANDIDATE, fakeBackend, renderAt } from '@/test/helpers'
 import { PANEL_BANNER } from './ReportPage'
 
 const TOKEN = 'signed-in-token'
@@ -14,6 +14,7 @@ const REPORT: SessionReport = {
   status: 'completed',
   created_at: '2026-12-09T10:00:00Z',
   notice: 'AI-assisted first-round notes.',
+  candidate: { ...DUMMY_CANDIDATE, req_id: 'REQ-1003', job_title: 'Data Engineer' },
   summary: {
     questions_planned: 1,
     questions_answered: 1,
@@ -124,6 +125,7 @@ describe('Panel report', () => {
     await signIn(PASSWORD)
     await screen.findByText(PANEL_BANNER)
     expect(screen.getByText(/signed in as/i)).toHaveTextContent('Asha (dummy)')
+    expect(screen.getByRole('region', { name: 'Candidate' })).toHaveTextContent('Dummyfirst Dummylast')
     expect(screen.getByText('Other panelists')).toBeInTheDocument()
     expect(screen.getByText('Ben (dummy)')).toBeInTheDocument()
     expect(screen.getAllByLabelText('Your score')[0]).toHaveValue(null) // Ben's 2 is not yours

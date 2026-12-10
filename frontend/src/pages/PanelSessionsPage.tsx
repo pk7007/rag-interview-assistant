@@ -54,6 +54,7 @@ export function PanelSessionsPage() {
               <thead className="border-b border-hairline">
                 <tr className="font-mono text-xs tracking-[0.08em] text-ink-muted uppercase">
                   <th scope="col" className="px-4 py-3 font-medium">Started</th>
+                  <th scope="col" className="px-4 py-3 font-medium">Candidate</th>
                   <th scope="col" className="px-4 py-3 font-medium">Role</th>
                   <th scope="col" className="px-4 py-3 font-medium">Answered</th>
                   <th scope="col" className="px-4 py-3 font-medium">For review</th>
@@ -67,6 +68,16 @@ export function PanelSessionsPage() {
                 {sessions.map((s) => (
                   <tr key={s.session_id} className="border-b border-hairline last:border-0">
                     <td className="px-4 py-3">{dateFormat.format(new Date(s.created_at))}</td>
+                    <td className="px-4 py-3">
+                      {s.candidate_name ? (
+                        <>
+                          <span className="block font-medium text-ink">{s.candidate_name}</span>
+                          <span className="text-xs text-ink-muted">{s.job_title}</span>
+                        </>
+                      ) : (
+                        <span className="text-ink-muted">Not recorded</span>
+                      )}
+                    </td>
                     <td className="px-4 py-3 uppercase">{s.role}</td>
                     <td className="px-4 py-3 font-mono">
                       {s.questions_answered} / {s.num_questions}

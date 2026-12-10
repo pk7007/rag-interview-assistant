@@ -4,6 +4,7 @@ import { ApiError, getReport } from '@/api/client'
 import type { PanelScore, SessionReport } from '@/api/types'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { Eyebrow, PanelLayout } from '@/components/Layout'
+import { CandidateDetails } from '@/panel/CandidateDetails'
 import { Skeleton } from '@/components/ui/skeleton'
 import { PanelUserBar, usePanel } from '@/panel/PanelAuth'
 import { QuestionAudit } from '@/panel/QuestionAudit'
@@ -88,6 +89,7 @@ export function ReportPage() {
 
         {report !== null ? (
           <>
+            {report.candidate ? <CandidateDetails candidate={report.candidate} /> : null}
             <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-hairline bg-hairline sm:grid-cols-5">
               {stats.map(([label, value]) => (
                 <div key={label} className="space-y-1 bg-surface px-4 py-3">

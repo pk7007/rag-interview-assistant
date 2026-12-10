@@ -5,7 +5,7 @@ import { writeFileSync } from 'node:fs'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { it } from 'vitest'
-import { fakeBackend, renderAt } from '@/test/helpers'
+import { DUMMY_CANDIDATE, fakeBackend, jobsRoute, renderAt } from '@/test/helpers'
 
 const OUT = process.env.SNAPSHOT_DIR
 const CSS = process.env.SNAPSHOT_CSS ?? ''
@@ -38,6 +38,8 @@ const REPORT = {
 
 it('writes HTML snapshots of every screen', async () => {
   fakeBackend((call) => {
+    const jobs = jobsRoute(call)
+    if (jobs) return jobs
     if (call.url === '/api/panel/login') return { body: { token: 't', expires_at: '2026-12-09T18:00:00Z', panelist: { username: 'panel.asha', display_name: 'Asha (dummy)' } } }
     if (call.url === '/api/sessions/s1') return { body: { session_id: 's1', role: 'data', num_questions: 2, status: 'active' } }
     if (call.url === '/api/sessions/s1/next') return { body: { done: false, question: Q } }
@@ -45,9 +47,27 @@ it('writes HTML snapshots of every screen', async () => {
     if (call.url.endsWith('/report')) return { body: REPORT }
     return { status: 404, body: { error: 'x', message: 'x' } }
   })
+  // Candidate portal: list -> details -> form -> prepare, in one render (the form lives in memory)
   let view = renderAt('/')
+  await screen.findByText('Data Engineer')
+  save('positions')
+  await userEvent.click(screen.getByLabelText(/Data Engineer/))
+  await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+  await screen.findByRole('heading', { name: 'Job description' })
+  save('position-details')
+  await userEvent.click(screen.getByRole('link', { name: 'Apply for this position' }))
+  await screen.findByLabelText('First name')
+  save('candidate-form')
+  const c = DUMMY_CANDIDATE
+  await userEvent.type(screen.getByLabelText('First name'), c.first_name)
+  await userEvent.type(screen.getByLabelText('Last name'), c.last_name)
+  await userEvent.type(screen.getByLabelText('Email'), c.email)
+  await userEvent.type(screen.getByLabelText('Contact number'), c.phone)
+  await userEvent.selectOptions(screen.getByLabelText('Current experience'), c.experience)
+  await userEvent.type(screen.getByLabelText(/Message to the panel/), c.message)
+  await userEvent.click(screen.getByRole('button', { name: 'Next' }))
   await screen.findByRole('button', { name: 'Start technical round' })
-  save('setup'); view.unmount()
+  save('prepare'); view.unmount()
   view = renderAt('/interview/s1')
   await screen.findByRole('heading', { name: Q.question })
   save('interview'); view.unmount()
