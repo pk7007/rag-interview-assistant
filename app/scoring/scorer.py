@@ -47,6 +47,7 @@ class ScoringResult(BaseModel):
     attempts: int
     needs_human_review: bool
     error: str | None = None
+    llm_unavailable: bool = False  # the last attempt could not reach the model at all
 
 
 def sanitize_answer(text: str) -> str:
@@ -80,12 +81,14 @@ def score_answer(
     system, user = build_messages(question, rubric, answer)
     schema = ScoreReply.model_json_schema()
     error = None
+    unavailable = False
     for attempt in range(1, MAX_ATTEMPTS + 1):
+        unavailable = False
         try:
             raw = llm.complete_json(system, user, schema)
             reply = ScoreReply.model_validate_json(raw)
         except LLMUnavailableError as exc:
-            error = str(exc)
+            error, unavailable = str(exc), True
         except ValidationError as exc:
             error = f"invalid reply: {exc.error_count()} validation error(s)"
         except Exception as exc:  # any other client failure: never crash the interview
@@ -93,4 +96,10 @@ def score_answer(
         else:
             return ScoringResult(reply=reply, attempts=attempt, needs_human_review=False)
         log.warning("scoring attempt %d for %s failed: %s", attempt, rubric.qid, error)
-    return ScoringResult(reply=None, attempts=MAX_ATTEMPTS, needs_human_review=True, error=error)
+    return ScoringResult(
+        reply=None,
+        attempts=MAX_ATTEMPTS,
+        needs_human_review=True,
+        error=error,
+        llm_unavailable=unavailable,
+    )

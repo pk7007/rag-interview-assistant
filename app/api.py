@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Awaitable, Callable
-from functools import lru_cache
 from typing import Annotated, Literal
 
 from dotenv import load_dotenv
@@ -23,8 +22,9 @@ from app.api_jobs import JobsDep, TodayDep
 from app.api_jobs import router as jobs_router
 from app.api_panel import auth_router
 from app.api_panel import router as panel_router
-from app.config import Settings, get_settings
+from app.config import get_settings
 from app.db import get_db
+from app.deps import get_llm, get_masker_dep, get_store
 from app.errors import (
     AccountLockedError,
     AnswerMismatchError,
@@ -47,11 +47,9 @@ from app.errors import (
 from app.interview.models import CandidateProfile, InterviewSession, SessionStatus, Turn
 from app.interview.service import InterviewService
 from app.jobs import CandidateIn
-from app.kb.loader import load_bank
 from app.kb.schema import Role
-from app.llm.client import LLMClient, OllamaClient
-from app.masking import Masker, bank_words, get_masker
-from app.retrieval.embedder import SentenceTransformerEmbedder
+from app.llm.client import LLMClient
+from app.masking import Masker
 from app.retrieval.store import VectorStore
 
 log = logging.getLogger(__name__)
@@ -111,30 +109,8 @@ class AnswerOut(BaseModel):
 
 
 # ---- dependencies (overridden in tests) -----------------------------------------------------
-
-
-@lru_cache(maxsize=1)
-def get_store() -> VectorStore:
-    s = get_settings()
-    return VectorStore(s.chroma_dir, SentenceTransformerEmbedder(s.embed_model), s.collection_name)
-
-
-@lru_cache(maxsize=1)
-def get_masker_dep() -> Masker:
-    s: Settings = get_settings()
-    bank = load_bank(s.bank_path)
-    texts = [
-        text
-        for q in bank.questions
-        for text in (q.question, q.reference_answer, *(r.criterion for r in q.rubric))
-    ]
-    return get_masker(s.colleges_path, s.tech_terms_path, tuple(bank_words(texts)), s.spacy_model)
-
-
-@lru_cache(maxsize=1)
-def get_llm() -> LLMClient:
-    s = get_settings()
-    return OllamaClient(s.ollama_host, s.ollama_model, s.ollama_timeout_s)
+# get_store, get_masker_dep and get_llm live in app/deps.py (shared with the eval scripts);
+# they are imported above, so tests can still override them as app.api.get_store etc.
 
 
 def get_service(
