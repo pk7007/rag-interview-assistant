@@ -76,6 +76,18 @@ export function PanelGate({ children }: { children: ReactNode }) {
     return true
   }, [])
 
+  // Signing in swaps the form for the panel screen on the same URL, so the route change does
+  // not move focus. Move it here, or keyboard and screen-reader users are left on <body>.
+  const signedIn = session !== null
+  const wasSignedIn = useRef(signedIn)
+  useEffect(() => {
+    if (signedIn && !wasSignedIn.current) {
+      const main = document.getElementById('main')
+      if (main && !main.contains(document.activeElement)) main.focus()
+    }
+    wasSignedIn.current = signedIn
+  }, [signedIn])
+
   const value = useMemo(
     () =>
       session === null

@@ -11,6 +11,10 @@ describe('pageTitle', () => {
     ['/panel', 'Sessions · Panel · Interview Beacon'],
     ['/panel/abc', 'Interview report · Panel · Interview Beacon'],
     ['/nope', 'Page not found · Interview Beacon'],
+    ['/interview', 'Page not found · Interview Beacon'],
+    ['/positions', 'Page not found · Interview Beacon'],
+    ['/panel/a/b', 'Page not found · Interview Beacon'],
+    ['/apply/REQ-1/extra', 'Page not found · Interview Beacon'],
   ])('%s', (path, title) => {
     expect(pageTitle(path)).toBe(title)
   })

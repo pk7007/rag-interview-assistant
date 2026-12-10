@@ -135,6 +135,8 @@ describe('Panel report', () => {
     renderAt('/panel/s1')
     await signIn(PASSWORD)
     await screen.findByText(PANEL_BANNER)
+    // The form is gone; focus moved into the panel page instead of falling to <body>.
+    expect(screen.getByRole('main')).toContainElement(document.activeElement as HTMLElement)
     expect(screen.getByText(/signed in as/i)).toHaveTextContent('Asha (dummy)')
     expect(screen.getByRole('region', { name: 'Candidate' })).toHaveTextContent('Dummyfirst Dummylast')
     expect(screen.getByText('Other panelists')).toBeInTheDocument()

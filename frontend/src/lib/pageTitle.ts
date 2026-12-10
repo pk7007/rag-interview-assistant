@@ -1,15 +1,23 @@
 const APP = 'Interview Beacon'
 
+// Each route's title and how many path segments it has, e.g. /apply/:reqId has 2. Matching the
+// count too means /interview (no id) is titled "Page not found", like the page it shows.
+const CANDIDATE: Record<string, [title: string, segments: number]> = {
+  positions: ['Position details', 2],
+  apply: ['Apply', 2],
+  prepare: ['Prepare', 2],
+  interview: ['Technical round', 2],
+}
+
 /** The browser tab title for a path, so each screen is named for tabs, history and screen readers. */
 export function pageTitle(pathname: string): string {
-  const [first = '', second] = pathname.split('/').filter(Boolean)
-  const name: Record<string, string> = {
-    '': 'Open positions',
-    positions: 'Position details',
-    apply: 'Apply',
-    prepare: 'Prepare',
-    interview: 'Technical round',
+  const parts = pathname.split('/').filter(Boolean)
+  const [first] = parts
+  if (parts.length === 0) return `Open positions · ${APP}`
+  if (first === 'panel' && parts.length <= 2) {
+    return `${parts.length === 2 ? 'Interview report' : 'Sessions'} · Panel · ${APP}`
   }
-  if (first === 'panel') return `${second ? 'Interview report' : 'Sessions'} · Panel · ${APP}`
-  return `${name[first] ?? 'Page not found'} · ${APP}`
+  const route = first === undefined ? undefined : CANDIDATE[first]
+  if (route && route[1] === parts.length) return `${route[0]} · ${APP}`
+  return `Page not found · ${APP}`
 }
