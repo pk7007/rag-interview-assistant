@@ -10,6 +10,7 @@ import { PositionsPage } from '@/pages/PositionsPage'
 import { ReportPage } from '@/pages/ReportPage'
 import { SuggestionsPage } from '@/pages/SuggestionsPage'
 import { PanelGate } from '@/panel/PanelAuth'
+import { RouteEffects } from '@/components/RouteEffects'
 
 // key={sessionId}: moving to another session remounts the page, so no question, report or
 // error from the previous session can stay on screen.
@@ -37,32 +38,38 @@ function ByPosition({ page: Page }: { page: ComponentType }) {
  */
 export const routes: RouteObject[] = [
   {
-    element: (
-      <ApplicationProvider>
-        <Outlet />
-      </ApplicationProvider>
-    ),
+    // Names the tab and moves focus to <main> on every navigation (all routes below).
+    element: <RouteEffects />,
     children: [
-      { path: '/', element: <PositionsPage /> },
-      { path: '/positions/:reqId', element: <ByPosition page={PositionDetailsPage} /> },
-      { path: '/apply/:reqId', element: <ByPosition page={CandidateFormPage} /> },
-      { path: '/prepare/:reqId', element: <ByPosition page={SuggestionsPage} /> },
-      // Inside the provider too, so it stays mounted and remembers which rounds were started
-      // (Back from the interview then offers "continue", not a second application).
-      { path: '/interview/:sessionId', element: <InterviewRoute /> },
+      {
+        element: (
+          <ApplicationProvider>
+            <Outlet />
+          </ApplicationProvider>
+        ),
+        children: [
+          { path: '/', element: <PositionsPage /> },
+          { path: '/positions/:reqId', element: <ByPosition page={PositionDetailsPage} /> },
+          { path: '/apply/:reqId', element: <ByPosition page={CandidateFormPage} /> },
+          { path: '/prepare/:reqId', element: <ByPosition page={SuggestionsPage} /> },
+          // Inside the provider too, so it stays mounted and remembers which rounds were started
+          // (Back from the interview then offers "continue", not a second application).
+          { path: '/interview/:sessionId', element: <InterviewRoute /> },
+        ],
+      },
+      {
+        path: '/panel',
+        element: (
+          <PanelGate>
+            <Outlet />
+          </PanelGate>
+        ),
+        children: [
+          { index: true, element: <PanelSessionsPage /> },
+          { path: ':sessionId', element: <ReportRoute /> },
+        ],
+      },
+      { path: '*', element: <NotFoundPage /> },
     ],
   },
-  {
-    path: '/panel',
-    element: (
-      <PanelGate>
-        <Outlet />
-      </PanelGate>
-    ),
-    children: [
-      { index: true, element: <PanelSessionsPage /> },
-      { path: ':sessionId', element: <ReportRoute /> },
-    ],
-  },
-  { path: '*', element: <NotFoundPage /> },
 ]

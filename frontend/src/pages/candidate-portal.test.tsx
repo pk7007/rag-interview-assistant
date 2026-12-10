@@ -45,8 +45,10 @@ describe('candidate portal', () => {
     await userEvent.click(screen.getByLabelText(/Data Engineer/))
     await userEvent.click(screen.getByRole('button', { name: 'Next' }))
 
-    // Step 2: job description
+    // Step 2: job description. The tab is named and focus moves to the new page's <main>.
     expect(await screen.findByRole('heading', { name: 'Data Engineer' })).toBeInTheDocument()
+    expect(document.title).toBe('Position details · Interview Beacon')
+    expect(document.activeElement).toBe(screen.getByRole('main'))
     expect(screen.getByText('Write and tune SQL')).toBeInTheDocument()
     expect(screen.getByRole('navigation', { name: 'Application steps' })).toHaveTextContent('Position details')
     await userEvent.click(screen.getByRole('link', { name: 'Apply for this position' }))

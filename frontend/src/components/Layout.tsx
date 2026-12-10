@@ -20,7 +20,7 @@ export function CandidateLayout({ children }: { children: ReactNode }) {
         <Wordmark />
         <span className="text-sm text-ink-muted">Technical round</span>
       </header>
-      <main id="main" className="flex-1 py-16">
+      <main id="main" tabIndex={-1} className="flex-1 py-16 focus:outline-none">
         {children}
       </main>
     </div>
@@ -35,7 +35,7 @@ export function PanelLayout({ children, actions }: { children: ReactNode; action
         <Wordmark suffix="Panel" />
         {actions}
       </header>
-      <main id="main" className="flex-1 py-10">
+      <main id="main" tabIndex={-1} className="flex-1 py-10 focus:outline-none">
         {children}
       </main>
     </div>
