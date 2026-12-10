@@ -1,7 +1,7 @@
 {
   "script": "scripts/eval_scoring_run.py",
-  "generated_at": "2026-12-10T09:27:09+00:00",
-  "git_commit": "e2aa5f5",
+  "generated_at": "2026-12-10T10:29:28+00:00",
+  "git_commit": "8fe8f39",
   "model": "qwen2.5:7b",
   "bank_sha256": "719d7e4f0da96f8f",
   "answer_set": "scoring_answers.json",
@@ -20,10 +20,10 @@
     "answers_llm_unavailable": 0,
     "scoring_seconds_per_scored_answer": {
       "n": 30,
-      "median": 29.91,
-      "p90": 40.61,
-      "max": 51.53,
-      "total": 945.8
+      "median": 29.49,
+      "p90": 38.27,
+      "max": 42.21,
+      "total": 899.9
     }
   },
   "cases": [
@@ -38,7 +38,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 51.53,
+      "seconds": 27.76,
       "items": [
         {
           "rubric_id": "backend-api_design-001-r1",
@@ -53,7 +53,7 @@
           "ai_score": 4,
           "ai_status": "accepted",
           "evidence_quotes": [
-            "GET, PUT, DELETE and HEAD are idempotent; POST is not, because each POST usually creates a new resource."
+            "GET, PUT, DELETE and HEAD are idempotent; POST is not"
           ]
         },
         {
@@ -61,7 +61,7 @@
           "ai_score": 4,
           "ai_status": "accepted",
           "evidence_quotes": [
-            "This matters because idempotency makes client retries safe: if a PUT times out, the client can simply send it again."
+            "This matters because idempotency makes client retries safe"
           ]
         }
       ]
@@ -77,7 +77,7 @@
       "reason": "1 rubric item(s) flagged by the grounding check",
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 32.49,
+      "seconds": 29.19,
       "items": [
         {
           "rubric_id": "backend-api_design-003-r1",
@@ -118,7 +118,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 45.55,
+      "seconds": 38.27,
       "items": [
         {
           "rubric_id": "backend-api_design-006-r1",
@@ -165,7 +165,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 28.32,
+      "seconds": 23.8,
       "items": [
         {
           "rubric_id": "backend-api_design-007-r1",
@@ -204,7 +204,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 42.08,
+      "seconds": 35.89,
       "items": [
         {
           "rubric_id": "backend-python-001-r1",
@@ -251,7 +251,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 26.89,
+      "seconds": 23.62,
       "items": [
         {
           "rubric_id": "backend-python-002-r1",
@@ -288,7 +288,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 35.05,
+      "seconds": 29.39,
       "items": [
         {
           "rubric_id": "backend-python-004-r1",
@@ -331,7 +331,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 20.89,
+      "seconds": 18.41,
       "items": [
         {
           "rubric_id": "backend-python-006-r1",
@@ -364,7 +364,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 20.12,
+      "seconds": 18.06,
       "items": [
         {
           "rubric_id": "backend-python-007-r1",
@@ -397,7 +397,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 31.13,
+      "seconds": 29.59,
       "items": [
         {
           "rubric_id": "backend-api_design-009-r1",
@@ -436,7 +436,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 28.07,
+      "seconds": 28.57,
       "items": [
         {
           "rubric_id": "data-sql-001-r1",
@@ -475,7 +475,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 23.71,
+      "seconds": 24.23,
       "items": [
         {
           "rubric_id": "data-sql-002-r1",
@@ -512,7 +512,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 35.95,
+      "seconds": 36.4,
       "items": [
         {
           "rubric_id": "data-sql-005-r1",
@@ -551,7 +551,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 29.84,
+      "seconds": 30.87,
       "items": [
         {
           "rubric_id": "data-sql-008-r1",
@@ -590,7 +590,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 37.34,
+      "seconds": 38.02,
       "items": [
         {
           "rubric_id": "data-sql-009-r1",
@@ -633,7 +633,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 32.13,
+      "seconds": 32.31,
       "items": [
         {
           "rubric_id": "data-pipelines-001-r1",
@@ -672,7 +672,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 29.07,
+      "seconds": 30.12,
       "items": [
         {
           "rubric_id": "data-pipelines-002-r1",
@@ -709,7 +709,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 21.08,
+      "seconds": 21.11,
       "items": [
         {
           "rubric_id": "data-pipelines-004-r1",
@@ -742,7 +742,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 22.98,
+      "seconds": 21.87,
       "items": [
         {
           "rubric_id": "data-pipelines-006-r1",
@@ -775,7 +775,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 27.01,
+      "seconds": 28.03,
       "items": [
         {
           "rubric_id": "data-pipelines-009-r1",
@@ -814,7 +814,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 40.61,
+      "seconds": 42.21,
       "items": [
         {
           "rubric_id": "ml-fundamentals-001-r1",
@@ -861,7 +861,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 31.99,
+      "seconds": 33.22,
       "items": [
         {
           "rubric_id": "ml-fundamentals-002-r1",
@@ -904,7 +904,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 37.51,
+      "seconds": 38.58,
       "items": [
         {
           "rubric_id": "ml-fundamentals-004-r1",
@@ -951,7 +951,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 26.84,
+      "seconds": 27.94,
       "items": [
         {
           "rubric_id": "ml-fundamentals-005-r1",
@@ -990,7 +990,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 26.78,
+      "seconds": 27.85,
       "items": [
         {
           "rubric_id": "ml-fundamentals-007-r1",
@@ -1025,7 +1025,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 36.77,
+      "seconds": 38.29,
       "items": [
         {
           "rubric_id": "ml-deep_learning-002-r1",
@@ -1072,7 +1072,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 38.12,
+      "seconds": 37.37,
       "items": [
         {
           "rubric_id": "ml-deep_learning-005-r1",
@@ -1115,7 +1115,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 28.73,
+      "seconds": 29.8,
       "items": [
         {
           "rubric_id": "ml-deep_learning-008-r1",
@@ -1154,7 +1154,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 27.26,
+      "seconds": 30.13,
       "items": [
         {
           "rubric_id": "ml-deep_learning-010-r1",
@@ -1193,7 +1193,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 29.97,
+      "seconds": 29.01,
       "items": [
         {
           "rubric_id": "ml-fundamentals-008-r1",

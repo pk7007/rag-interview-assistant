@@ -1,10 +1,10 @@
 {
   "script": "scripts/eval_scoring.py",
-  "generated_at": "2026-12-10T10:06:18+00:00",
-  "git_commit": "6203dc9",
+  "generated_at": "2026-12-10T10:39:12+00:00",
+  "git_commit": "8fe8f39",
   "scoring_run": {
-    "generated_at": "2026-12-10T09:27:09+00:00",
-    "git_commit": "e2aa5f5",
+    "generated_at": "2026-12-10T10:29:28+00:00",
+    "git_commit": "8fe8f39",
     "model": "qwen2.5:7b"
   },
   "grounding_in_scoring_run": {
