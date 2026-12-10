@@ -92,4 +92,18 @@ describe('api client', () => {
     await getReport('a/b?c', 't')
     expect(calls[0]?.url).toBe('/api/sessions/a%2Fb%3Fc/report')
   })
+
+  it('gives up on a stalled request with a clear timeout error', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new DOMException('timed out', 'TimeoutError')))
+    const err = await getReport('s1', 't').catch((e: unknown) => e)
+    expect(err).toMatchObject({ status: 0, code: 'timeout' })
+  })
+
+  it('gives an answer submit enough time for scoring (5 minutes), other calls 30 s', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout')
+    fakeBackend(() => ({ body: { received: true, position: 1, session_complete: false } }))
+    await submitAnswer('s1', 'q', 'an answer')
+    await getReport('s1', 't')
+    expect(timeout.mock.calls.map((c) => c[0])).toEqual([300_000, 30_000])
+  })
 })

@@ -1,4 +1,6 @@
-import { screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { routes } from '@/routes'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { DUMMY_CANDIDATE, dummyCv, fakeBackend, jobsRoute, renderAt, type Call } from '@/test/helpers'
@@ -168,5 +170,20 @@ describe('candidate portal', () => {
     renderAt('/')
     await screen.findByText('Data Engineer')
     expect(document.body.textContent).not.toMatch(/score|rubric/i)
+  })
+
+  it('does not lead back to the prepare step (and a second application) after starting', async () => {
+    portalBackend()
+    const router = createMemoryRouter(routes, { initialEntries: ['/positions/REQ-1003', '/apply/REQ-1003'], initialIndex: 1 })
+    render(<RouterProvider router={router} />)
+    await screen.findByRole('heading', { name: 'Apply for Data Engineer' })
+    await fillForm()
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Start technical round' }))
+    await screen.findByRole('heading', { name: Q1.question })
+    await act(() => router.navigate(-1))
+    // Back lands on the form's place, which now offers to continue instead of a new application.
+    expect(await screen.findByRole('link', { name: 'Continue your interview' })).toHaveAttribute('href', '/interview/s9')
+    expect(screen.queryByLabelText('First name')).not.toBeInTheDocument()
   })
 })

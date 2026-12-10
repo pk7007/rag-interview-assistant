@@ -64,7 +64,8 @@ function FormField(props: {
 export function CandidateFormPage() {
   const reqId = useParams().reqId ?? ''
   const navigate = useNavigate()
-  const { draftFor, saveDraft } = useApplication()
+  const { draftFor, saveDraft, startedFor } = useApplication()
+  const startedSession = startedFor(reqId)
   const { detail, error: loadError } = useJob(reqId)
   const [values, setValues] = useState<FormValues>(() => ({ ...EMPTY_FORM, ...draftFor(reqId)?.candidate }))
   // A file input cannot be given a file back, so a CV kept from earlier is shown as text.
@@ -120,6 +121,23 @@ export function CandidateFormPage() {
       {...extra}
     />
   )
+
+  if (startedSession) {
+    // Already applied in this tab (e.g. Back from the interview): no second application.
+    return (
+      <CandidateLayout>
+        <div className="space-y-6">
+          <h1 className="text-[2rem] leading-tight font-semibold text-balance tracking-[-0.01em]">
+            You have already started this round
+          </h1>
+          <p className="max-w-[60ch] text-ink-muted">Your application was sent. Pick up where you left off.</p>
+          <Button asChild className="h-11 rounded-sm px-5 text-base">
+            <Link to={`/interview/${startedSession}`}>Continue your interview</Link>
+          </Button>
+        </div>
+      </CandidateLayout>
+    )
+  }
 
   return (
     <CandidateLayout>

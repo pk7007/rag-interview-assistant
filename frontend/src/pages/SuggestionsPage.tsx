@@ -25,7 +25,7 @@ function startError(err: unknown): string {
 export function SuggestionsPage() {
   const reqId = useParams().reqId ?? ''
   const navigate = useNavigate()
-  const { draftFor, clearDrafts } = useApplication()
+  const { draftFor, clearDrafts, startedFor, markStarted } = useApplication()
   const { detail, error: loadError } = useJob(reqId)
   const [error, setError] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
@@ -35,6 +35,10 @@ export function SuggestionsPage() {
 
   // Reached without the form (e.g. after a page reload, which clears it): fill it in first.
   // Not after starting: the form is cleared on purpose then, on the way to the interview.
+  const startedSession = startedFor(reqId)
+  if (!draft && !started && startedSession) {
+    return <Navigate to={`/interview/${startedSession}`} replace />
+  }
   if (!draft && !started) {
     return <Navigate to={`/apply/${encodeURIComponent(reqId)}`} replace />
   }
@@ -47,7 +51,9 @@ export function SuggestionsPage() {
     try {
       const session = await startSession(reqId, draft.candidate, draft.cv)
       setStarted(true) // same batch as clearDrafts below, so no redirect back to the form
-      navigate(`/interview/${session.session_id}`)
+      markStarted(reqId, session.session_id)
+      // replace: Back from the interview must not return here and offer a second application.
+      navigate(`/interview/${session.session_id}`, { replace: true })
       clearDrafts() // the server has the form and the CV now; do not keep them in the browser
     } catch (err) {
       setError(startError(err))

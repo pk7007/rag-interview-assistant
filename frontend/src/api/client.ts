@@ -32,7 +32,13 @@ interface RequestOptions {
   /** A plain object is sent as JSON; FormData as a multipart upload (the browser sets its type). */
   body?: FormData | Record<string, unknown>
   token?: string // a panel sign-in token, sent as Authorization: Bearer
+  /** Give up after this long, so a stalled server never leaves a screen loading for ever. */
+  timeoutMs?: number
 }
+
+const DEFAULT_TIMEOUT_MS = 30_000
+// Submitting an answer waits for scoring: up to 2 model calls of 120 s each, plus a margin.
+const ANSWER_TIMEOUT_MS = 300_000
 
 /** Send the request; a non-2xx reply becomes an ApiError. Returns the raw Response. */
 async function send(path: string, options: RequestOptions): Promise<Response> {
@@ -48,8 +54,16 @@ async function send(path: string, options: RequestOptions): Promise<Response> {
 
   let response: Response
   try {
-    response = await fetch(`/api${path}`, { method: options.method ?? 'GET', headers, body })
-  } catch {
+    response = await fetch(`/api${path}`, {
+      method: options.method ?? 'GET',
+      headers,
+      body,
+      signal: AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS),
+    })
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'TimeoutError') {
+      throw new ApiError(0, 'timeout', 'The server took too long to reply. Please try again.')
+    }
     throw unreachable()
   }
   if (response.ok) return response
@@ -116,6 +130,7 @@ export function submitAnswer(sessionId: string, qid: string, answer: string): Pr
   return request(`/sessions/${encodeURIComponent(sessionId)}/answers`, {
     method: 'POST',
     body: { qid, answer },
+    timeoutMs: ANSWER_TIMEOUT_MS,
   })
 }
 

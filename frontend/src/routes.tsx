@@ -32,7 +32,7 @@ function ByPosition({ page: Page }: { page: ComponentType }) {
 
 /**
  * Candidate: open positions (/), details, the form, prepare, then the interview.
- * The form is held in memory by ApplicationProvider across those steps only.
+ * The form is held in memory by ApplicationProvider across those steps (and the interview).
  * Panel screens live under /panel, behind the panel sign-in.
  */
 export const routes: RouteObject[] = [
@@ -47,9 +47,11 @@ export const routes: RouteObject[] = [
       { path: '/positions/:reqId', element: <ByPosition page={PositionDetailsPage} /> },
       { path: '/apply/:reqId', element: <ByPosition page={CandidateFormPage} /> },
       { path: '/prepare/:reqId', element: <ByPosition page={SuggestionsPage} /> },
+      // Inside the provider too, so it stays mounted and remembers which rounds were started
+      // (Back from the interview then offers "continue", not a second application).
+      { path: '/interview/:sessionId', element: <InterviewRoute /> },
     ],
   },
-  { path: '/interview/:sessionId', element: <InterviewRoute /> },
   {
     path: '/panel',
     element: (

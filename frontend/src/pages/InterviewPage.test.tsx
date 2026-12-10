@@ -109,4 +109,56 @@ describe('InterviewPage', () => {
     expect(await screen.findByRole('heading', { name: Q2.question })).toBeInTheDocument()
     expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1)
   })
+
+  it('announces the wait and keeps focus on the button while the answer is being scored', async () => {
+    let release!: () => void
+    const holdAnswers = new Promise<void>((resolve) => (release = resolve))
+    interviewBackend({ holdAnswers })
+    renderAt('/interview/s1')
+    await screen.findByRole('heading', { name: Q1.question })
+    await userEvent.type(screen.getByLabelText('Your answer'), 'Keeps all rows from the left table.')
+    const button = screen.getByRole('button', { name: 'Submit answer' })
+    await userEvent.click(button)
+    expect(await screen.findByText(/This can take up to a minute/)).toBeInTheDocument()
+    const busy = screen.getByRole('button', { name: 'Submitting…' })
+    expect(busy).toBeEnabled() // aria-disabled, not disabled: focus stays here
+    expect(busy).toHaveAttribute('aria-disabled', 'true')
+    expect(busy).toHaveFocus()
+    release()
+    expect(await screen.findByRole('heading', { name: Q2.question })).toBeInTheDocument()
+    expect(screen.queryByText(/This can take up to a minute/)).not.toBeInTheDocument()
+  })
+
+  it('offers a retry when a 409 is followed by a failed reload of the question', async () => {
+    let nextCalls = 0
+    fakeBackend((call: Call) => {
+      if (call.url === '/api/sessions/s1') return { body: SESSION }
+      if (call.url === '/api/sessions/s1/next') {
+        nextCalls += 1
+        if (nextCalls === 2) return { status: 503, body: { error: 'index_not_built', message: 'down' } }
+        return { body: { done: false, question: nextCalls === 1 ? Q1 : Q2 } }
+      }
+      return { status: 409, body: { error: 'answer_mismatch', message: 'not the open question' } }
+    })
+    renderAt('/interview/s1')
+    await screen.findByRole('heading', { name: Q1.question })
+    await userEvent.type(screen.getByLabelText('Your answer'), 'An answer.')
+    await userEvent.click(screen.getByRole('button', { name: 'Submit answer' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Load the next question' }))
+    expect(await screen.findByRole('heading', { name: Q2.question })).toBeInTheDocument()
+  })
+
+  it('lets the candidate try again when the interview fails to load', async () => {
+    let fail = true
+    fakeBackend((call: Call) => {
+      if (fail) return { status: 503, body: { error: 'index_not_built', message: 'The index is not built.' } }
+      if (call.url === '/api/sessions/s1') return { body: SESSION }
+      return { body: { done: false, question: Q1 } }
+    })
+    renderAt('/interview/s1')
+    expect(await screen.findByText('The index is not built.')).toBeInTheDocument()
+    fail = false
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('heading', { name: Q1.question })).toBeInTheDocument()
+  })
 })

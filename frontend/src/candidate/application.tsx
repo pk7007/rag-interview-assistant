@@ -16,19 +16,26 @@ interface ApplicationState {
   draftFor: (reqId: string) => Draft | undefined
   saveDraft: (reqId: string, draft: Draft) => void
   clearDrafts: () => void
+  /** The interview already started for this position in this tab, if any (its session id). */
+  startedFor: (reqId: string) => string | undefined
+  markStarted: (reqId: string, sessionId: string) => void
 }
 
 const ApplicationContext = createContext<ApplicationState | null>(null)
 
 export function ApplicationProvider({ children }: { children: ReactNode }) {
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
+  // Only session ids, no personal details: lets Back lead to "continue", not a second application.
+  const [started, setStarted] = useState<Record<string, string>>({})
   const value = useMemo<ApplicationState>(
     () => ({
       draftFor: (reqId) => drafts[reqId],
       saveDraft: (reqId, draft) => setDrafts((prev) => ({ ...prev, [reqId]: draft })),
       clearDrafts: () => setDrafts({}),
+      startedFor: (reqId) => started[reqId],
+      markStarted: (reqId, sessionId) => setStarted((prev) => ({ ...prev, [reqId]: sessionId })),
     }),
-    [drafts],
+    [drafts, started],
   )
   return <ApplicationContext.Provider value={value}>{children}</ApplicationContext.Provider>
 }

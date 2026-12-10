@@ -9,7 +9,8 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 
-export const MAX_ANSWER_CHARS = 5000 // same limit as the API (app/api.py)
+export const MAX_ANSWER_CHARS = 5000 // same limit as the API (app/api_candidate.py)
+const SCORING_NOTICE = 'Saving your answer. This can take up to a minute.'
 const NEAR_LIMIT = 4500
 
 type Phase = 'loading' | 'question' | 'done' | 'failed'
@@ -32,6 +33,7 @@ export function InterviewPage() {
   // but the ref is set synchronously, so only one request is ever sent.
   const inFlight = useRef(false)
   const headingRef = useRef<HTMLHeadingElement>(null)
+  const [loadAttempt, setLoadAttempt] = useState(0) // bumped by "Try again" after a failed load
 
   const loadNext = useCallback(async () => {
     const next = await getNextQuestion(sessionId)
@@ -63,7 +65,13 @@ export function InterviewPage() {
     return () => {
       cancelled = true
     }
-  }, [sessionId])
+  }, [sessionId, loadAttempt])
+
+  function reload() {
+    setError(null)
+    setPhase('loading')
+    setLoadAttempt((n) => n + 1)
+  }
 
   // Move focus to each new question (and to the closing message) so keyboard and
   // screen-reader users start there.
@@ -87,18 +95,20 @@ export function InterviewPage() {
     inFlight.current = true
     setSubmitting(true)
     setError(null)
-    setNotice(null)
+    setNotice(SCORING_NOTICE) // announced, so nobody waits in silence while scoring runs
     let saved = false
     try {
       const result = await submitAnswer(sessionId, question.qid, answer)
       saved = true
       setAnswer('')
+      setNotice(null)
       if (result.session_complete) setPhase('done')
       else {
         setNotice('Your answer was saved.')
         await loadNext()
       }
     } catch (err) {
+      setNotice(null)
       if (saved) {
         setNextFailed(true)
         setError('Your answer was saved, but the next question could not be loaded. Try again.')
@@ -109,7 +119,11 @@ export function InterviewPage() {
         // Already answered (e.g. in another tab): move on to the current question.
         setAnswer('')
         setNotice('That question was already answered. Here is the current one.')
-        await loadNext().catch(() => setError('The next question could not be loaded.'))
+        await loadNext().catch(() => {
+          // Offer the retry button; resubmitting would only get the same 409 again.
+          setNextFailed(true)
+          setError('The next question could not be loaded. Try again.')
+        })
       } else {
         setError(err instanceof ApiError ? err.message : 'Your answer could not be sent.')
       }
@@ -134,7 +148,12 @@ export function InterviewPage() {
   if (phase === 'failed') {
     return (
       <CandidateLayout>
-        <ErrorNotice message={error ?? 'The interview could not be loaded.'} />
+        <div className="space-y-4">
+          <ErrorNotice message={error ?? 'The interview could not be loaded.'} />
+          <Button type="button" onClick={reload} className="h-11 rounded-sm px-5 text-base">
+            Try again
+          </Button>
+        </div>
       </CandidateLayout>
     )
   }
@@ -221,8 +240,11 @@ export function InterviewPage() {
         ) : (
           <Button
             type="submit"
-            disabled={submitting || answer.trim() === ''}
-            className="h-11 rounded-sm px-5 text-base"
+            // While sending, aria-disabled (not disabled) keeps keyboard focus on the button;
+            // the inFlight ref still blocks a second submit.
+            disabled={!submitting && answer.trim() === ''}
+            aria-disabled={submitting || undefined}
+            className="h-11 rounded-sm px-5 text-base aria-disabled:opacity-50"
           >
             {submitting ? 'Submitting…' : 'Submit answer'}
           </Button>
