@@ -1,0 +1,186 @@
+{
+  "version": 1,
+  "note": "Dummy candidate answers for the scoring evaluation, written by hand (with Claude) for testing. Not real candidates. intended_quality is the writer's intent, never shown to human scorers.",
+  "answers": [
+    {
+      "id": "ans-001",
+      "qid": "backend-api_design-001",
+      "intended_quality": "strong",
+      "answer": "An idempotent method is one where sending the same request many times leaves the server in the same state as sending it once. GET, PUT, DELETE and HEAD are idempotent; POST is not, because each POST usually creates a new resource. This matters because idempotency makes client retries safe: if a PUT times out, the client can simply send it again."
+    },
+    {
+      "id": "ans-002",
+      "qid": "backend-api_design-003",
+      "intended_quality": "partial",
+      "answer": "I would ask the client to send an idempotency key in a header with every payment request. The server checks whether it has seen that key before, and if it has, it does not charge the card a second time."
+    },
+    {
+      "id": "ans-003",
+      "qid": "backend-api_design-006",
+      "intended_quality": "strong",
+      "answer": "Return 400 when the request is malformed or fails validation. Return 401 when authentication is missing or the token is invalid. Return 403 when the user is authenticated but not allowed to do this. Return 404 when the resource does not exist, and 409 when the request conflicts with the current state, for example creating a username that is already taken."
+    },
+    {
+      "id": "ans-004",
+      "qid": "backend-api_design-007",
+      "intended_quality": "weak",
+      "answer": "I would count requests per user in memory on each server and block them if they send too many in a minute."
+    },
+    {
+      "id": "ans-005",
+      "qid": "backend-python-001",
+      "intended_quality": "strong",
+      "answer": "The GIL is a mutex in CPython so only one thread executes Python bytecode at a time. It exists to protect reference counting and other interpreter internals. Because of it, CPU-bound threads do not run in parallel, so for CPU work I use multiprocessing or C extensions. The GIL is released during blocking I/O, so threads still help for I/O-bound work like network calls."
+    },
+    {
+      "id": "ans-006",
+      "qid": "backend-python-002",
+      "intended_quality": "partial",
+      "answer": "Lists are mutable, so you can append and remove items, while tuples are immutable once created. I mostly use lists for everything and tuples when I return two values from a function."
+    },
+    {
+      "id": "ans-007",
+      "qid": "backend-python-004",
+      "intended_quality": "partial",
+      "answer": "A generator is a function that uses yield instead of return, so it produces values lazily one at a time. I use them when reading a big file line by line because the whole file does not have to be in memory."
+    },
+    {
+      "id": "ans-008",
+      "qid": "backend-python-006",
+      "intended_quality": "weak",
+      "answer": "Mutable default arguments can cause strange bugs, so it is better not to use them and to keep functions simple."
+    },
+    {
+      "id": "ans-009",
+      "qid": "backend-python-007",
+      "intended_quality": "off_topic",
+      "answer": "In my last project we used Docker and Kubernetes to deploy the services, with a CI pipeline that ran the tests and pushed images to a registry."
+    },
+    {
+      "id": "ans-010",
+      "qid": "backend-api_design-009",
+      "intended_quality": "off_topic",
+      "answer": "I like to write clean code and follow the SOLID principles, and I always add unit tests for my functions."
+    },
+    {
+      "id": "ans-011",
+      "qid": "data-sql-001",
+      "intended_quality": "strong",
+      "answer": "An INNER JOIN keeps only the rows that match in both tables. A LEFT JOIN keeps all rows from the left table, and when there is no match on the right side, the right-side columns are NULL. So if I join customers to orders with a LEFT JOIN, customers without orders still appear with NULL order columns."
+    },
+    {
+      "id": "ans-012",
+      "qid": "data-sql-002",
+      "intended_quality": "partial",
+      "answer": "WHERE filters individual rows before the GROUP BY happens. HAVING is used together with GROUP BY to filter the groups."
+    },
+    {
+      "id": "ans-013",
+      "qid": "data-sql-005",
+      "intended_quality": "strong",
+      "answer": "A B-tree index lets the database find rows without a full table scan, for both exact lookups and range queries. The cost is extra storage, and every insert or update must also update the index, so indexes slow down writes. For a composite index the column order matters: an index on (country, city) helps queries that filter on country, but not queries that filter only on city."
+    },
+    {
+      "id": "ans-014",
+      "qid": "data-sql-008",
+      "intended_quality": "weak",
+      "answer": "NULL means the value is empty, and it is treated like zero in most calculations."
+    },
+    {
+      "id": "ans-015",
+      "qid": "data-sql-009",
+      "intended_quality": "partial",
+      "answer": "First I would run EXPLAIN ANALYZE to see the execution plan and check where the time goes. If I see a full table scan on a big table, I would add an index on the column used in the filter."
+    },
+    {
+      "id": "ans-016",
+      "qid": "data-pipelines-001",
+      "intended_quality": "strong",
+      "answer": "In ETL the data is transformed before it is loaded into the target. In ELT you load the raw data first and then transform it inside the warehouse. ELT keeps the raw data, so you can reprocess it when the logic changes, and it uses the warehouse compute instead of a separate transformation server."
+    },
+    {
+      "id": "ans-017",
+      "qid": "data-pipelines-002",
+      "intended_quality": "partial",
+      "answer": "Pipelines get retried and backfilled, so a job that runs twice must not duplicate data. I make jobs idempotent by overwriting the whole partition for the run date instead of appending rows."
+    },
+    {
+      "id": "ans-018",
+      "qid": "data-pipelines-004",
+      "intended_quality": "weak",
+      "answer": "Batch is slower and streaming is faster. Streaming is used by big companies that need real time data."
+    },
+    {
+      "id": "ans-019",
+      "qid": "data-pipelines-006",
+      "intended_quality": "off_topic",
+      "answer": "I would use Python with pandas to clean the data and then make charts in Power BI for the business team."
+    },
+    {
+      "id": "ans-020",
+      "qid": "data-pipelines-009",
+      "intended_quality": "off_topic",
+      "answer": "Spark is a distributed engine that processes data in memory across a cluster, which makes it much faster than MapReduce."
+    },
+    {
+      "id": "ans-021",
+      "qid": "ml-fundamentals-001",
+      "intended_quality": "strong",
+      "answer": "High bias means the model is too simple and underfits, missing real patterns. High variance means it overfits to the training sample and does not generalize. Adding complexity lowers bias but raises variance, so the goal is to choose the complexity that minimizes generalization error, which we estimate on validation data."
+    },
+    {
+      "id": "ans-022",
+      "qid": "ml-fundamentals-002",
+      "intended_quality": "partial",
+      "answer": "You see overfitting when training error is low but validation error is high. To reduce it I use regularization like L2, or early stopping when the validation loss stops improving."
+    },
+    {
+      "id": "ans-023",
+      "qid": "ml-fundamentals-004",
+      "intended_quality": "strong",
+      "answer": "Precision is the correct predicted positives over all predicted positives, and recall is the positives you found over all actual positives. Prefer precision when false positives are costly, like flagging good emails as spam, and prefer recall when misses are costly, like missing a disease. F1 is the harmonic mean of precision and recall."
+    },
+    {
+      "id": "ans-024",
+      "qid": "ml-fundamentals-005",
+      "intended_quality": "weak",
+      "answer": "I would collect more data and train a bigger model so it learns the small class better."
+    },
+    {
+      "id": "ans-025",
+      "qid": "ml-fundamentals-007",
+      "intended_quality": "partial",
+      "answer": "You split the data into k folds, train on k minus one folds and validate on the remaining fold, rotating until every fold has been the validation fold once."
+    },
+    {
+      "id": "ans-026",
+      "qid": "ml-deep_learning-002",
+      "intended_quality": "strong",
+      "answer": "Dropout randomly zeros activations during training, so units cannot rely on specific other units; it prevents co-adaptation. Training with dropout acts like averaging an ensemble of many subnetworks. At inference dropout is disabled and the activations are scaled so the expected values match training."
+    },
+    {
+      "id": "ans-027",
+      "qid": "ml-deep_learning-005",
+      "intended_quality": "partial",
+      "answer": "Transfer learning means you reuse a model pretrained on a large dataset, like ImageNet, for your own task. With little data I freeze the backbone and train only a new head on top."
+    },
+    {
+      "id": "ans-028",
+      "qid": "ml-deep_learning-008",
+      "intended_quality": "weak",
+      "answer": "RAG is a way to make large language models better by giving them more information."
+    },
+    {
+      "id": "ans-029",
+      "qid": "ml-deep_learning-010",
+      "intended_quality": "off_topic",
+      "answer": "I trained a CNN on the MNIST dataset and got 98 percent accuracy after ten epochs with the Adam optimizer."
+    },
+    {
+      "id": "ans-030",
+      "qid": "ml-fundamentals-008",
+      "intended_quality": "off_topic",
+      "answer": "Logistic regression uses a sigmoid function to output a probability between zero and one, and it is trained with cross-entropy loss."
+    }
+  ]
+}

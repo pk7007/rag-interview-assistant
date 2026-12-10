@@ -93,3 +93,10 @@ class JobClosedError(BeaconError):
 
 class InvalidHumanScoreError(BeaconError):
     """A human score names a rubric item that this session's answered questions do not have."""
+
+
+# ---- evaluation -------------------------------------------------------------------------
+
+
+class EvalDataError(BeaconError):
+    """An evaluation input (answer set, human score sheet, run results) is missing or invalid."""

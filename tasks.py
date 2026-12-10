@@ -1,7 +1,7 @@
 """Same targets as the Makefile, for machines without `make` (e.g. this Windows laptop).
 
 Usage: python tasks.py <target>
-  Python: install, ingest, run, test, test-all, lint, eval
+  Python: install, ingest, run, test, test-all, lint, eval, eval-scoring-run, eval-scoring
   Panel accounts: panelist add <username> "<Name>" | disable <username> | enable | list
   Front end (in frontend/): ui-install, ui-dev, ui-test, ui-build, ui-check
 """
@@ -46,6 +46,8 @@ TASKS: dict[str, list[list[str]]] = {
         [PY, "-m", "ruff", "format", "--check", *LINT_PATHS],
     ],
     "eval": [[PY, "scripts/eval_retrieval.py"]],
+    "eval-scoring-run": [[PY, "scripts/eval_scoring_run.py"]],  # needs Ollama
+    "eval-scoring": [[PY, "scripts/eval_scoring.py"]],
     "panelist": [[PY, "scripts/panelist.py"]],  # extra arguments are passed through
     # Front end (run inside frontend/). `ui-dev` proxies /api to `run` on port 8000.
     "ui-install": [[NPM, "ci"]],

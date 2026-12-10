@@ -3,7 +3,7 @@
 PY ?= .venv/Scripts/python
 LINT_PATHS = app tests scripts tasks.py
 
-.PHONY: install ingest run test test-all lint eval panelist ui-install ui-dev ui-test ui-build ui-check
+.PHONY: install ingest run test test-all lint eval eval-scoring-run eval-scoring panelist ui-install ui-dev ui-test ui-build ui-check
 
 install:
 	python -m venv .venv
@@ -30,6 +30,14 @@ lint:
 
 eval:
 	$(PY) scripts/eval_retrieval.py
+
+# Scoring eval. eval-scoring-run needs Ollama (scores the dummy answer set, writes the blind
+# human score sheet); eval-scoring compares AI vs the human scores people filled in.
+eval-scoring-run:
+	$(PY) scripts/eval_scoring_run.py
+
+eval-scoring:
+	$(PY) scripts/eval_scoring.py
 
 # Panel accounts, e.g. make panelist ARGS='add panel.asha "Asha (dummy)"'
 panelist:
