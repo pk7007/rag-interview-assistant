@@ -1,0 +1,127 @@
+# Handover: Interview Beacon prototype
+
+For the next person working on this repo. The README covers what the project is and why. This page covers how to pick it up: how to run it, where things live, how the evaluation works, and what is still open.
+
+**Status:** prototype, dummy data only, single machine.
+- **Phases 1 and 2** (retrieval, interview flow, React app, candidate portal, panel sign-in) are done.
+- **Phase 3:** the scoring evaluation pipeline is built and run. Agreement with human scores is **not measured yet**, because no person has filled in the score sheet.
+
+## 1. Run it from zero
+
+Windows, without `make`, uses `python tasks.py <target>`.
+
+```bash
+python -m venv .venv && .venv\Scripts\activate
+python tasks.py install          # pinned deps + spaCy model
+python tasks.py ingest           # build artifacts/chroma from data/question_bank.json
+python tasks.py test             # fast tests, FakeLLMClient, no model calls
+# Ollama: install from ollama.com, then
+ollama pull qwen2.5:7b
+python tasks.py run              # API on 127.0.0.1:8000
+python tasks.py ui-install && python tasks.py ui-dev   # web app on 127.0.0.1:5173
+python tasks.py panelist add panel.demo "Demo (dummy)" # a panel account
+```
+
+- **Candidate flow:** `/`, then a position, then the form, then prepare, then the interview.
+- **Panel:** `/panel`.
+- **Without Ollama**, every answer is marked "Needs human review"; see the README section "Ollama (live scoring)".
+
+## 2. Where things live
+
+| Concern | Code | Tests |
+|---|---|---|
+| Question bank schema and ingest | `app/kb/` | `tests/test_kb.py` |
+| Retrieval (`search_questions`, `get_rubric`) | `app/retrieval/` | `tests/test_retrieval.py`, `tests/test_evaluation.py` |
+| Masking (Presidio + COLLEGE + Indian IDs) | `app/masking.py`, `data/masking/` | `tests/test_masking.py` |
+| LLM client (Ollama, fake) | `app/llm/client.py` | used everywhere |
+| Scoring: prompt, validate, retry | `app/scoring/scorer.py`, `app/prompts/` | `tests/test_scoring.py` |
+| Grounding check | `app/scoring/grounding.py` | `tests/test_scoring.py` |
+| Score + ground, **shared by interview and eval** | `app/scoring/grading.py` | `tests/test_interview.py`, `tests/test_scoring_eval.py` |
+| Interview flow and storage | `app/interview/` | `tests/test_interview.py` |
+| Candidate portal (jobs, form) | `app/jobs.py`, `app/api_jobs.py`, `data/jobs.json` | `tests/test_jobs.py`, `tests/test_api.py` |
+| Panel sign-in and scores | `app/auth.py`, `app/api_panel.py`, `app/interview/panel.py` | `tests/test_auth.py`, `tests/test_api.py` |
+| HTTP errors (the only place) | `app/api.py` (`_STATUS`) | `tests/test_api.py` |
+| Scoring evaluation | `app/scoring/{evaluation,sheet,agreement}.py`, `scripts/eval_scoring*.py` | `tests/test_scoring_eval.py` |
+| Web app | `frontend/src/` (see `DESIGN.md`, `PRODUCT.md`) | `frontend/src/**/*.test.tsx` |
+
+## 3. The evaluation loop
+
+**Retrieval** (`make eval`):
+- 60 hand-written paraphrased queries, one per bank question.
+- Output: `results/retrieval.json`.
+
+**Scoring** happens in three steps. Only people do step 2.
+
+1. **`make eval-scoring-run`** (needs Ollama):
+   - Takes the 30 dummy answers in `data/eval/scoring_answers.json` (10 per role, deliberately mixed strong, partial, weak and off-topic).
+   - Puts each through the **same code path as a live interview**: mask, `get_rubric`, then `grade_answer`.
+   - Writes `results/scoring_run.json`: per-item AI score, grounding status, evidence and timings.
+   - Writes or updates `data/eval/human_scores.csv`.
+2. **People fill in `human_score`** in `data/eval/human_scores.csv`:
+   - One row per rubric item. Enter a whole number from 0 to 5 and your initials under `scorer`. `notes` is optional.
+   - **The sheet is blind.** It has no AI score and no intended quality, so scorers aren't anchored by the AI. Please don't open `results/scoring_run.json` before scoring.
+   - Score against the `criterion` only: 0 means not addressed and 5 means fully and correctly addressed.
+   - **Saving from Excel:** save as "CSV UTF-8 (comma delimited)".
+     - The reader accepts Excel's byte-order mark and its Windows line endings.
+     - A semicolon-separated save gives a clear error.
+   - **Don't type formulas** (text starting with `=`) into `notes`.
+   - **Row order is shuffled with a fixed seed**, so the order gives no hint of an answer's quality.
+3. **`make eval-scoring`** (no model needed):
+   - Compares the AI's **accepted** scores with the human scores, writes `results/scoring.json` and prints the figures.
+   - Measures: exact agreement, agreement within 1 point, mean absolute error, and quadratic-weighted kappa, overall and by role and intended quality.
+   - Every human score lands in exactly one bucket:
+     - **compared**
+     - **AI item flagged**: grounding rejected the AI's score, so there's nothing to compare
+     - **answer or criterion changed since scored**: rescore that row
+     - **not in the latest run**
+   - **With no human scores, it reports no numbers.**
+   - **Read every agreement figure with its coverage**, which is compared / (compared + flagged).
+     - Flagged items tend to be the weak and off-topic answers, so agreement on accepted items alone describes an easier subset.
+     - The output shows coverage overall and for every role and quality group.
+
+Re-running `eval-scoring-run` never overwrites or drops a row someone has scored.
+- If an answer's text changes after it was scored, its row is kept, a warning is printed, and the row is reported as changed. It is never silently compared.
+- The same applies when a rubric criterion is reworded.
+- If the bank or the answer set changes, `eval-scoring` refuses to run until `eval-scoring-run` is rerun.
+- If the model can't be reached for any answer, the run writes nothing.
+
+## 4. Hard rules and where they are enforced
+
+| Rule | Enforced by |
+|---|---|
+| Mask before AI | `score_answer` accepts only `MaskedText`; masking fails closed (`MaskingError`) |
+| Grounding | `check_grounding`: the rubric id must be retrieved, and quotes of at least 3 words must appear in the masked answer |
+| Retry once, then human review | `score_answer` (`MAX_ATTEMPTS = 2`) |
+| Answers are data | `<candidate_answer>` delimiters plus `sanitize_answer` |
+| No personal data in logs | logs record ids and counts; the application form never reaches masker, LLM, embeddings or logs (tested) |
+| AI never decides | no endpoint or screen recommends hire or reject; candidate screens show no scores |
+| Honest metrics | `eval_scoring.py` reports nothing for n = 0; `human_score` is never written by code |
+| Secrets | `.env` only, never read by tools; `.env.example` is committed |
+
+## 5. Known gaps (carried forward)
+
+- **Scoring accuracy is unmeasured** until people fill in the sheet.
+  - The answer set was written by the same author as the bank, so it shares the rubric's vocabulary. Agreement and the grounding-acceptance rate on it will likely be optimistic.
+  - It is small: 30 answers, 108 rubric items, clustered by answer. There are no confidence intervals, and the per-role and per-quality figures are anecdotal.
+  - There is one human score per row, so there's no human-to-human reference to compare the AI against.
+  - No acceptance threshold for scoring quality has been agreed.
+- **Scoring runs on the CPU** on the development laptop; see `results/scoring_run.json` for measured times. Scoring is synchronous, so the candidate waits on submit.
+- **`POST /sessions` is unauthenticated and not rate-limited.** Anyone on the machine can create sessions.
+- **Contact details are stored as plain text** in SQLite (`candidateprofile`), with no retention period and no delete path. That's acceptable for dummy data only.
+- **Prep topics are thin:** 2 topics per role, because the bank has only 2 topics per role.
+- **No test covers old sessions** created before the candidate form existed (no profile row).
+- **Access control is basic:** no roles, password reset or audit log, and no per-IP rate limit (only a per-account lockout).
+- **Masking gaps:** a one-word name that is also a tech term ("Adam"), company names, and obfuscated emails.
+- **Retrieval metrics are optimistic:** 60 queries, written by the bank's author.
+
+## 6. Suggested next steps
+
+1. **Fill in the score sheet**, then run `make eval-scoring`.
+   - The sheet holds one human score per row.
+   - Measuring agreement *between people* would need a second, independent copy of the sheet and a small extension to `eval_scoring.py`. That isn't built.
+2. **If agreement is low, look at the per-quality breakdown first.**
+   - Off-topic answers should score 0. If they don't, tighten `app/prompts/score_system.txt`.
+   - Re-run the scoring run and the evaluation after any prompt change, and compare the two `results/scoring.json` files.
+3. **Move scoring to a background job** (queue plus polling), so the candidate doesn't wait on the model.
+4. **Add retention and delete** for `candidateprofile` before any real data is ever considered. Real data also needs a privacy review first.
+5. **Grow the bank** past 2 topics per role, then extend the retrieval golden set and the answer set to match.

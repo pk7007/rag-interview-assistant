@@ -4,7 +4,10 @@ A retrieval-augmented assistant for the **first technical interview round**. It 
 
 > **The AI never selects or rejects a candidate.** It produces grounded notes and the panel decides. All data in this repo is dummy data.
 
-Built as an AI/ML internship prototype ("Interview Beacon", Saksoft). Status: **Phase 1 (retrieval) and Phase 2 (backend + React web app) are done.** The scoring evaluation against human scores (Phase 3) comes next.
+Built as an AI/ML internship prototype ("Interview Beacon", Saksoft). Status:
+- **Phase 1 (retrieval) and Phase 2 (backend + React web app) are done.**
+- **Phase 3 (evaluation and handover) is built.** Scoring accuracy waits for people to fill in the human score sheet.
+- Taking over the project? Start with [`docs/HANDOVER.md`](docs/HANDOVER.md).
 
 ---
 
@@ -15,12 +18,19 @@ Built as an AI/ML internship prototype ("Interview Beacon", Saksoft). Status: **
 | Question retrieval, recall@1 | **0.933** (n = 60) | [`results/retrieval.json`](results/retrieval.json), produced by [`scripts/eval_retrieval.py`](scripts/eval_retrieval.py) |
 | Question retrieval, recall@5 | **1.000** (n = 60) | same file |
 | Question retrieval, MRR | **0.967** (n = 60) | same file |
-| Backend tests | **170 passing** (fast suite; 1 more slow test loads the real model) | `python tasks.py test` |
-| Front-end tests | **27 passing** (Vitest + Testing Library) | `python tasks.py ui-test` |
+| Grounding check, scoring run | **107 of 108** rubric items accepted; 1 flagged (quote not in the answer); 0 scoring failures (30 dummy answers, `qwen2.5:7b`) | [`results/scoring_run.json`](results/scoring_run.json), produced by [`scripts/eval_scoring_run.py`](scripts/eval_scoring_run.py) |
+| Scoring time per answer (CPU only, no GPU) | median **29.9 s**, p90 **40.6 s**, max **51.5 s** (n = 30) | same file |
+| **Scoring accuracy vs humans** | **not measured yet: 0 of 108 rows human-scored** | [`results/scoring.json`](results/scoring.json), produced by [`scripts/eval_scoring.py`](scripts/eval_scoring.py) |
+| Backend tests | **243 passing** (fast suite; 1 more slow test loads the real model) | `python tasks.py test` |
+| Front-end tests | **38 passing** (Vitest + Testing Library) | `python tasks.py ui-test` |
 
 Per role (recall@1 / MRR): backend 1.000 / 1.000, data 0.900 / 0.950, ml 0.900 / 0.950.
 
-**Read these numbers with care.** The golden set is 60 paraphrased queries, one per question, and the same person wrote both the bank and the queries. That makes the set small and easier than real traffic. **Scoring accuracy is not measured yet.** It will be compared with human panel scores in Phase 3, and no number is reported until people have filled those scores in.
+**Read these numbers with care.**
+- **Retrieval:** the golden set is 60 paraphrased queries, one per question, and the same person wrote both the bank and the queries. The set is small and easier than real traffic.
+- **Grounding rate:** this is not accuracy. It says the AI's quotes really appear in the answers, not that its scores are right. The answers were also written by the bank's author, so they share the rubric's wording.
+- **Timings:** measured on one development laptop with the model on the CPU.
+- **Scoring accuracy:** no number is reported until people have scored the blind sheet. See [Scoring evaluation](#scoring-evaluation).
 
 ---
 
@@ -131,6 +141,23 @@ Settings:
 
 Without a GPU, the model runs on the CPU. Each answer then takes noticeably longer to score, and the candidate waits on submit until scoring finishes.
 
+### Scoring evaluation
+
+```bash
+make eval-scoring-run   # needs Ollama: scores data/eval/scoring_answers.json, writes the sheet
+make eval-scoring       # compares AI and human scores, writes results/scoring.json
+```
+
+1. `eval-scoring-run` scores 30 dummy answers (10 per role; strong, partial, weak and off-topic) through the **same code path as a live interview**: mask, retrieve the rubric, score, ground.
+2. People fill in `human_score` (a whole number from 0 to 5) and `scorer` in [`data/eval/human_scores.csv`](data/eval/human_scores.csv). Code never fills it.
+   - The sheet is **blind**: no AI score, no intended quality, and shuffled rows. That way the AI's opinion doesn't sway scorers.
+3. `eval-scoring` compares only the rows people scored.
+   - It reports exact agreement, agreement within 1 point, mean absolute error and quadratic-weighted kappa, overall and per role and intended quality.
+   - It measures **grounding-accepted items only**, always shown with **coverage**: compared / (compared + flagged).
+   - With no human scores it reports no numbers.
+
+Re-running never overwrites or drops a row someone scored. A score given to an answer or criterion that has since changed is reported, not compared. Details are in [`docs/HANDOVER.md`](docs/HANDOVER.md#3-the-evaluation-loop).
+
 ### Web app
 
 Requirements: Node 20 or newer.
@@ -172,7 +199,6 @@ make ui-dev           # terminal 2: http://127.0.0.1:5173 (proxies /api to the A
 | `GET` | `/sessions` | **Panel.** List sessions with the candidate's name, the position, and answered / needs-review counts (`limit`, `offset`) |
 | `GET` | `/sessions/{id}/report` | **Panel.** The application form, per-item AI scores, quotes, flags, and the panel's own scores |
 | `PUT` | `/sessions/{id}/human-scores` | **Panel.** Save or clear (`null`) the panel's 0–5 score for rubric items |
-
 | `POST` | `/panel/login` | Sign in with username and password; returns a token valid for 8 hours |
 | `POST` | `/panel/logout` | End this sign-in |
 | `GET` | `/panel/me` | Who is signed in |
@@ -190,7 +216,10 @@ app/
   masking.py     Presidio + COLLEGE deny-list + Indian mobile / PAN / Aadhaar
   llm/           LLMClient protocol, OllamaClient, FakeLLMClient
   prompts/       *.txt prompt templates
-  scoring/       scorer (validate + retry) and grounding check
+  scoring/       scorer (validate + retry), grounding check, grading (both, shared by the
+                 interview and the eval), evaluation / sheet / agreement (Phase 3 eval)
+  deps.py        cached store, masker and LLM builders (API dependencies, eval scripts)
+  provenance.py  git commit recorded in every results/*.json
   interview/     selector, SQLModel tables, InterviewService
   interview/panel.py  session list, report, panel's human scores
   report.py      panel report
@@ -203,6 +232,7 @@ data/            dummy question bank, golden queries, masking lists
 results/         committed evaluation outputs (every README number cites one)
 tests/           pytest, no real model calls in the default run
 docs/SPEC.md     full specification
+docs/HANDOVER.md how to pick the project up: run, layout, evaluation loop, open gaps
 ```
 
 ## Testing approach
@@ -215,7 +245,10 @@ docs/SPEC.md     full specification
 ## Known limitations
 
 - **Retrieval golden set:** it is small (60 queries) and written by the same person as the bank, so the metrics are optimistic.
-- **Scoring accuracy:** not measured until humans score answers in Phase 3.
+- **Scoring accuracy:** not measured until people score the blind sheet.
+  - When they do, the 30-answer set is small: 108 rubric items, clustered by answer, with no confidence intervals.
+  - The answers were written by the bank's author.
+  - There is one human score per row, so there's no human-to-human reference.
 - **Masking gaps:**
   - A single-word name that is also a tech term (a candidate named "Adam") is not masked.
   - Company names are not masked.
@@ -227,7 +260,12 @@ docs/SPEC.md     full specification
 
 ## Roadmap
 
-- **Phase 3:** human-scored answers (`data/eval/human_scores.csv`), a score-agreement evaluation, and a handover document.
+- **Now:** panelists fill in `data/eval/human_scores.csv`, then run `make eval-scoring` to get the first agreement numbers.
+- **Next:** see [`docs/HANDOVER.md`](docs/HANDOVER.md#6-suggested-next-steps).
+  - background scoring, so candidates don't wait
+  - retention and delete for application data
+  - a larger bank
+  - a second human rater
 
 ## Tech
 

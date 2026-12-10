@@ -74,8 +74,20 @@ The AI never selects or rejects a candidate. **Dummy data only.**
   - The form collects name, email, phone, experience and a message. It is stored in `CandidateProfile` for the panel only and never reaches the masker, the LLM, the embeddings or the logs. No CV upload is taken.
   - Prepare lists the bank's topics and their most common tags for the role. No AI is used.
 
-## Phase 3: Evaluate and hand over (not started)
+## Phase 3: Evaluate and hand over (built; human scores pending)
+- **Answer set:** `data/eval/scoring_answers.json` holds 30 dummy answers, 10 per role.
+  - Their intended quality is mixed: strong, partial, weak and off-topic.
+  - The file is validated by `app/scoring/evaluation.py`, and every `qid` must be in the bank.
+- **Scoring run** (`make eval-scoring-run`, needs Ollama):
+  - Each answer goes through the live path: mask, `get_rubric`, then `grade_answer` (`app/scoring/grading.py`, shared with the interview).
+  - It writes `results/scoring_run.json`, with per-item AI scores, grounding statuses and measured timings.
 - **Human scores:** `data/eval/human_scores.csv` has an empty `human_score` column. Only people fill it in.
-- **Scoring eval:** score agreement is computed only over rows a human has filled in.
+  - The sheet is **blind**: it holds no AI score and no intended quality.
+  - Re-running never overwrites or drops a scored row (`app/scoring/sheet.py`).
+- **Scoring eval** (`make eval-scoring`):
+  - Agreement is computed only over rows a human has filled in, compared with the AI's **accepted** scores (`app/scoring/agreement.py`).
+  - It measures exact agreement, agreement within 1 point, MAE and quadratic-weighted kappa, overall and by role and intended quality.
+  - Flagged, stale and unmatched rows are counted, not compared.
+  - With n = 0 it reports no numbers. Output: `results/scoring.json`.
 - **README:** every number cites a `results/*.json` file and the script that produced it.
-- **Handover:** a handover document.
+- **Handover:** [`docs/HANDOVER.md`](HANDOVER.md).
