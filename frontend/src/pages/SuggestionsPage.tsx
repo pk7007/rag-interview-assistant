@@ -12,6 +12,9 @@ import { Skeleton } from '@/components/ui/skeleton'
 /** The message to show when the round could not start. A CV problem says where to fix it. */
 function startError(err: unknown): string {
   if (!(err instanceof ApiError)) return 'Something went wrong. Please try again.'
+  if (err.code === 'timeout') {
+    return 'The server took too long to reply. Your application may already have been sent, so wait a minute before trying again.'
+  }
   if (err.code === 'cv_type' || err.code === 'cv_too_large') {
     return 'Your CV could not be accepted: it must be a PDF or Word (.docx) file of 2 MB or less. Go back to Previous and choose another file.'
   }

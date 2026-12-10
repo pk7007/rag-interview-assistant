@@ -131,9 +131,14 @@ export function CandidateFormPage() {
             You have already started this round
           </h1>
           <p className="max-w-[60ch] text-ink-muted">Your application was sent. Pick up where you left off.</p>
-          <Button asChild className="h-11 rounded-sm px-5 text-base">
-            <Link to={`/interview/${startedSession}`}>Continue your interview</Link>
-          </Button>
+          <div className="flex flex-wrap items-center gap-4">
+            <Button asChild className="h-11 rounded-sm px-5 text-base">
+              <Link to={`/interview/${startedSession}`}>Continue your interview</Link>
+            </Button>
+            <Link to="/" className="text-sm font-medium text-ink underline underline-offset-4">
+              Back to open positions
+            </Link>
+          </div>
         </div>
       </CandidateLayout>
     )

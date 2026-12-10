@@ -99,11 +99,20 @@ describe('api client', () => {
     expect(err).toMatchObject({ status: 0, code: 'timeout' })
   })
 
-  it('gives an answer submit enough time for scoring (5 minutes), other calls 30 s', async () => {
+  it('gives an answer 5 minutes (scoring), starting the round 2 minutes (CV upload), other calls 30 s', async () => {
     const timeout = vi.spyOn(AbortSignal, 'timeout')
     fakeBackend(() => ({ body: { received: true, position: 1, session_complete: false } }))
     await submitAnswer('s1', 'q', 'an answer')
     await getReport('s1', 't')
-    expect(timeout.mock.calls.map((c) => c[0])).toEqual([300_000, 30_000])
+    await startSession('REQ-1004', DUMMY_CANDIDATE, dummyCv())
+    expect(timeout.mock.calls.map((c) => c[0])).toEqual([300_000, 30_000, 120_000])
+  })
+
+  it('maps a timeout while reading the reply to the same clear error', async () => {
+    const reply = new Response('{}', { status: 200 })
+    vi.spyOn(reply, 'json').mockRejectedValue(new DOMException('timed out', 'TimeoutError'))
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply))
+    const err = await getReport('s1', 't').catch((e: unknown) => e)
+    expect(err).toMatchObject({ code: 'timeout' })
   })
 })

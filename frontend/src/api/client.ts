@@ -39,6 +39,16 @@ interface RequestOptions {
 const DEFAULT_TIMEOUT_MS = 30_000
 // Submitting an answer waits for scoring: up to 2 model calls of 120 s each, plus a margin.
 const ANSWER_TIMEOUT_MS = 300_000
+// Starting the round uploads the CV (up to 2 MB); giving up too early invites a second application.
+const START_TIMEOUT_MS = 120_000
+
+function isTimeout(err: unknown): boolean {
+  return err instanceof DOMException && err.name === 'TimeoutError'
+}
+
+function timedOut(): ApiError {
+  return new ApiError(0, 'timeout', 'The server took too long to reply. Please try again.')
+}
 
 /** Send the request; a non-2xx reply becomes an ApiError. Returns the raw Response. */
 async function send(path: string, options: RequestOptions): Promise<Response> {
@@ -61,10 +71,7 @@ async function send(path: string, options: RequestOptions): Promise<Response> {
       signal: AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     })
   } catch (err) {
-    if (err instanceof DOMException && err.name === 'TimeoutError') {
-      throw new ApiError(0, 'timeout', 'The server took too long to reply. Please try again.')
-    }
-    throw unreachable()
+    throw isTimeout(err) ? timedOut() : unreachable()
   }
   if (response.ok) return response
 
@@ -82,7 +89,11 @@ async function send(path: string, options: RequestOptions): Promise<Response> {
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const response = await send(path, options)
   if (response.status === 204) return undefined as T // e.g. logout: no body by design
-  const data: unknown = await response.json().catch(() => NOT_JSON)
+  // The timeout also covers reading the body, so map it here too.
+  const data: unknown = await response.json().catch((err: unknown) => {
+    if (isTimeout(err)) throw timedOut()
+    return NOT_JSON
+  })
   if (data === NOT_JSON) {
     throw new ApiError(response.status, 'bad_response', 'The server sent an unexpected reply.')
   }
@@ -115,7 +126,7 @@ export function startSession(reqId: string, candidate: CandidateIn, cv: File): P
   const form = new FormData()
   form.append('application', JSON.stringify({ req_id: reqId, candidate }))
   form.append('cv', cv, cv.name)
-  return request('/sessions', { method: 'POST', body: form })
+  return request('/sessions', { method: 'POST', body: form, timeoutMs: START_TIMEOUT_MS })
 }
 
 export function getSession(sessionId: string): Promise<SessionOut> {
@@ -160,7 +171,11 @@ export function getReport(sessionId: string, token: string): Promise<SessionRepo
  */
 export async function downloadCv(sessionId: string, token: string): Promise<Blob> {
   const response = await send(`/sessions/${encodeURIComponent(sessionId)}/cv`, { token })
-  return response.blob()
+  try {
+    return await response.blob()
+  } catch (err) {
+    throw isTimeout(err) ? timedOut() : unreachable()
+  }
 }
 
 export function saveHumanScore(
