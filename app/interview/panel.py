@@ -15,20 +15,33 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlmodel import Session, col, select
 
 from app.errors import InvalidHumanScoreError, SessionNotFoundError
-from app.interview.models import HumanScore, InterviewSession, Panelist, Turn, TurnStatus
-from app.report import PanelScore, SessionReport, build_report, grounded_items
+from app.interview.models import (
+    CandidateProfile,
+    HumanScore,
+    InterviewSession,
+    Panelist,
+    Turn,
+    TurnStatus,
+)
+from app.report import CandidateSummary, PanelScore, SessionReport, build_report, grounded_items
 
 
 class SessionSummary(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     session_id: str
+    candidate_name: str | None  # None for sessions started before the candidate portal
+    job_title: str | None
     role: str
     status: str
     created_at: datetime
     num_questions: int
     questions_answered: int
     questions_needing_review: int
+
+
+def _full_name(profile: CandidateProfile | None) -> str | None:
+    return f"{profile.first_name} {profile.last_name}" if profile else None
 
 
 def _session(db: Session, session_id: str) -> InterviewSession:
@@ -75,7 +88,12 @@ def session_report(db: Session, session_id: str, viewer_id: int | None = None) -
     """The panel report, with every panelist's scores (the viewer's own marked `mine`;
     with no viewer, none is)."""
     session = _session(db, session_id)
-    return build_report(session, _turns(db, session_id), _panel_scores(db, session_id, viewer_id))
+    report = build_report(session, _turns(db, session_id), _panel_scores(db, session_id, viewer_id))
+    profile = db.get(CandidateProfile, session_id)
+    if profile is None:
+        return report
+    candidate = CandidateSummary.model_validate(profile, from_attributes=True)
+    return report.model_copy(update={"candidate": candidate})
 
 
 def _answered_counts(db: Session) -> dict[str, tuple[int, int]]:
@@ -100,10 +118,21 @@ def list_sessions(db: Session, limit: int = 50, offset: int = 0) -> list[Session
         .offset(offset)
         .limit(limit)
     )
+    sessions = list(sessions)
     counts = _answered_counts(db)
+    profiles = {
+        p.session_id: p
+        for p in db.exec(
+            select(CandidateProfile).where(
+                col(CandidateProfile.session_id).in_([s.id for s in sessions])
+            )
+        )
+    }
     return [
         SessionSummary(
             session_id=s.id,
+            candidate_name=_full_name(profiles.get(s.id)),
+            job_title=profiles[s.id].job_title if s.id in profiles else None,
             role=s.role,
             status=s.status,
             created_at=s.created_at,

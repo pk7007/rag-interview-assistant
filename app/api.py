@@ -19,6 +19,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlmodel import Session
 
+from app.api_jobs import JobsDep
+from app.api_jobs import router as jobs_router
 from app.api_panel import auth_router
 from app.api_panel import router as panel_router
 from app.config import Settings, get_settings
@@ -32,6 +34,7 @@ from app.errors import (
     IndexNotBuiltError,
     InterviewCompleteError,
     InvalidHumanScoreError,
+    JobNotFoundError,
     LoginFailedError,
     MaskingError,
     OutdatedDatabaseError,
@@ -40,8 +43,9 @@ from app.errors import (
     SessionNotFoundError,
     UnknownQuestionError,
 )
-from app.interview.models import InterviewSession, SessionStatus, Turn
+from app.interview.models import CandidateProfile, InterviewSession, SessionStatus, Turn
 from app.interview.service import InterviewService
+from app.jobs import CandidateIn
 from app.kb.loader import load_bank
 from app.kb.schema import Role
 from app.llm.client import LLMClient, OllamaClient
@@ -57,11 +61,13 @@ MAX_ANSWER_CHARS = 5000
 
 
 class StartSessionRequest(BaseModel):
+    """Apply for an open position and start its technical round. The role and the number of
+    questions come from the position, not from the candidate."""
+
     model_config = ConfigDict(extra="forbid")
 
-    role: Role
-    num_questions: int = Field(default=5, ge=1, le=10)
-    start_difficulty: int = Field(default=2, ge=1, le=3)
+    req_id: str = Field(min_length=1, max_length=20)
+    candidate: CandidateIn
 
 
 class SessionOut(BaseModel):
@@ -146,6 +152,7 @@ ServiceDep = Annotated[InterviewService, Depends(get_service)]
 _STATUS: list[tuple[type[BeaconError], int, str]] = [
     (SessionNotFoundError, 404, "session_not_found"),
     (UnknownQuestionError, 404, "question_not_found"),
+    (JobNotFoundError, 404, "job_not_found"),
     (AnswerMismatchError, 409, "answer_mismatch"),
     (InterviewCompleteError, 409, "interview_complete"),
     (MaskingError, 503, "masking_unavailable"),
@@ -240,8 +247,15 @@ def create_app() -> FastAPI:
         return {"status": "ok"}
 
     @app.post("/sessions", status_code=201)
-    def start_session(body: StartSessionRequest, service: ServiceDep) -> SessionOut:
-        s = service.start_session(body.role, body.num_questions, body.start_difficulty)
+    def start_session(body: StartSessionRequest, service: ServiceDep, jobs: JobsDep) -> SessionOut:
+        job = jobs.get(body.req_id)  # unknown id -> 404 job_not_found
+        profile = CandidateProfile(
+            session_id="",  # set by start_session, in the same commit as the session
+            req_id=job.req_id,
+            job_title=job.title,
+            **body.candidate.model_dump(),
+        )
+        s = service.start_session(job.role, job.num_questions, profile=profile)
         return SessionOut(
             session_id=s.id, role=Role(s.role), num_questions=s.num_questions, status=s.status
         )
@@ -265,6 +279,7 @@ def create_app() -> FastAPI:
         """Candidate-safe session info (no scores), so the Interview screen can resume."""
         return _session_out(db, session_id)
 
+    app.include_router(jobs_router)  # /jobs, /jobs/{req_id}: open positions, no sign-in
     app.include_router(auth_router)  # /panel/login, /panel/logout, /panel/me
     app.include_router(panel_router)  # /sessions (list), /report, /human-scores: signed in
 

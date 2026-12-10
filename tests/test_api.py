@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,13 +11,43 @@ from httpx import Response
 from sqlmodel import Session
 
 from app.api import app, get_db, get_llm, get_masker_dep, get_store
+from app.api_jobs import get_jobs
 from app.auth import create_panelist, set_active
+from app.jobs import Job, JobBoard
+from app.kb.schema import Role
 from app.llm.client import FakeLLMClient
 from app.masking import Masker
 from app.retrieval.store import VectorStore
 from tests.conftest import grounded_reply
 
 PASSWORD = "dummy-password-123"  # test-only, for dummy panelists
+
+# Dummy application form details (made up; never real candidate data).
+CANDIDATE = {
+    "first_name": "Dummyfirst",
+    "last_name": "Dummylast",
+    "email": "test.candidate@example.com",
+    "phone": "+91 90000 00000",
+    "experience": "1-3 years",
+    "message": "Applying for the dummy data role.",
+}
+
+
+def _job(n: int) -> Job:
+    return Job(
+        req_id=f"REQ-000{n}",
+        title=f"Test data role ({n} questions)",
+        role=Role.DATA,
+        experience="1 - 3 years",
+        location="Remote",
+        posted_at=date(2026, 12, n),
+        apply_before=date(2027, 1, 1),
+        num_questions=n,
+        description=("Write SQL",),
+    )
+
+
+TEST_JOBS = JobBoard(version=1, note="test", jobs=tuple(_job(n) for n in (1, 2, 3)))
 
 
 @pytest.fixture
@@ -27,6 +58,7 @@ def client(db: Session, fake_store: VectorStore, masker: Masker) -> Iterator[Tes
     app.dependency_overrides[get_store] = lambda: fake_store
     app.dependency_overrides[get_masker_dep] = lambda: masker
     app.dependency_overrides[get_llm] = lambda: FakeLLMClient([grounded_reply(4)] * 10)
+    app.dependency_overrides[get_jobs] = lambda: TEST_JOBS
     yield TestClient(app)
     app.dependency_overrides.clear()
 
@@ -43,8 +75,9 @@ def panel(client: TestClient) -> dict[str, str]:
     return _sign_in(client, "panel.asha")
 
 
-def _start(client: TestClient, n: int = 2, role: str = "data") -> str:
-    r = client.post("/sessions", json={"role": role, "num_questions": n})
+def _start(client: TestClient, n: int = 2) -> str:
+    """Apply for the test position REQ-000n (a data role with n questions)."""
+    r = client.post("/sessions", json={"req_id": f"REQ-000{n}", "candidate": CANDIDATE})
     assert r.status_code == 201, r.text
     return str(r.json()["session_id"])
 
@@ -81,15 +114,76 @@ def test_full_flow_over_http(client: TestClient, panel: dict[str, str]) -> None:
 @pytest.mark.parametrize(
     "body",
     [
-        {"role": "frontend"},
-        {"role": "data", "num_questions": 0},
-        {"role": "data", "num_questions": 11},
-        {"role": "data", "start_difficulty": 4},
-        {"role": "data", "extra": True},
+        {"role": "data"},  # the old shape: the role now comes from the position
+        {"req_id": "REQ-0002"},  # no form
+        # the number of questions is set by the position, not the candidate
+        {"req_id": "REQ-0002", "candidate": CANDIDATE, "num_questions": 10},
+        {"req_id": "REQ-0002", "candidate": {**CANDIDATE, "email": "not-an-email"}},
+        {"req_id": "REQ-0002", "candidate": {**CANDIDATE, "phone": "call me"}},
+        {"req_id": "REQ-0002", "candidate": {**CANDIDATE, "first_name": "   "}},
+        {"req_id": "REQ-0002", "candidate": {**CANDIDATE, "first_name": "<b>x</b>"}},
+        {"req_id": "REQ-0002", "candidate": {**CANDIDATE, "experience": "lots"}},
+        {"req_id": "REQ-0002", "candidate": {**CANDIDATE, "message": "x" * 1001}},
+        {"req_id": "REQ-0002", "candidate": {**CANDIDATE, "extra": True}},
     ],
 )
 def test_bad_session_request_422(client: TestClient, body: dict) -> None:  # type: ignore[type-arg]
-    assert client.post("/sessions", json=body).status_code == 422
+    r = client.post("/sessions", json=body)
+    assert r.status_code == 422
+    assert "not-an-email" not in r.text and "call me" not in r.text  # no submitted values echoed
+
+
+def test_unknown_position_404(client: TestClient) -> None:
+    r = client.post("/sessions", json={"req_id": "REQ-9999", "candidate": CANDIDATE})
+    assert r.status_code == 404
+    assert r.json()["error"] == "job_not_found"
+
+
+def test_jobs_list_and_detail(client: TestClient) -> None:
+    jobs = client.get("/jobs").json()
+    assert [j["req_id"] for j in jobs] == ["REQ-0003", "REQ-0002", "REQ-0001"]  # newest first
+    detail = client.get("/jobs/REQ-0002").json()
+    assert detail["job"]["title"] == "Test data role (2 questions)"
+    assert detail["prep_topics"] and all(t["concepts"] for t in detail["prep_topics"])
+    missing = client.get("/jobs/REQ-9999")
+    assert missing.status_code == 404 and missing.json()["error"] == "job_not_found"
+
+
+def test_application_stored_for_panel_only(client: TestClient, panel: dict[str, str]) -> None:
+    sid = _start(client)
+    _answer_one(client, sid)
+    candidate_view = client.get(f"/sessions/{sid}").text
+    assert "test.candidate@example.com" not in candidate_view
+    report = client.get(f"/sessions/{sid}/report", headers=panel).json()
+    assert report["candidate"]["email"] == "test.candidate@example.com"
+    assert report["candidate"]["job_title"] == "Test data role (2 questions)"
+    row = next(r for r in client.get("/sessions", headers=panel).json() if r["session_id"] == sid)
+    assert row["candidate_name"] == "Dummyfirst Dummylast"
+
+
+def test_application_never_reaches_the_llm(
+    db: Session, fake_store: VectorStore, masker: Masker
+) -> None:
+    llm = FakeLLMClient([grounded_reply(4)] * 5)
+    app.dependency_overrides.update(
+        {
+            get_db: lambda: db,
+            get_store: lambda: fake_store,
+            get_masker_dep: lambda: masker,
+            get_llm: lambda: llm,
+            get_jobs: lambda: TEST_JOBS,
+        }
+    )
+    try:
+        client = TestClient(app)
+        sid = _start(client)
+        _answer_one(client, sid)
+    finally:
+        app.dependency_overrides.clear()
+    assert llm.calls
+    sent = str(llm.calls)
+    for value in CANDIDATE.values():
+        assert value not in sent
 
 
 def test_answer_validation(client: TestClient) -> None:

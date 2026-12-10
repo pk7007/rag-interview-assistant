@@ -20,7 +20,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, select
 
 from app.errors import AnswerMismatchError, InterviewCompleteError, SessionNotFoundError
-from app.interview.models import InterviewSession, SessionStatus, Turn, TurnStatus
+from app.interview.models import (
+    CandidateProfile,
+    InterviewSession,
+    SessionStatus,
+    Turn,
+    TurnStatus,
+)
 from app.interview.panel import session_report
 from app.interview.selector import next_difficulty, pick_next_question
 from app.kb.schema import Role
@@ -59,8 +65,17 @@ class InterviewService:
     # ---- flow -----------------------------------------------------------------------------
 
     def start_session(
-        self, role: Role, num_questions: int, start_difficulty: int = 2
+        self,
+        role: Role,
+        num_questions: int,
+        start_difficulty: int = 2,
+        profile: CandidateProfile | None = None,
     ) -> InterviewSession:
+        """Create a session; with `profile`, save the application form in the same commit.
+
+        The profile is stored for the panel only: it is never masked, scored, embedded or
+        logged (only the session id is).
+        """
         session = InterviewSession(
             role=role.value,
             num_questions=num_questions,
@@ -68,6 +83,9 @@ class InterviewService:
             seed=random.SystemRandom().randrange(2**31),
         )
         self.db.add(session)
+        if profile is not None:
+            profile.session_id = session.id
+            self.db.add(profile)
         self.db.commit()
         self.db.refresh(session)
         log.info("session %s started: role=%s n=%d", session.id, role.value, num_questions)

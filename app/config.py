@@ -22,6 +22,7 @@ class Settings:
     db_path: Path = PROJECT_ROOT / "artifacts" / "beacon.sqlite3"
     colleges_path: Path = PROJECT_ROOT / "data" / "masking" / "colleges.json"
     tech_terms_path: Path = PROJECT_ROOT / "data" / "masking" / "tech_terms.json"
+    jobs_path: Path = PROJECT_ROOT / "data" / "jobs.json"
     spacy_model: str = "en_core_web_lg"
     ollama_host: str = "http://127.0.0.1:11434"
     ollama_model: str = "qwen2.5:7b"

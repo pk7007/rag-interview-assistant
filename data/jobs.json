@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "note": "Dummy job postings for the prototype. Made up; not real requisitions.",
+  "jobs": [
+    {
+      "req_id": "REQ-1001",
+      "title": "Backend Engineer (Python)",
+      "role": "backend",
+      "experience": "2 - 4 years",
+      "location": "Chennai",
+      "posted_at": "2026-12-08",
+      "apply_before": "2027-01-15",
+      "num_questions": 5,
+      "description": [
+        "Design and build REST APIs in Python for internal business platforms",
+        "Model data in relational databases and write efficient queries",
+        "Add caching, background jobs and observability to running services",
+        "Write automated tests and take part in code reviews"
+      ]
+    },
+    {
+      "req_id": "REQ-1002",
+      "title": "API Platform Developer",
+      "role": "backend",
+      "experience": "4 - 6 years",
+      "location": "Remote",
+      "posted_at": "2026-12-03",
+      "apply_before": "2027-01-10",
+      "num_questions": 5,
+      "description": [
+        "Own shared API services used by several product teams",
+        "Handle concurrency, rate limiting and safe retries",
+        "Improve service reliability, latency and on-call tooling",
+        "Mentor junior developers through reviews and pairing"
+      ]
+    },
+    {
+      "req_id": "REQ-1003",
+      "title": "Data Engineer",
+      "role": "data",
+      "experience": "2 - 5 years",
+      "location": "Mumbai",
+      "posted_at": "2026-12-05",
+      "apply_before": "2027-01-12",
+      "num_questions": 5,
+      "description": [
+        "Build batch and streaming pipelines that load company and market data",
+        "Write and tune SQL for reporting and analytics",
+        "Design data models and keep data quality checks running",
+        "Work with analysts to turn business questions into datasets"
+      ]
+    },
+    {
+      "req_id": "REQ-1004",
+      "title": "Data Science Analyst",
+      "role": "ml",
+      "experience": "2 - 5 years",
+      "location": "Noida",
+      "posted_at": "2026-12-01",
+      "apply_before": "2027-01-08",
+      "num_questions": 5,
+      "description": [
+        "Collect, clean and analyse business data",
+        "Build models for problems such as anomaly detection and forecasting",
+        "Evaluate models with the right metrics and explain the results",
+        "Work with delivery teams to take proofs of concept to production"
+      ]
+    },
+    {
+      "req_id": "REQ-1005",
+      "title": "Machine Learning Engineer",
+      "role": "ml",
+      "experience": "3 - 6 years",
+      "location": "Chennai",
+      "posted_at": "2026-11-27",
+      "apply_before": "2027-01-05",
+      "num_questions": 5,
+      "description": [
+        "Train, evaluate and deploy machine learning models",
+        "Build feature pipelines and monitor models in production",
+        "Choose between classical ML and deep learning for each problem",
+        "Document experiments so results can be reproduced"
+      ]
+    }
+  ]
+}

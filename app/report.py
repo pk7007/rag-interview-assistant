@@ -66,6 +66,21 @@ class ReportSummary(BaseModel):
     human_scored_items: int  # rubric items at least one panelist has scored
 
 
+class CandidateSummary(BaseModel):
+    """The application form, for the panel only (never shown on candidate screens)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    req_id: str
+    job_title: str
+    first_name: str
+    last_name: str
+    email: str
+    phone: str
+    experience: str
+    message: str
+
+
 class SessionReport(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -74,6 +89,7 @@ class SessionReport(BaseModel):
     status: str
     created_at: datetime
     notice: str = NOTICE
+    candidate: CandidateSummary | None = None  # None for sessions started before the portal
     summary: ReportSummary
     questions: list[QuestionReport]
 

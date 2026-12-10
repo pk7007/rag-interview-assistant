@@ -62,6 +62,25 @@ class Turn(SQLModel, table=True):
     answered_at: datetime | None = None
 
 
+class CandidateProfile(SQLModel, table=True):
+    """What the candidate typed on the application form (dummy data only in this prototype).
+
+    Panel-only: shown in the panel report, never sent to the masker, the LLM, the embeddings
+    or the logs, and never returned to candidate screens.
+    """
+
+    session_id: str = Field(foreign_key="interviewsession.id", primary_key=True)
+    req_id: str
+    job_title: str
+    first_name: str
+    last_name: str
+    email: str
+    phone: str
+    experience: str
+    message: str
+    created_at: datetime = Field(default_factory=_now)
+
+
 class Panelist(SQLModel, table=True):
     """A panel member who can sign in. Created with `tasks.py panelist add`, never by the web."""
 

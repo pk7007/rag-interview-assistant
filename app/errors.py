@@ -83,5 +83,9 @@ class OutdatedDatabaseError(BeaconError):
     """The local database was created by an older version and lacks a needed column."""
 
 
+class JobNotFoundError(BeaconError):
+    """No open position with that requisition id."""
+
+
 class InvalidHumanScoreError(BeaconError):
     """A human score names a rubric item that this session's answered questions do not have."""
