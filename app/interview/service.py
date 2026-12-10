@@ -9,6 +9,7 @@ submit_answer is where the hard rules meet:
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import random
@@ -109,7 +110,9 @@ class InterviewService:
             self.db.commit()
         except Exception:
             if cv_file is not None:
-                cv_file.unlink(missing_ok=True)
+                # Best effort: a failed clean-up must not hide the real error.
+                with contextlib.suppress(OSError):
+                    cv_file.unlink(missing_ok=True)
             raise
         self.db.refresh(session)
         log.info("session %s started: role=%s n=%d", session.id, role.value, num_questions)

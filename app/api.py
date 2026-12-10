@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Awaitable, Callable
-from pathlib import Path
 from typing import Annotated, Literal
 
 from dotenv import load_dotenv
@@ -21,12 +20,12 @@ from sqlmodel import Session
 
 from app.api_jobs import JobsDep, TodayDep
 from app.api_jobs import router as jobs_router
-from app.api_panel import auth_router
+from app.api_panel import CvDirDep, auth_router
 from app.api_panel import router as panel_router
 from app.config import get_settings
 from app.cv import MAX_CV_BYTES, check_cv
 from app.db import get_db
-from app.deps import get_cv_dir, get_llm, get_masker_dep, get_store
+from app.deps import get_llm, get_masker_dep, get_store
 from app.errors import (
     AccountLockedError,
     AnswerMismatchError,
@@ -62,6 +61,10 @@ log = logging.getLogger(__name__)
 MAX_ANSWER_CHARS = 5000
 # The application JSON: a few short fields plus a message of up to 2000 characters.
 MAX_APPLICATION_CHARS = 5000
+# Largest request body accepted at all: the CV plus room for the form fields. Checked from the
+# Content-Length header BEFORE the body is read, so a huge upload is refused without being
+# stored. An upload with no Content-Length (chunked) is refused too: browsers always send one.
+MAX_BODY_BYTES = MAX_CV_BYTES + 64 * 1024
 
 # ---- request / response models --------------------------------------------------------------
 
@@ -130,7 +133,6 @@ def get_service(
 
 
 ServiceDep = Annotated[InterviewService, Depends(get_service)]
-CvDirDep = Annotated[Path, Depends(get_cv_dir)]
 
 
 def _parse_application(raw: str) -> StartSessionRequest:
@@ -140,7 +142,11 @@ def _parse_application(raw: str) -> StartSessionRequest:
         return StartSessionRequest.model_validate_json(raw)
     except ValidationError as exc:
         raise RequestValidationError(
-            [{**e, "loc": ("body", "application", *e["loc"])} for e in exc.errors()]
+            # Keep only type, place and message: `input` and `ctx` could hold submitted values.
+            [
+                {"type": e["type"], "loc": ("body", "application", *e["loc"]), "msg": e["msg"]}
+                for e in exc.errors()
+            ]
         ) from None
 
 
@@ -234,6 +240,18 @@ def create_app() -> FastAPI:
         except Exception as exc:
             return _unexpected(exc)
 
+    # Added after catch_unexpected, so it runs first; still inside CORS, so browsers see the 413.
+    @app.middleware("http")
+    async def refuse_huge_bodies(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        length = request.headers.get("content-length", "")
+        if length.isdigit() and int(length) > MAX_BODY_BYTES:
+            return _error(413, "cv_too_large", "the CV must be 2 MB or smaller")
+        if request.method == "POST" and request.url.path == "/sessions" and not length.isdigit():
+            return _error(411, "length_required", "send the application with a Content-Length")
+        return await call_next(request)
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(get_settings().cors_origins),
@@ -247,10 +265,27 @@ def create_app() -> FastAPI:
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
-    @app.post("/sessions", status_code=201)
+    @app.post(
+        "/sessions",
+        status_code=201,
+        responses={
+            404: {"description": "No such position"},
+            409: {"description": "The position is closed"},
+            413: {"description": "The CV is over 2 MB"},
+            415: {"description": "The CV is not a real PDF or Word (.docx) file"},
+            422: {"description": "The application is missing or invalid"},
+        },
+    )
     def start_session(
-        application: Annotated[str, Form(max_length=MAX_APPLICATION_CHARS)],
-        cv: Annotated[UploadFile, File()],
+        application: Annotated[
+            str,
+            Form(
+                max_length=MAX_APPLICATION_CHARS,
+                description='JSON: {"req_id": "...", "candidate": {first_name, last_name, '
+                "email, phone, experience, message}}",
+            ),
+        ],
+        cv: Annotated[UploadFile, File(description="The CV: PDF or Word (.docx), up to 2 MB")],
         service: ServiceDep,
         jobs: JobsDep,
         on: TodayDep,
@@ -260,6 +295,8 @@ def create_app() -> FastAPI:
         Everything is checked before anything is stored, so a bad CV creates no session."""
         body = _parse_application(application)
         job = jobs.get_open(body.req_id, on)  # unknown -> 404, past apply_before -> 409
+        # Read one byte past the limit, so "too big" can be told apart from "exactly 2 MB".
+        # (A sync route may use cv.file directly; Starlette closes the upload after the request.)
         checked = check_cv(cv.file.read(MAX_CV_BYTES + 1), cv.filename)  # 413 / 415
         profile = CandidateProfile(
             session_id="",  # set by start_session, in the same commit as the session

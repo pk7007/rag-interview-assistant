@@ -140,7 +140,18 @@ def report(session_id: str, db: DbDep, panelist: PanelistDep) -> SessionReport:
     return session_report(db, session_id, viewer_id=_id(panelist))
 
 
-@router.get("/sessions/{session_id}/cv", response_class=FileResponse)
+@router.get(
+    "/sessions/{session_id}/cv",
+    response_class=FileResponse,
+    responses={
+        200: {
+            "description": "The CV file, as an attachment",
+            "content": {media_type: {} for media_type in MEDIA_TYPES.values()},
+        },
+        401: {"description": "Not signed in to the panel"},
+        404: {"description": "No CV for this session"},
+    },
+)
 def download_cv(
     session_id: str, db: DbDep, panelist: PanelistDep, cv_dir: CvDirDep
 ) -> FileResponse:

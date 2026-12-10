@@ -636,3 +636,47 @@ def test_cv_never_reaches_the_llm(db: Session, fake_store: VectorStore, masker: 
     assert llm.calls
     sent = str(llm.calls)
     assert "dummy CV for tests" not in sent and "dummy-cv.pdf" not in sent
+
+
+def test_huge_upload_is_refused_from_its_content_length(client: TestClient) -> None:
+    """Refused before the body is read, so nothing that large is ever stored."""
+    r = client.post(
+        "/sessions",
+        content=b"x",
+        headers={"Content-Type": "multipart/form-data; boundary=x", "Content-Length": "999999999"},
+    )
+    assert r.status_code == 413 and r.json()["error"] == "cv_too_large"
+
+
+def test_empty_cv_is_refused(client: TestClient) -> None:
+    r = _apply(client, APPLY_2, cv=("cv.pdf", b"", "application/pdf"))
+    assert r.status_code == 415
+
+
+def test_cv_download_404_when_the_file_is_gone(
+    client: TestClient, panel: dict[str, str], cv_dir: Path
+) -> None:
+    sid = _start(client)
+    (cv_dir / f"{sid}.pdf").unlink()
+    r = client.get(f"/sessions/{sid}/cv", headers=panel)
+    assert r.status_code == 404 and r.json()["error"] == "cv_not_found"
+
+
+def test_non_ascii_cv_filename_downloads(client: TestClient, panel: dict[str, str]) -> None:
+    r = _apply(client, APPLY_2, cv=("Résumé dummy.pdf", DUMMY_PDF[1], "application/pdf"))
+    sid = r.json()["session_id"]
+    d = client.get(f"/sessions/{sid}/cv", headers=panel)
+    assert d.status_code == 200
+    assert "filename*=utf-8''R%C3%A9sum%C3%A9%20dummy.pdf" in d.headers["content-disposition"]
+
+
+def test_upload_without_content_length_is_refused(client: TestClient) -> None:
+    def chunks():  # a generator body is sent chunked, with no Content-Length
+        yield b"x"
+
+    r = client.post(
+        "/sessions",
+        content=chunks(),
+        headers={"Content-Type": "multipart/form-data; boundary=x"},
+    )
+    assert r.status_code == 411
