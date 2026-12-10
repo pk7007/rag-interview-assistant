@@ -105,11 +105,12 @@ Re-running `eval-scoring-run` never overwrites or drops a row someone has scored
   - It is small: 30 answers, 108 rubric items, clustered by answer. There are no confidence intervals, and the per-role and per-quality figures are anecdotal.
   - There is one human score per row, so there's no human-to-human reference to compare the AI against.
   - No acceptance threshold for scoring quality has been agreed.
+- **No re-score after an LLM outage:** the answer is kept and marked for human review; there is no way to score it again later from the app.
 - **Scoring runs on the CPU** on the development laptop; see `results/scoring_run.json` for measured times. Scoring is synchronous, so the candidate waits on submit.
 - **`POST /sessions` is unauthenticated and not rate-limited.** Anyone on the machine can create sessions.
 - **One server process only:** at startup, questions cut off mid-scoring are put back to "asked". Do not run several workers without changing this.
 - **Contact details are stored as plain text** in SQLite (`candidateprofile`), with no retention period and no delete path. That's acceptable for dummy data only.
-- **CVs are stored as plain files** in `artifacts/cvs/` (named by session id), with no retention period, no delete path and no virus scan. They are never parsed or sent to the AI. Requests over about 2 MB are refused from their Content-Length before the body is read; put a body-size limit on any reverse proxy too. **Treat CVs as untrusted files:** the type check is only on the first bytes, so open them with an up-to-date viewer. A crash between saving a file and the database commit can leave an orphan file in `artifacts/cvs/`.
+- **CVs are stored as plain files** in `artifacts/cvs/` (named by session id), with no retention period, no delete path and no virus scan. They are never parsed or sent to the AI. Requests over about 2 MB are refused from their Content-Length before the body is read, and a chunked body without a Content-Length gets 411; put a body-size limit on any reverse proxy too. **Treat CVs as untrusted files:** the type check is only on the first bytes, so open them with an up-to-date viewer. A crash between saving a file and the database commit can leave an orphan file in `artifacts/cvs/`.
 - **Prep topics are thin:** 2 topics per role, because the bank has only 2 topics per role.
 - **No test covers old sessions** created before the candidate form existed (no profile row).
 - **Access control is basic:** no roles, password reset or audit log, and no per-IP rate limit (only a per-account lockout).

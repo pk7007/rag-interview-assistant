@@ -76,4 +76,4 @@ Update this after each phase.
 
 [x] Phase 1: Knowledge base and retrieval (2026-12-08; awaiting your review)
 [x] Phase 2: Interview flow (2a backend 2026-12-09; 2b React front end, individual panel logins and per-panelist human scores 2026-12-09; candidate portal (positions, job description, application form, prep topics) 2026-12-10; awaiting your review)
-[x] Phase 3: Evaluate and hand over (2026-12-10: scoring run, blind human score sheet, agreement eval, docs/HANDOVER.md; agreement numbers wait for people to fill human_score; awaiting your review)
+[x] Phase 3: Evaluate and hand over (2026-12-10: scoring run, blind human score sheet, agreement eval, docs/HANDOVER.md; agreement numbers wait for people to fill human_score; A-to-Z audit in 3 rounds with fixes and a fresh scoring run 2026-12-10; awaiting your review)
