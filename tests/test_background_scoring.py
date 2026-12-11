@@ -1,0 +1,201 @@
+"""Background scoring: submit returns before the model, the candidate moves on, the panel sees
+"scoring" until the worker stores the grounded scores. Fake LLM only (never a real model)."""
+
+from __future__ import annotations
+
+import threading
+from collections.abc import Callable, Iterator
+from concurrent.futures import Executor, Future, ThreadPoolExecutor
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.engine import Engine
+from sqlmodel import Session
+
+from app.api import app, get_db, get_llm, get_masker_dep, get_store
+from app.api_candidate import get_schedule
+from app.api_jobs import get_jobs, today
+from app.auth import create_panelist
+from app.db import _engine
+from app.deps import get_cv_dir
+from app.interview.models import InterviewSession, Turn, TurnStatus
+from app.interview.scoring_worker import ScoringWorker, score_turn, unscored_turn_ids
+from app.interview.service import InterviewService
+from app.kb.schema import Role
+from app.llm.client import FakeLLMClient
+from app.masking import Masker
+from app.retrieval.store import VectorStore
+from tests.conftest import grounded_reply
+from tests.test_api import PASSWORD, TEST_JOBS, TODAY, _start
+
+
+class RunNow(Executor):
+    """Runs a job at once, in the calling thread (for tests of the worker's own logic)."""
+
+    def submit(self, fn: Callable[..., Any], /, *args: Any, **kwargs: Any) -> Future[Any]:
+        future: Future[Any] = Future()
+        future.set_result(fn(*args, **kwargs))
+        return future
+
+
+@pytest.fixture
+def file_engine(tmp_path: Path) -> Engine:
+    """A real SQLite file: the worker thread and the request use separate connections."""
+    return _engine(tmp_path / "bg.sqlite3")
+
+
+def test_submit_returns_before_scoring_and_the_panel_sees_it_scoring(
+    file_engine: Engine, tmp_path: Path, fake_store: VectorStore, masker: Masker
+) -> None:
+    release = threading.Event()
+    started = threading.Event()
+
+    def slow_model(system: str, user: str, schema: dict[str, Any]) -> str:
+        started.set()
+        assert release.wait(10), "test never released the model"
+        return str(grounded_reply(4)(system, user, schema))
+
+    llm = FakeLLMClient([slow_model] * 4)
+    pool = ThreadPoolExecutor(max_workers=1)
+    worker = ScoringWorker(pool)
+
+    def db() -> Iterator[Session]:
+        with Session(file_engine) as s:
+            yield s
+
+    with Session(file_engine) as s:
+        create_panelist(s, "panel.bg", "Bg (dummy)", PASSWORD)
+    app.dependency_overrides.update(
+        {
+            get_db: db,
+            get_store: lambda: fake_store,
+            get_masker_dep: lambda: masker,
+            get_llm: lambda: llm,
+            get_jobs: lambda: TEST_JOBS,
+            today: lambda: TODAY,
+            get_cv_dir: lambda: tmp_path / "cvs",
+            get_schedule: lambda: (
+                lambda tid: worker.enqueue(file_engine, lambda: fake_store, lambda: llm, tid)
+            ),
+        }
+    )
+    try:
+        client = TestClient(app)
+        sid = _start(client, n=2)
+        q1 = client.get(f"/sessions/{sid}/next").json()["question"]
+        r = client.post(
+            f"/sessions/{sid}/answers",
+            json={"qid": q1["qid"], "answer": "Window functions keep every row."},
+        )
+        assert r.status_code == 200 and r.json()["session_complete"] is False
+        assert started.wait(10)  # the model is now busy with question 1 ...
+
+        # ... and the candidate already has question 2
+        q2 = client.get(f"/sessions/{sid}/next").json()["question"]
+        assert q2["position"] == 2 and q2["qid"] != q1["qid"]
+
+        token = client.post(
+            "/panel/login", json={"username": "panel.bg", "password": PASSWORD}
+        ).json()["token"]
+        headers = {"Authorization": f"Bearer {token}"}
+        report = client.get(f"/sessions/{sid}/report", headers=headers).json()
+        assert report["summary"]["questions_scoring"] == 1
+        assert report["questions"][0]["scoring"] is True
+        assert report["questions"][0]["items"] == []
+        listed = client.get("/sessions", headers=headers).json()
+        assert listed[0]["questions_answered"] == 1 and listed[0]["questions_scoring"] == 1
+
+        release.set()
+        pool.shutdown(wait=True)
+        report = client.get(f"/sessions/{sid}/report", headers=headers).json()
+        assert report["summary"]["questions_scoring"] == 0
+        assert report["questions"][0]["scoring"] is False
+        assert report["questions"][0]["question_score"] == 4
+    finally:
+        release.set()
+        app.dependency_overrides.clear()
+
+
+def _service_with_queue(
+    db: Session, store: VectorStore, masker: Masker, llm: FakeLLMClient
+) -> tuple[InterviewService, list[int]]:
+    queued: list[int] = []
+    return InterviewService(db, store, masker, llm, schedule=queued.append), queued
+
+
+def test_unscored_answers_are_queued_again_and_scored(
+    db: Session, fake_store: VectorStore, masker: Masker
+) -> None:
+    """After a restart, a stored-but-unscored answer is found and scored (not lost)."""
+    llm = FakeLLMClient([grounded_reply(3)])
+    service, queued = _service_with_queue(db, fake_store, masker, llm)
+    session = service.start_session(Role.DATA, num_questions=2)
+    turn = service.next_question(session.id)
+    assert turn is not None
+    service.submit_answer(session.id, turn.qid, "Window functions keep every row.")
+    assert queued == [turn.id]  # "the server stopped" before the worker ran
+    assert unscored_turn_ids(db) == [turn.id]
+
+    engine = db.get_bind()
+    ScoringWorker(RunNow()).enqueue(engine, lambda: fake_store, lambda: llm, turn.id)  # type: ignore[arg-type]
+    db.expire_all()
+    scored = db.get(Turn, turn.id)
+    assert scored is not None and scored.status == TurnStatus.ANSWERED.value
+    assert scored.question_score == 3
+    assert unscored_turn_ids(db) == []
+
+
+def test_difficulty_adapts_from_the_last_finished_score(
+    db: Session, fake_store: VectorStore, masker: Masker
+) -> None:
+    """Question 2 is picked before question 1 is scored, so adaptation lags by one question."""
+    llm = FakeLLMClient([grounded_reply(5)])
+    service, queued = _service_with_queue(db, fake_store, masker, llm)
+    session = service.start_session(Role.DATA, num_questions=3, start_difficulty=2)
+    q1 = service.next_question(session.id)
+    assert q1 is not None
+    service.submit_answer(session.id, q1.qid, "Window functions keep every row.")
+    q2 = service.next_question(session.id)
+    assert q2 is not None and q2.difficulty == 2  # q1 not scored yet: no change
+
+    score_turn(db, fake_store, llm, queued[0])  # q1 scores 5
+    stored = db.get(InterviewSession, session.id)
+    assert stored is not None and stored.current_difficulty == 3
+
+
+def test_worker_marks_review_when_the_store_is_unavailable(
+    db: Session, fake_store: VectorStore, masker: Masker
+) -> None:
+    service, queued = _service_with_queue(db, fake_store, masker, FakeLLMClient([]))
+    session = service.start_session(Role.DATA, num_questions=1)
+    turn = service.next_question(session.id)
+    assert turn is not None
+    service.submit_answer(session.id, turn.qid, "Window functions keep every row.")
+
+    def broken_store() -> VectorStore:
+        raise RuntimeError("index not built")
+
+    engine = db.get_bind()
+    ScoringWorker(RunNow()).enqueue(engine, broken_store, lambda: FakeLLMClient([]), queued[0])  # type: ignore[arg-type]
+    db.expire_all()
+    stored = db.get(Turn, queued[0])
+    assert stored is not None and stored.status == TurnStatus.ANSWERED.value
+    assert (
+        stored.needs_human_review and stored.review_reason == "scoring unavailable; score by hand"
+    )
+
+
+def test_scoring_a_turn_twice_does_nothing(
+    db: Session, fake_store: VectorStore, masker: Masker
+) -> None:
+    llm = FakeLLMClient([grounded_reply(4)])
+    service, queued = _service_with_queue(db, fake_store, masker, llm)
+    session = service.start_session(Role.DATA, num_questions=1)
+    turn = service.next_question(session.id)
+    assert turn is not None
+    service.submit_answer(session.id, turn.qid, "Window functions keep every row.")
+    assert score_turn(db, fake_store, llm, queued[0]) is not None
+    assert score_turn(db, fake_store, llm, queued[0]) is None  # already answered
+    assert len(llm.calls) == 1

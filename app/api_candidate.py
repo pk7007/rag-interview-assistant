@@ -7,20 +7,22 @@ them into HTTP responses.
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated, Literal, cast
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
+from sqlalchemy.engine import Engine
 from sqlmodel import Session
 
 from app.api_jobs import JobsDep, TodayDep
 from app.api_panel import CvDirDep
 from app.cv import MAX_CV_BYTES, check_cv
 from app.db import get_db
-from app.deps import get_llm, get_masker_dep, get_store
+from app.deps import get_llm, get_masker_dep, get_scoring_worker, get_store
 from app.errors import SessionNotFoundError
 from app.interview.models import CandidateProfile, InterviewSession, SessionStatus, Turn
+from app.interview.scoring_worker import Schedule
 from app.interview.service import InterviewService
 from app.jobs import CandidateIn
 from app.kb.schema import Role
@@ -88,13 +90,26 @@ class AnswerOut(BaseModel):
 # get_store, get_masker_dep and get_llm live in app/deps.py (shared with the eval scripts).
 
 
+def get_schedule(
+    db: Annotated[Session, Depends(get_db)],
+    store: Annotated[VectorStore, Depends(get_store)],
+    llm: Annotated[LLMClient, Depends(get_llm)],
+) -> Schedule | None:
+    """Background scoring with this request's database, store and LLM. Tests that need the
+    scores at once override this with None, which scores inline before the request returns."""
+    worker = get_scoring_worker()
+    engine = cast(Engine, db.get_bind())
+    return lambda turn_id: worker.enqueue(engine, lambda: store, lambda: llm, turn_id)
+
+
 def get_service(
     db: Annotated[Session, Depends(get_db)],
     store: Annotated[VectorStore, Depends(get_store)],
     masker: Annotated[Masker, Depends(get_masker_dep)],
     llm: Annotated[LLMClient, Depends(get_llm)],
+    schedule: Annotated[Schedule | None, Depends(get_schedule)],
 ) -> InterviewService:
-    return InterviewService(db, store, masker, llm)
+    return InterviewService(db, store, masker, llm, schedule)
 
 
 ServiceDep = Annotated[InterviewService, Depends(get_service)]

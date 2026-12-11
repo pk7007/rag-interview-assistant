@@ -12,6 +12,7 @@ from pathlib import Path
 
 from app.config import Settings, get_settings
 from app.errors import IndexNotBuiltError
+from app.interview.scoring_worker import ScoringWorker
 from app.kb.loader import bank_fingerprint, load_bank
 from app.llm.client import LLMClient, OllamaClient
 from app.masking import Masker, bank_words, get_masker
@@ -63,3 +64,9 @@ def get_cv_dir() -> Path:
 def get_llm() -> LLMClient:
     s = get_settings()
     return OllamaClient(s.ollama_host, s.ollama_model, s.ollama_timeout_s)
+
+
+@lru_cache(maxsize=1)
+def get_scoring_worker() -> ScoringWorker:
+    """The one background scoring thread for this server process."""
+    return ScoringWorker()

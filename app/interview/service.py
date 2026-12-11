@@ -2,9 +2,10 @@
 
 submit_answer is where the hard rules meet:
   1. mask the answer (fail closed: on error nothing is stored or sent);
-  2. score the MASKED answer against the retrieved rubric (retry once, else human review);
-  3. ground every score (rubric id retrieved + quotes in the masked answer);
-  4. store only the masked answer and the grounded scores.
+  2. store only the MASKED answer, with status SCORING, and return at once;
+  3. score it against the retrieved rubric (retry once, else human review) and ground every
+     score, in the background worker (app/interview/scoring_worker.py), or inline when no
+     worker is given (tests, scripts).
 """
 
 from __future__ import annotations
@@ -15,7 +16,6 @@ import logging
 import random
 from datetime import UTC, datetime
 from pathlib import Path
-from statistics import mean
 
 from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
@@ -31,25 +31,34 @@ from app.interview.models import (
     Turn,
     TurnStatus,
 )
-from app.interview.selector import next_difficulty, pick_next_question
+from app.interview.scoring_worker import Schedule, score_turn
+from app.interview.selector import pick_next_question
 from app.kb.schema import Role
 from app.llm.client import LLMClient
 from app.masking import Masker
-from app.retrieval.retriever import get_rubric
 from app.retrieval.store import VectorStore
-from app.scoring.grading import grade_answer
 
 log = logging.getLogger(__name__)
 
-_OPEN = {TurnStatus.ASKED.value, TurnStatus.SCORING.value}  # the current, unfinished question
+# The current, unanswered question. A SCORING turn is answered (its masked answer is stored),
+# so the candidate gets the next question while it is scored.
+_OPEN = {TurnStatus.ASKED.value}
 
 
 class InterviewService:
-    def __init__(self, db: Session, store: VectorStore, masker: Masker, llm: LLMClient) -> None:
+    def __init__(
+        self,
+        db: Session,
+        store: VectorStore,
+        masker: Masker,
+        llm: LLMClient,
+        schedule: Schedule | None = None,
+    ) -> None:
         self.db = db
         self.store = store
         self.masker = masker
         self.llm = llm
+        self.schedule = schedule  # background scoring; None scores inline before returning
 
     # ---- helpers --------------------------------------------------------------------------
 
@@ -187,56 +196,37 @@ class InterviewService:
             raise AnswerMismatchError(f"question {qid!r} is not the open question")
 
         masked = self.masker.mask(answer)  # raises MaskingError -> nothing stored or sent
-        self._claim(turn)
-        try:
-            rubric = get_rubric(self.store, turn.qid)
-            graded = grade_answer(self.llm, turn.question, rubric, masked)
-        except Exception:  # put the question back so the candidate can resubmit
-            turn.status = TurnStatus.ASKED.value
-            self.db.add(turn)
-            self.db.commit()
-            raise
-
-        # A question score only when every rubric item is grounded. A partial mean would
-        # be biased (and would steer the next question's difficulty), so leave it to a human.
-        items = graded.items
+        self._claim(turn)  # ASKED -> SCORING, so a second submit gets a 409
         turn.masked_answer = masked.text
         turn.mask_counts_json = json.dumps(masked.counts)
-        turn.grounded_items_json = json.dumps([i.model_dump(mode="json") for i in items])
-        scores = [i.score for i in items if i.score is not None]
-        turn.question_score = round(mean(scores), 2) if graded.fully_grounded and scores else None
-        turn.needs_human_review = graded.reason is not None
-        turn.review_reason = graded.reason
-        turn.status = TurnStatus.ANSWERED.value
         turn.answered_at = datetime.now(UTC)
-        session.current_difficulty = next_difficulty(
-            session.current_difficulty, turn.question_score
-        )
         if turn.position >= session.num_questions:
             session.status = SessionStatus.COMPLETED.value
         self.db.add_all([turn, session])
         self.db.commit()
+        log.info("session %s received %s; scoring queued", session_id, turn.qid)
+
+        if turn.id is None:  # cannot happen for a stored row; keeps the type checker honest
+            raise AnswerMismatchError(f"question {qid!r} was not stored")
+        if self.schedule is not None:
+            self.schedule(turn.id)
+        else:
+            score_turn(self.db, self.store, self.llm, turn.id)
         self.db.refresh(turn)
-        log.info(
-            "session %s answered %s: score=%s review=%s",
-            session_id,
-            turn.qid,
-            turn.question_score,
-            turn.needs_human_review,
-        )
         return turn
 
 
 def release_interrupted_turns(db: Session) -> int:
-    """Put SCORING turns back to ASKED. Called once at startup.
+    """Put SCORING turns that have NO stored answer back to ASKED. Called once at startup.
 
-    A turn is SCORING only while its answer is being graded. When the server starts, nothing
-    is being graded, so a SCORING turn was cut off by a crash or restart; without this the
-    candidate could never answer it (submit only accepts ASKED). Assumes one server process.
+    Since background scoring, a SCORING turn keeps its masked answer and is queued again at
+    startup (scoring_worker.unscored_turn_ids). A SCORING turn without an answer can only
+    come from a database written before that change; without this the candidate could never
+    answer it (submit only accepts ASKED). Assumes one server process.
     """
     result = db.execute(
         update(Turn)
-        .where(col(Turn.status) == TurnStatus.SCORING.value)
+        .where(col(Turn.status) == TurnStatus.SCORING.value, col(Turn.masked_answer).is_(None))
         .values(status=TurnStatus.ASKED.value)
     )
     db.commit()

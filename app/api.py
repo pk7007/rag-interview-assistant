@@ -26,7 +26,7 @@ from app.cv import MAX_CV_BYTES
 
 # Re-exported so tests can override them as app.api.get_db etc. (they are the same functions).
 from app.db import get_db, get_engine
-from app.deps import get_llm, get_masker_dep, get_store
+from app.deps import get_llm, get_masker_dep, get_scoring_worker, get_store
 from app.errors import (
     AccountLockedError,
     AnswerMismatchError,
@@ -49,6 +49,7 @@ from app.errors import (
     SessionNotFoundError,
     UnknownQuestionError,
 )
+from app.interview.scoring_worker import unscored_turn_ids
 from app.interview.service import release_interrupted_turns
 
 __all__ = ["app", "create_app", "get_db", "get_llm", "get_masker_dep", "get_store"]
@@ -117,17 +118,26 @@ def _unexpected(exc: Exception) -> JSONResponse:
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """At startup, free any question whose scoring was cut off by a crash or restart.
+    """At startup, queue every answer that was stored but not scored (the server stopped while
+    it waited or was being scored), and free questions left half-submitted by an older version.
 
     If the database cannot be opened (e.g. it is outdated), start anyway: every request then
     gets the clear 503 from the error mapping below instead of the server not starting.
     """
+    worker = get_scoring_worker()
     try:
-        with Session(get_engine()) as db:
+        engine = get_engine()
+        with Session(engine) as db:
             release_interrupted_turns(db)
+            pending = unscored_turn_ids(db)
+        for turn_id in pending:
+            worker.enqueue(engine, get_store, get_llm, turn_id)
+        if pending:
+            log.info("queued %d answer(s) for scoring after a restart", len(pending))
     except BeaconError as exc:
         log.error("startup check skipped: %s", type(exc).__name__)
     yield
+    worker.shutdown()
 
 
 def create_app() -> FastAPI:

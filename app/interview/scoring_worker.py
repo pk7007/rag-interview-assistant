@@ -1,0 +1,145 @@
+"""Score answers in the background, so the candidate gets the next question at once.
+
+Why: scoring is one or two Ollama calls on the CPU (about 20-45 s). Submitting an answer used
+to wait for it. Now submit masks the answer, stores the MASKED text with status SCORING, and
+hands the turn id to one worker thread. The candidate moves on; the panel report shows
+"scoring" until the worker stores the grounded scores.
+
+Why one thread: a second job would only compete with the first for the same CPU and model.
+
+The hard rules are unchanged: the worker reads the masked answer only (the raw one is never
+stored), scoring still retries once and then marks needs_human_review, and grounding is the
+same grade_answer used by the eval. Any unexpected error also ends in needs_human_review, so a
+turn never stays in SCORING while the server runs. After a restart, SCORING turns are queued
+again (see app/api.py).
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from collections.abc import Callable
+from concurrent.futures import Executor, ThreadPoolExecutor
+from datetime import UTC, datetime
+from statistics import mean
+
+from sqlalchemy.engine import Engine
+from sqlmodel import Session, col, select
+
+from app.interview.models import InterviewSession, Turn, TurnStatus
+from app.interview.selector import next_difficulty
+from app.llm.client import LLMClient
+from app.masking import MaskedText
+from app.retrieval.retriever import get_rubric
+from app.retrieval.store import VectorStore
+from app.scoring.grading import grade_answer
+
+log = logging.getLogger(__name__)
+
+# Called with a turn id once its masked answer is stored. None means "score inline".
+Schedule = Callable[[int], None]
+
+
+def score_turn(db: Session, store: VectorStore, llm: LLMClient, turn_id: int) -> Turn | None:
+    """Score one SCORING turn and store the result. Returns None if there is nothing to do
+    (unknown id, or the turn was already scored)."""
+    turn = db.get(Turn, turn_id)
+    if turn is None or turn.status != TurnStatus.SCORING.value or turn.masked_answer is None:
+        return None
+    masked = MaskedText(text=turn.masked_answer, counts=json.loads(turn.mask_counts_json or "{}"))
+    try:
+        rubric = get_rubric(store, turn.qid)
+        graded = grade_answer(llm, turn.question, rubric, masked)
+    except Exception as exc:  # never leave a turn in SCORING; a person scores it instead
+        log.warning("scoring turn %s failed: %s", turn_id, type(exc).__name__)
+        return _finish(db, turn, items_json="[]", score=None, reason="scoring error; score by hand")
+
+    # A question score only when every rubric item is grounded. A partial mean would be biased
+    # (and would steer the next question's difficulty), so leave it to a human.
+    scores = [i.score for i in graded.items if i.score is not None]
+    score = round(mean(scores), 2) if graded.fully_grounded and scores else None
+    items_json = json.dumps([i.model_dump(mode="json") for i in graded.items])
+    return _finish(db, turn, items_json=items_json, score=score, reason=graded.reason)
+
+
+def _finish(
+    db: Session, turn: Turn, items_json: str, score: float | None, reason: str | None
+) -> Turn:
+    turn.grounded_items_json = items_json
+    turn.question_score = score
+    turn.needs_human_review = reason is not None
+    turn.review_reason = reason
+    turn.status = TurnStatus.ANSWERED.value
+    turn.answered_at = turn.answered_at or datetime.now(UTC)
+    session = db.get(InterviewSession, turn.session_id)
+    if session is not None:
+        # Adapt difficulty from the latest finished score. With background scoring this lags by
+        # one question: the next question may already have been picked before this score.
+        session.current_difficulty = next_difficulty(session.current_difficulty, score)
+        db.add(session)
+    db.add(turn)
+    db.commit()
+    db.refresh(turn)
+    log.info(
+        "session %s scored %s: score=%s review=%s",
+        turn.session_id,
+        turn.qid,
+        turn.question_score,
+        turn.needs_human_review,
+    )
+    return turn
+
+
+def unscored_turn_ids(db: Session) -> list[int]:
+    """Turns whose answer is stored but not yet scored, oldest first (to queue at startup)."""
+    rows = db.exec(
+        select(Turn.id)
+        .where(col(Turn.status) == TurnStatus.SCORING.value)
+        .order_by(col(Turn.answered_at), col(Turn.id))
+    )
+    return [i for i in rows if i is not None]
+
+
+class ScoringWorker:
+    """One background thread that scores queued turns, each in its own database session.
+
+    Every job carries the database engine, store and LLM client of the request that queued it,
+    so a job always scores against the same database and model as that request (in tests:
+    the in-memory database and the fake LLM, never the real ones).
+    """
+
+    def __init__(self, executor: Executor | None = None) -> None:
+        self._executor = executor or ThreadPoolExecutor(max_workers=1, thread_name_prefix="score")
+
+    def enqueue(
+        self,
+        engine: Engine,
+        get_store: Callable[[], VectorStore],
+        get_llm: Callable[[], LLMClient],
+        turn_id: int,
+    ) -> None:
+        self._executor.submit(self._run, engine, get_store, get_llm, turn_id)
+
+    def _run(
+        self,
+        engine: Engine,
+        get_store: Callable[[], VectorStore],
+        get_llm: Callable[[], LLMClient],
+        turn_id: int,
+    ) -> None:
+        try:
+            with Session(engine) as db:
+                try:
+                    store, llm = get_store(), get_llm()
+                except Exception as exc:  # e.g. the index needs rebuilding
+                    log.warning("cannot score turn %s: %s", turn_id, type(exc).__name__)
+                    turn = db.get(Turn, turn_id)
+                    if turn is not None and turn.status == TurnStatus.SCORING.value:
+                        _finish(db, turn, "[]", None, "scoring unavailable; score by hand")
+                    return
+                score_turn(db, store, llm, turn_id)
+        except Exception as exc:  # a worker thread must never die silently with a turn stuck
+            log.error("scoring worker error on turn %s: %s", turn_id, type(exc).__name__)
+
+    def shutdown(self) -> None:
+        self._executor.shutdown(wait=False, cancel_futures=True)

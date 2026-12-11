@@ -237,9 +237,10 @@ def test_second_submit_while_scoring_is_rejected(
     assert result.question_score == 4  # the first submit still completes normally
 
 
-def test_question_being_scored_is_still_the_open_question(
+def test_candidate_gets_the_next_question_while_the_last_one_is_scored(
     db: Session, fake_store: VectorStore, masker: Masker
 ) -> None:
+    """A SCORING turn is answered: the candidate does not wait for the model."""
     seen: dict[str, object] = {}
 
     def peek(system: str, user: str, schema: dict) -> str:  # type: ignore[type-arg]
@@ -252,27 +253,31 @@ def test_question_being_scored_is_still_the_open_question(
     turn = service.next_question(session.id)
     assert turn is not None
     service.submit_answer(session.id, turn.qid, "Window functions keep every row.")
-    assert seen["open"] is not None and seen["open"].qid == turn.qid  # type: ignore[attr-defined]
+    nxt = seen["open"]
+    assert nxt is not None and nxt.position == 2 and nxt.qid != turn.qid  # type: ignore[attr-defined]
 
 
-def test_crash_during_scoring_reopens_the_question(
+def test_crash_during_scoring_keeps_the_answer_for_a_human(
     db: Session, fake_store: VectorStore, masker: Masker, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import app.interview.service as service_module
+    """The masked answer is already stored, so an error while scoring never loses it and never
+    blocks the candidate: the question goes to human review instead."""
+    import app.interview.scoring_worker as worker_module
 
     def broken_rubric(*args: object, **kwargs: object) -> None:
         raise RuntimeError("store went away")
 
     service = _service(db, fake_store, masker, [grounded_reply(4)])
-    session = service.start_session(Role.DATA, num_questions=1)
+    session = service.start_session(Role.DATA, num_questions=2)
     turn = service.next_question(session.id)
     assert turn is not None
-    monkeypatch.setattr(service_module, "get_rubric", broken_rubric)
-    with pytest.raises(RuntimeError):
-        service.submit_answer(session.id, turn.qid, "Window functions keep every row.")
-    monkeypatch.undo()
+    monkeypatch.setattr(worker_module, "get_rubric", broken_rubric)
     result = service.submit_answer(session.id, turn.qid, "Window functions keep every row.")
-    assert result.question_score == 4  # the candidate could answer again
+    assert result.status == "answered"
+    assert result.masked_answer is not None
+    assert result.needs_human_review and result.question_score is None
+    assert result.review_reason == "scoring error; score by hand"
+    assert service.next_question(session.id) is not None  # the candidate carries on
 
 
 def test_partly_flagged_answer_gets_no_question_score(

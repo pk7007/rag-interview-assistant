@@ -13,6 +13,7 @@ from httpx import Response
 from sqlmodel import Session
 
 from app.api import app, get_db, get_llm, get_masker_dep, get_store
+from app.api_candidate import get_schedule
 from app.api_jobs import get_jobs, today
 from app.auth import create_panelist, set_active
 from app.deps import get_cv_dir
@@ -78,6 +79,7 @@ def client(db: Session, fake_store: VectorStore, masker: Masker) -> Iterator[Tes
     app.dependency_overrides[get_llm] = lambda: FakeLLMClient([grounded_reply(4)] * 10)
     app.dependency_overrides[get_jobs] = lambda: TEST_JOBS
     app.dependency_overrides[today] = lambda: TODAY
+    app.dependency_overrides[get_schedule] = lambda: None  # score inline: results are ready
     yield TestClient(app)
     app.dependency_overrides.clear()
 
@@ -208,6 +210,7 @@ def test_application_never_reaches_the_llm(
             get_llm: lambda: llm,
             get_jobs: lambda: TEST_JOBS,
             today: lambda: TODAY,
+            get_schedule: lambda: None,
         }
     )
     try:
@@ -624,6 +627,7 @@ def test_cv_never_reaches_the_llm(db: Session, fake_store: VectorStore, masker: 
             get_llm: lambda: llm,
             get_jobs: lambda: TEST_JOBS,
             today: lambda: TODAY,
+            get_schedule: lambda: None,
         }
     )
     try:
@@ -631,7 +635,7 @@ def test_cv_never_reaches_the_llm(db: Session, fake_store: VectorStore, masker: 
         sid = _start(client)
         _answer_one(client, sid)
     finally:
-        for dep in (get_db, get_store, get_masker_dep, get_llm, get_jobs, today):
+        for dep in (get_db, get_store, get_masker_dep, get_llm, get_jobs, today, get_schedule):
             app.dependency_overrides.pop(dep, None)
     assert llm.calls
     sent = str(llm.calls)

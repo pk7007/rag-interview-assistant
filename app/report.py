@@ -13,7 +13,7 @@ from statistics import mean
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from app.errors import ReportDataError
-from app.interview.models import InterviewSession, Turn
+from app.interview.models import InterviewSession, Turn, TurnStatus
 from app.scoring.grounding import GroundedItem
 
 NOTICE = (
@@ -43,6 +43,8 @@ class QuestionReport(BaseModel):
     topic: str
     difficulty: int
     answered: bool
+    # answered, and the AI is still scoring it in the background (no AI scores yet)
+    scoring: bool = False
     masked_answer: str | None
     items: list[GroundedItem]
     accepted_items: int
@@ -59,6 +61,7 @@ class ReportSummary(BaseModel):
 
     questions_planned: int
     questions_answered: int
+    questions_scoring: int = 0  # answered, AI scores not ready yet
     accepted_items: int
     flagged_items: int
     questions_needing_review: int
@@ -124,6 +127,7 @@ def _question_report(turn: Turn, human: list[PanelScore]) -> QuestionReport:
         topic=turn.topic,
         difficulty=turn.difficulty,
         answered=turn.masked_answer is not None,
+        scoring=turn.status == TurnStatus.SCORING.value,
         masked_answer=turn.masked_answer,
         items=items,
         accepted_items=accepted,
@@ -144,6 +148,7 @@ def build_report(
     summary = ReportSummary(
         questions_planned=session.num_questions,
         questions_answered=sum(q.answered for q in questions),
+        questions_scoring=sum(q.scoring for q in questions),
         accepted_items=sum(q.accepted_items for q in questions),
         flagged_items=sum(q.flagged_items for q in questions),
         questions_needing_review=sum(q.needs_human_review for q in questions),

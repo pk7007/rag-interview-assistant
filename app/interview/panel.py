@@ -47,6 +47,7 @@ class SessionSummary(BaseModel):
     created_at: datetime
     num_questions: int
     questions_answered: int
+    questions_scoring: int = 0  # answered, AI scores not ready yet
     questions_needing_review: int
 
 
@@ -119,18 +120,24 @@ def stored_cv(db: Session, cv_dir: Path, session_id: str) -> tuple[CandidateCV, 
     return record, path
 
 
-def _answered_counts(db: Session, session_ids: list[str]) -> dict[str, tuple[int, int]]:
-    """{session_id: (answered, needing review)} for the given sessions, in one grouped query."""
+def _answered_counts(db: Session, session_ids: list[str]) -> dict[str, tuple[int, int, int]]:
+    """{session_id: (answered, still scoring, needing review)} for the given sessions, in one
+    grouped query. An answer still being scored counts as answered."""
+    done = (TurnStatus.ANSWERED.value, TurnStatus.SCORING.value)
     statement = (
         select(
             Turn.session_id,
             func.count(),
+            func.sum(case((col(Turn.status) == TurnStatus.SCORING.value, 1), else_=0)),
             func.sum(case((col(Turn.needs_human_review), 1), else_=0)),
         )
-        .where(Turn.status == TurnStatus.ANSWERED.value, col(Turn.session_id).in_(session_ids))
+        .where(col(Turn.status).in_(done), col(Turn.session_id).in_(session_ids))
         .group_by(col(Turn.session_id))
     )
-    return {sid: (answered, review or 0) for sid, answered, review in db.exec(statement)}
+    return {
+        sid: (answered, scoring or 0, review or 0)
+        for sid, answered, scoring, review in db.exec(statement)
+    }
 
 
 def list_sessions(db: Session, limit: int = 50, offset: int = 0) -> list[SessionSummary]:
@@ -160,8 +167,9 @@ def list_sessions(db: Session, limit: int = 50, offset: int = 0) -> list[Session
             status=s.status,
             created_at=s.created_at,
             num_questions=s.num_questions,
-            questions_answered=counts.get(s.id, (0, 0))[0],
-            questions_needing_review=counts.get(s.id, (0, 0))[1],
+            questions_answered=counts.get(s.id, (0, 0, 0))[0],
+            questions_scoring=counts.get(s.id, (0, 0, 0))[1],
+            questions_needing_review=counts.get(s.id, (0, 0, 0))[2],
         )
         for s in sessions
     ]
