@@ -4,6 +4,7 @@ import { ApplicationProvider } from '@/candidate/application'
 import { CandidateFormPage } from '@/pages/CandidateFormPage'
 import { InterviewPage } from '@/pages/InterviewPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
+import { PanelSearchPage } from '@/pages/PanelSearchPage'
 import { PanelSessionsPage } from '@/pages/PanelSessionsPage'
 import { PositionDetailsPage } from '@/pages/PositionDetailsPage'
 import { PositionsPage } from '@/pages/PositionsPage'
@@ -66,6 +67,7 @@ export const routes: RouteObject[] = [
         ),
         children: [
           { index: true, element: <PanelSessionsPage /> },
+          { path: 'search', element: <PanelSearchPage /> },
           { path: ':sessionId', element: <ReportRoute /> },
         ],
       },

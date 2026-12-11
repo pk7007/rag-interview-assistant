@@ -32,7 +32,13 @@ export function PanelSessionsPage() {
 
   return (
     <PanelLayout
-      actions={<PanelUserBar />}
+      actions={
+        <PanelUserBar>
+          <Link to="/panel/search" className="text-sm font-medium text-ink underline underline-offset-4">
+            Search answers
+          </Link>
+        </PanelUserBar>
+      }
     >
       <div className="space-y-8">
         <div className="space-y-2">

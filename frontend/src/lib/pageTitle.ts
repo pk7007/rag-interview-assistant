@@ -15,7 +15,8 @@ export function pageTitle(pathname: string): string {
   const [first] = parts
   if (parts.length === 0) return `Open positions · ${APP}`
   if (first === 'panel' && parts.length <= 2) {
-    return `${parts.length === 2 ? 'Interview report' : 'Sessions'} · Panel · ${APP}`
+    const page = parts.length === 1 ? 'Sessions' : parts[1] === 'search' ? 'Search answers' : 'Interview report'
+    return `${page} · Panel · ${APP}`
   }
   const route = first === undefined ? undefined : CANDIDATE[first]
   if (route && route[1] === parts.length) return `${route[0]} · ${APP}`

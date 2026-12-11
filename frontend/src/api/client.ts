@@ -3,6 +3,7 @@
 // {error, message} shape, so screens can show one consistent message.
 
 import type {
+  AnswerHit,
   AnswerOut,
   CandidateIn,
   HumanScoresOut,
@@ -156,6 +157,22 @@ export function logout(token: string): Promise<void> {
 
 export function listSessions(token: string): Promise<SessionSummary[]> {
   return request('/sessions', { token })
+}
+
+export interface AnswerSearch {
+  q: string
+  role?: string
+  reqId?: string
+  needsReview?: boolean
+}
+
+/** The panel's answer search: hybrid search + rerank over masked answers, by relevance. */
+export function searchAnswers(token: string, search: AnswerSearch): Promise<AnswerHit[]> {
+  const params = new URLSearchParams({ q: search.q })
+  if (search.role) params.set('role', search.role)
+  if (search.reqId) params.set('req_id', search.reqId)
+  if (search.needsReview !== undefined) params.set('needs_review', String(search.needsReview))
+  return request(`/search/answers?${params.toString()}`, { token })
 }
 
 export function getReport(sessionId: string, token: string): Promise<SessionReport> {

@@ -10,6 +10,7 @@ describe('pageTitle', () => {
     ['/interview/abc', 'Technical round · Interview Beacon'],
     ['/panel', 'Sessions · Panel · Interview Beacon'],
     ['/panel/abc', 'Interview report · Panel · Interview Beacon'],
+    ['/panel/search', 'Search answers · Panel · Interview Beacon'],
     ['/nope', 'Page not found · Interview Beacon'],
     ['/interview', 'Page not found · Interview Beacon'],
     ['/positions', 'Page not found · Interview Beacon'],

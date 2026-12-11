@@ -178,3 +178,18 @@ export interface LoginOut {
   expires_at: string
   panelist: PanelistOut
 }
+
+/** One answer found by the panel's answer search (ordered by relevance, never by AI score). */
+export interface AnswerHit {
+  session_id: string
+  candidate_name: string | null
+  job_title: string | null
+  role: Role
+  position: number
+  question: string
+  topic: string
+  snippet: string // start of the masked answer
+  question_score: number | null
+  scoring: boolean
+  needs_human_review: boolean
+}
