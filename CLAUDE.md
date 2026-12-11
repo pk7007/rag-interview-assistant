@@ -30,6 +30,7 @@ make panelist ARGS='add <username> "<Name>"' (or list / disable / enable): manag
 make test, make lint: pytest and ruff (make test-all also runs the slow real-model test)
 make eval: retrieval evaluation (writes results/retrieval.json)
 make eval-scoring-run: score data/eval/scoring_answers.json with Ollama via the live path; writes results/scoring_run.json and the blind data/eval/human_scores.csv (never overwrites a filled human_score)
+python scripts/measure_latency.py: with make run going, time apply / next question / submit over HTTP (dummy data); writes results/latency.json
 make eval-scoring: AI vs human agreement over rows people have scored only (writes results/scoring.json; reports no numbers when none are filled)
 make ui-install: npm ci in frontend/
 make ui-dev: Vite dev server on 127.0.0.1:5173, proxying /api to make run (run both side by side)
@@ -77,3 +78,4 @@ Update this after each phase.
 [x] Phase 1: Knowledge base and retrieval (2026-12-08; awaiting your review)
 [x] Phase 2: Interview flow (2a backend 2026-12-09; 2b React front end, individual panel logins and per-panelist human scores 2026-12-09; candidate portal (positions, job description, application form, prep topics) 2026-12-10; awaiting your review)
 [x] Phase 3: Evaluate and hand over (2026-12-10: scoring run, blind human score sheet, agreement eval, docs/HANDOVER.md; agreement numbers wait for people to fill human_score; A-to-Z audit in 3 rounds with fixes and a fresh scoring run 2026-12-10; awaiting your review)
+[x] Phase 4: Speed and search (2026-12-11: background scoring, hybrid search + cross-encoder rerank measured on the bank, panel answer search by relevance with AI score as a note; reviewer fixes applied; awaiting your review)

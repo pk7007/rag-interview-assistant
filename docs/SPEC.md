@@ -92,3 +92,20 @@ The AI never selects or rejects a candidate. **Dummy data only.**
   - With n = 0 it reports no numbers. Output: `results/scoring.json`.
 - **README:** every number cites a `results/*.json` file and the script that produced it.
 - **Handover:** [`docs/HANDOVER.md`](HANDOVER.md).
+
+## Phase 4: Speed and search (built 2026-12-11)
+- **Background scoring** (`app/interview/scoring_worker.py`):
+  - Submit masks the answer (fail closed), stores the **masked** text, sets the turn to `SCORING`, queues it and returns. The next question is served at once; a `SCORING` turn counts as answered.
+  - One worker thread (`ThreadPoolExecutor(max_workers=1)`) runs `get_rubric` and `grade_answer`, exactly as before. Each job opens its own database session.
+  - Any error, including one while storing the result or a failed enqueue, ends as `needs_human_review` with a reason. Turns still `SCORING` at startup are queued again, after the models are loaded.
+  - Adaptive difficulty uses the latest **finished** score, so it lags by one question (decided 2026-12-11).
+  - The panel report marks a question `scoring` and counts them; the web report refreshes itself while any remain.
+- **Hybrid search** (`app/retrieval/hybrid.py`, plain Python):
+  - BM25 (k1 1.5, b 0.75) and the vector ranking are fused by Reciprocal Rank Fusion (k = 60), then the top 20 are re-ordered by the cross-encoder `cross-encoder/ms-marco-MiniLM-L6-v2` (`BEACON_RERANK_MODEL`). Tests use `FakeReranker`.
+  - `search_questions(..., mode="vector" | "hybrid" | "hybrid_rerank")`; vector stays the default. `make eval` reports all three modes in `results/retrieval.json` (`modes`). The live selector stays rule-based.
+- **Panel answer search** (`app/interview/answer_search.py`, `POST /search/answers`, sign-in required):
+  - A second Chroma collection, `answers`, holds embeddings of **masked** answers only (ids `turn-<id>`), filled lazily at search time. Names from the form and CVs are never embedded.
+  - The body is `{q (1-200 chars, not blank), role?, req_id?, needs_review?}`; a POST keeps the query out of access logs. Responses are `no-store`.
+  - Results are ordered by relevance, never by AI score (PRODUCT.md principle 2, decided 2026-12-11). An answer is listed only if the reranker logit is above 0 or it contains at least half the search words. Up to 50 results.
+  - Its quality is **not measured** (no golden set).
+- **Latency:** `scripts/measure_latency.py` times apply, next question and submit over HTTP and writes `results/latency.json`.

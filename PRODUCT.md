@@ -41,7 +41,8 @@ This is an internal, document-grade evaluation tool, not an "AI hiring" product.
 - No hype language: never "AI-powered hiring", "smart", or "revolutionary".
 
 ## Evidence on Hand
-- Retrieval evaluation: `results/retrieval.json` (recall@5 = 1.000, n = 60, on a small, author-written golden set).
+- Retrieval evaluation: `results/retrieval.json` (recall@5 = 1.000, n = 60, on a small, author-written golden set). MRR: vector 0.967, hybrid 0.955, hybrid + rerank 0.992.
+- Candidate wait on submit: `results/latency.json` (median 0.028 s, n = 5; scoring runs in the background).
 - Scoring agreement with humans: not measured yet (Phase 3).
 
 ## Product Principles

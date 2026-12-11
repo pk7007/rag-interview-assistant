@@ -5,6 +5,7 @@ For the next person working on this repo. The README covers what the project is 
 **Status:** prototype, dummy data only, single machine.
 - **Phases 1 and 2** (retrieval, interview flow, React app, candidate portal, panel sign-in) are done.
 - **Phase 3:** the scoring evaluation pipeline is built and run. Agreement with human scores is **not measured yet**, because no person has filled in the score sheet.
+- **Phase 4:** answers are scored in the background (submit takes milliseconds, see `results/latency.json`); hybrid search with cross-encoder reranking for the bank (measured by `make eval`) and for the panel's answer search (not measured).
 
 ## 1. Run it from zero
 
@@ -38,6 +39,10 @@ python tasks.py panelist add panel.demo "Demo (dummy)" # a panel account
 | Grounding check | `app/scoring/grounding.py` | `tests/test_scoring.py` |
 | Score + ground, **shared by interview and eval** | `app/scoring/grading.py` | `tests/test_interview.py`, `tests/test_scoring_eval.py` |
 | Interview flow and storage | `app/interview/` | `tests/test_interview.py` |
+| Background scoring (one worker thread, re-queue at startup) | `app/interview/scoring_worker.py`, lifespan in `app/api.py` | `tests/test_background_scoring.py` |
+| Hybrid search: BM25, RRF, cross-encoder rerank | `app/retrieval/hybrid.py` | `tests/test_hybrid.py` |
+| Panel answer search (masked answers only) | `app/interview/answer_search.py`, `POST /search/answers` | `tests/test_answer_search.py` |
+| Candidate wait times | `scripts/measure_latency.py` (needs `make run`) | writes `results/latency.json` |
 | Candidate portal (jobs, form) | `app/jobs.py`, `app/api_jobs.py`, `data/jobs.json` | `tests/test_jobs.py`, `tests/test_api.py` |
 | Panel sign-in and scores | `app/auth.py`, `app/api_panel.py`, `app/interview/panel.py` | `tests/test_auth.py`, `tests/test_api.py` |
 | HTTP errors (the only place) | `app/api.py` (`_STATUS`) | `tests/test_api.py` |
@@ -106,9 +111,11 @@ Re-running `eval-scoring-run` never overwrites or drops a row someone has scored
   - There is one human score per row, so there's no human-to-human reference to compare the AI against.
   - No acceptance threshold for scoring quality has been agreed.
 - **No re-score after an LLM outage:** the answer is kept and marked for human review; there is no way to score it again later from the app.
-- **Scoring runs on the CPU** on the development laptop; see `results/scoring_run.json` for measured times. Scoring is synchronous, so the candidate waits on submit.
+- **Scoring runs on the CPU** on the development laptop; see `results/scoring_run.json` for measured times. It runs in one background thread, so the candidate does not wait, but adaptive difficulty lags by one question.
+- **Answer search is not evaluated:** there is no golden set for it. Its cutoff (reranker logit above 0, or at least half the search words in the answer) was checked by hand on a few searches. It has no rate limit, and a panelist's query (which may contain a name) goes unmasked to the local embedder and reranker; it is never stored or logged.
+- **Reranker gain is small:** 3 more queries right at rank 1, out of 60. Hybrid without the reranker is slightly worse than vector alone.
 - **`POST /sessions` is unauthenticated and not rate-limited.** Anyone on the machine can create sessions.
-- **One server process only:** at startup, questions cut off mid-scoring are put back to "asked". Do not run several workers without changing this.
+- **One server process only:** the scoring queue lives in memory; answers left unscored are queued again at startup. Several server processes could score the same answer twice. Stopping the server waits for the answer being scored (up to one Ollama call).
 - **Contact details are stored as plain text** in SQLite (`candidateprofile`), with no retention period and no delete path. That's acceptable for dummy data only.
 - **CVs are stored as plain files** in `artifacts/cvs/` (named by session id), with no retention period, no delete path and no virus scan. They are never parsed or sent to the AI. Requests over about 2 MB are refused from their Content-Length before the body is read, and a chunked body without a Content-Length gets 411; put a body-size limit on any reverse proxy too. **Treat CVs as untrusted files:** the type check is only on the first bytes, so open them with an up-to-date viewer. A crash between saving a file and the database commit can leave an orphan file in `artifacts/cvs/`.
 - **Prep topics are thin:** 2 topics per role, because the bank has only 2 topics per role.
@@ -125,6 +132,6 @@ Re-running `eval-scoring-run` never overwrites or drops a row someone has scored
 2. **If agreement is low, look at the per-quality breakdown first.**
    - Off-topic answers should score 0. If they don't, tighten `app/prompts/score_system.txt`.
    - Re-run the scoring run and the evaluation after any prompt change, and compare the two `results/scoring.json` files.
-3. **Move scoring to a background job** (queue plus polling), so the candidate doesn't wait on the model.
+3. **Build a small golden set for answer search** (about 10 hand-labelled searches) so its cutoff can be measured, then add a per-panelist rate limit.
 4. **Add retention and delete** for `candidateprofile` before any real data is ever considered. Real data also needs a privacy review first.
 5. **Grow the bank** past 2 topics per role, then extend the retrieval golden set and the answer set to match.
