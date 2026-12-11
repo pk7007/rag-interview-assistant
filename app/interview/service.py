@@ -31,7 +31,7 @@ from app.interview.models import (
     Turn,
     TurnStatus,
 )
-from app.interview.scoring_worker import Schedule, score_turn
+from app.interview.scoring_worker import Schedule, mark_for_human, score_turn
 from app.interview.selector import pick_next_question
 from app.kb.schema import Role
 from app.llm.client import LLMClient
@@ -209,7 +209,11 @@ class InterviewService:
         if turn.id is None:  # cannot happen for a stored row; keeps the type checker honest
             raise AnswerMismatchError(f"question {qid!r} was not stored")
         if self.schedule is not None:
-            self.schedule(turn.id)
+            try:
+                self.schedule(turn.id)
+            except Exception as exc:  # e.g. the worker was shut down; never strand the answer
+                log.error("could not queue turn %s: %s", turn.id, type(exc).__name__)
+                mark_for_human(self.db, turn.id, "scoring unavailable; score by hand")
         else:
             score_turn(self.db, self.store, self.llm, turn.id)
         self.db.refresh(turn)

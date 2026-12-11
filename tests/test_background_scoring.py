@@ -20,6 +20,7 @@ from app.api_jobs import get_jobs, today
 from app.auth import create_panelist
 from app.db import _engine
 from app.deps import get_cv_dir
+from app.interview import scoring_worker
 from app.interview.models import InterviewSession, Turn, TurnStatus
 from app.interview.scoring_worker import ScoringWorker, score_turn, unscored_turn_ids
 from app.interview.service import InterviewService
@@ -199,3 +200,42 @@ def test_scoring_a_turn_twice_does_nothing(
     assert score_turn(db, fake_store, llm, queued[0]) is not None
     assert score_turn(db, fake_store, llm, queued[0]) is None  # already answered
     assert len(llm.calls) == 1
+
+
+def test_an_error_while_storing_the_score_still_flags_the_turn(
+    db: Session, fake_store: VectorStore, masker: Masker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Even an error outside scoring (e.g. a locked database) never leaves a turn in SCORING."""
+    service, queued = _service_with_queue(db, fake_store, masker, FakeLLMClient([]))
+    session = service.start_session(Role.DATA, num_questions=1)
+    turn = service.next_question(session.id)
+    assert turn is not None
+    service.submit_answer(session.id, turn.qid, "Window functions keep every row.")
+
+    def locked(*args: Any) -> None:
+        raise RuntimeError("database is locked")
+
+    monkeypatch.setattr(scoring_worker, "score_turn", locked)
+    engine = db.get_bind()
+    ScoringWorker(RunNow()).enqueue(
+        engine, lambda: fake_store, lambda: FakeLLMClient([]), queued[0]
+    )  # type: ignore[arg-type]
+    db.expire_all()
+    stored = db.get(Turn, queued[0])
+    assert stored is not None and stored.status == TurnStatus.ANSWERED.value
+    assert stored.needs_human_review and stored.review_reason == "scoring error; score by hand"
+
+
+def test_a_failed_enqueue_flags_the_answer_instead_of_stranding_it(
+    db: Session, fake_store: VectorStore, masker: Masker
+) -> None:
+    def dead_worker(turn_id: int) -> None:
+        raise RuntimeError("cannot schedule new futures after shutdown")
+
+    service = InterviewService(db, fake_store, masker, FakeLLMClient([]), schedule=dead_worker)
+    session = service.start_session(Role.DATA, num_questions=1)
+    turn = service.next_question(session.id)
+    assert turn is not None
+    stored = service.submit_answer(session.id, turn.qid, "Window functions keep every row.")
+    assert stored.status == TurnStatus.ANSWERED.value
+    assert stored.needs_human_review and stored.masked_answer

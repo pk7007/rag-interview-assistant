@@ -46,8 +46,9 @@ def score_turn(db: Session, store: VectorStore, llm: LLMClient, turn_id: int) ->
     turn = db.get(Turn, turn_id)
     if turn is None or turn.status != TurnStatus.SCORING.value or turn.masked_answer is None:
         return None
-    masked = MaskedText(text=turn.masked_answer, counts=json.loads(turn.mask_counts_json or "{}"))
     try:
+        counts = json.loads(turn.mask_counts_json or "{}")
+        masked = MaskedText(text=turn.masked_answer, counts=counts)
         rubric = get_rubric(store, turn.qid)
         graded = grade_answer(llm, turn.question, rubric, masked)
     except Exception as exc:  # never leave a turn in SCORING; a person scores it instead
@@ -88,6 +89,13 @@ def _finish(
         turn.needs_human_review,
     )
     return turn
+
+
+def mark_for_human(db: Session, turn_id: int, reason: str) -> None:
+    """End a SCORING turn without an AI score, so a person scores it (never left stuck)."""
+    turn = db.get(Turn, turn_id)
+    if turn is not None and turn.status == TurnStatus.SCORING.value:
+        _finish(db, turn, "[]", None, reason)
 
 
 def unscored_turn_ids(db: Session) -> list[int]:
@@ -133,13 +141,23 @@ class ScoringWorker:
                     store, llm = get_store(), get_llm()
                 except Exception as exc:  # e.g. the index needs rebuilding
                     log.warning("cannot score turn %s: %s", turn_id, type(exc).__name__)
-                    turn = db.get(Turn, turn_id)
-                    if turn is not None and turn.status == TurnStatus.SCORING.value:
-                        _finish(db, turn, "[]", None, "scoring unavailable; score by hand")
+                    mark_for_human(db, turn_id, "scoring unavailable; score by hand")
                     return
                 score_turn(db, store, llm, turn_id)
-        except Exception as exc:  # a worker thread must never die silently with a turn stuck
+        except Exception as exc:  # e.g. the database was locked while storing the result
             log.error("scoring worker error on turn %s: %s", turn_id, type(exc).__name__)
+            self._give_up(engine, turn_id)
+
+    @staticmethod
+    def _give_up(engine: Engine, turn_id: int) -> None:
+        """Last resort: flag the turn for a person in a fresh session, so it is not stuck."""
+        try:
+            with Session(engine) as db:
+                mark_for_human(db, turn_id, "scoring error; score by hand")
+        except Exception as exc:  # still SCORING: queued again at the next startup
+            log.error("could not flag turn %s: %s", turn_id, type(exc).__name__)
 
     def shutdown(self) -> None:
+        """Drop queued jobs (they are queued again at the next startup). A job already
+        running finishes first, so stopping the server can wait for one Ollama call."""
         self._executor.shutdown(wait=False, cancel_futures=True)

@@ -16,6 +16,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.engine import Engine
 from sqlmodel import Session
 
 from app.api_candidate import router as candidate_router
@@ -125,21 +126,31 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     If the database cannot be opened (e.g. it is outdated), start anyway: every request then
     gets the clear 503 from the error mapping below instead of the server not starting.
     """
-    threading.Thread(target=warm_up, name="warm-up", daemon=True).start()
     worker = get_scoring_worker()
+    pending: list[int] = []
+    engine: Engine | None = None
     try:
         engine = get_engine()
         with Session(engine) as db:
             release_interrupted_turns(db)
             pending = unscored_turn_ids(db)
+    except BeaconError as exc:
+        log.error("startup check skipped: %s", type(exc).__name__)
+
+    def load_then_queue() -> None:
+        # Models first, then the queue: the worker and the warm-up never build them twice.
+        warm_up()
+        if engine is None:
+            return
         for turn_id in pending:
             worker.enqueue(engine, get_store, get_llm, turn_id)
         if pending:
             log.info("queued %d answer(s) for scoring after a restart", len(pending))
-    except BeaconError as exc:
-        log.error("startup check skipped: %s", type(exc).__name__)
+
+    threading.Thread(target=load_then_queue, name="startup", daemon=True).start()
     yield
     worker.shutdown()
+    get_scoring_worker.cache_clear()  # a later startup in this process gets a fresh worker
 
 
 def create_app() -> FastAPI:
