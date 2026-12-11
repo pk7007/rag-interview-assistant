@@ -1,0 +1,32 @@
+{
+  "script": "scripts/measure_latency.py",
+  "generated_at": "2026-12-11T09:22:38+00:00",
+  "git_commit": "c1a51b6",
+  "base_url": "http://127.0.0.1:8000",
+  "note": "One run on one machine. Submit excludes scoring, which runs in the background.",
+  "apply_s": 0.03,
+  "next_question": {
+    "n": 5,
+    "median_s": 0.014,
+    "max_s": 0.018,
+    "all_s": [
+      0.017,
+      0.018,
+      0.012,
+      0.012,
+      0.014
+    ]
+  },
+  "submit_answer": {
+    "n": 5,
+    "median_s": 0.033,
+    "max_s": 0.047,
+    "all_s": [
+      0.047,
+      0.03,
+      0.029,
+      0.036,
+      0.033
+    ]
+  }
+}
