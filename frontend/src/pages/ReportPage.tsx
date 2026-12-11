@@ -11,6 +11,9 @@ import { QuestionAudit } from '@/panel/QuestionAudit'
 
 export const PANEL_BANNER = 'AI notes are evidence-grounded suggestions. Human panel decides.'
 
+// While answers are still being scored in the background, fetch the report again this often.
+export const REFRESH_MS = 10_000
+
 /** Replace the signed-in panelist's own score for one rubric item (others stay as they are). */
 function withMyScore(
   report: SessionReport,
@@ -34,6 +37,7 @@ export function ReportPage() {
   const { token, panelist, handleAuthError } = usePanel()
   const [report, setReport] = useState<SessionReport | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [refreshTick, setRefreshTick] = useState(0)
 
   useEffect(() => {
     let cancelled = false // ignore a reply that arrives after leaving the page
@@ -48,7 +52,15 @@ export function ReportPage() {
     return () => {
       cancelled = true
     }
-  }, [sessionId, token, handleAuthError])
+  }, [sessionId, token, handleAuthError, refreshTick])
+
+  // Scores still arriving: check again shortly. Stops once nothing is being scored.
+  const stillScoring = (report?.summary.questions_scoring ?? 0) > 0
+  useEffect(() => {
+    if (!stillScoring) return
+    const timer = window.setTimeout(() => setRefreshTick((t) => t + 1), REFRESH_MS)
+    return () => window.clearTimeout(timer)
+  }, [stillScoring, refreshTick])
 
   const s = report?.summary
   const stats: Array<[string, string]> = s
@@ -98,6 +110,11 @@ export function ReportPage() {
                 </div>
               ))}
             </dl>
+            <p role="status" className="max-w-[80ch] text-sm text-ink">
+              {stillScoring
+                ? `${report.summary.questions_scoring} answer${report.summary.questions_scoring === 1 ? ' is' : 's are'} still being scored by the AI. This report updates by itself.`
+                : ''}
+            </p>
             <p className="max-w-[80ch] text-sm text-ink-muted">{report.notice}</p>
             {report.questions.length === 0 ? (
               <p className="text-ink-muted">No questions were asked in this session yet.</p>

@@ -20,9 +20,9 @@ const Q = { position: 1, total: 2, qid: 'data-sql-001', question: 'How do NULL v
 const REPORT = {
   session_id: 'ed9db311', role: 'data', status: 'completed', created_at: '2026-12-09T10:00:00Z',
   notice: 'AI-assisted first-round notes. Scores are suggestions grounded in quoted evidence. A question gets a score only if every rubric item passed the grounding check; otherwise it is marked for human review. A human panel makes every hiring decision.',
-  summary: { questions_planned: 2, questions_answered: 1, accepted_items: 1, flagged_items: 1, questions_needing_review: 1, mean_question_score: null, human_scored_items: 1 },
+  summary: { questions_planned: 2, questions_answered: 1, questions_scoring: 0, accepted_items: 1, flagged_items: 1, questions_needing_review: 1, mean_question_score: null, human_scored_items: 1 },
   questions: [{
-    position: 1, qid: 'data-sql-008', question: Q.question, topic: 'sql', difficulty: 2, answered: true,
+    position: 1, qid: 'data-sql-008', question: Q.question, topic: 'sql', difficulty: 2, answered: true, scoring: false,
     masked_answer: 'Hi, I am <PERSON_1> from <COLLEGE_1>. Any comparison with NULL gives unknown, so WHERE drops those rows. COUNT(*) counts every row but COUNT(col) skips NULLs.',
     items: [
       { rubric_id: 'data-sql-008-r1', criterion: 'States that comparisons with NULL are unknown', score: 4, evidence_quotes: ['comparison with NULL gives unknown'], rationale: 'Correct three-valued logic.', status: 'accepted', accepted: true },
@@ -43,7 +43,7 @@ it('writes HTML snapshots of every screen', async () => {
     if (call.url === '/api/panel/login') return { body: { token: 't', expires_at: '2026-12-09T18:00:00Z', panelist: { username: 'panel.asha', display_name: 'Asha (dummy)' } } }
     if (call.url === '/api/sessions/s1') return { body: { session_id: 's1', role: 'data', num_questions: 2, status: 'active' } }
     if (call.url === '/api/sessions/s1/next') return { body: { done: false, question: Q } }
-    if (call.url === '/api/sessions' && call.method === 'GET') return { body: [{ session_id: 'ed9db3115f2d', role: 'data', status: 'completed', created_at: '2026-12-09T10:00:00Z', num_questions: 2, questions_answered: 1, questions_needing_review: 1 }] }
+    if (call.url === '/api/sessions' && call.method === 'GET') return { body: [{ session_id: 'ed9db3115f2d', role: 'data', status: 'completed', created_at: '2026-12-09T10:00:00Z', num_questions: 2, questions_answered: 1, questions_scoring: 0, questions_needing_review: 1 }] }
     if (call.url.endsWith('/report')) return { body: REPORT }
     return { status: 404, body: { error: 'x', message: 'x' } }
   })

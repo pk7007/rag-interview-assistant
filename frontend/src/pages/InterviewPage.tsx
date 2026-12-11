@@ -10,7 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 
 export const MAX_ANSWER_CHARS = 5000 // same limit as the API (app/api_candidate.py)
-const SCORING_NOTICE = 'Saving your answer. This can take up to a minute.'
+const SAVING_NOTICE = 'Saving your answer…'
 const NEAR_LIMIT = 4500
 
 type Phase = 'loading' | 'question' | 'done' | 'failed'
@@ -95,7 +95,7 @@ export function InterviewPage() {
     inFlight.current = true
     setSubmitting(true)
     setError(null)
-    setNotice(SCORING_NOTICE) // announced, so nobody waits in silence while scoring runs
+    setNotice(SAVING_NOTICE) // announced, so nobody waits in silence
     let saved = false
     try {
       const result = await submitAnswer(sessionId, question.qid, answer)

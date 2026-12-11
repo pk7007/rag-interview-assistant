@@ -99,13 +99,13 @@ describe('api client', () => {
     expect(err).toMatchObject({ status: 0, code: 'timeout' })
   })
 
-  it('gives an answer 5 minutes (scoring), starting the round 2 minutes (CV upload), other calls 30 s', async () => {
+  it('gives starting the round 2 minutes (CV upload) and every other call 30 s (scoring runs on the server)', async () => {
     const timeout = vi.spyOn(AbortSignal, 'timeout')
     fakeBackend(() => ({ body: { received: true, position: 1, session_complete: false } }))
     await submitAnswer('s1', 'q', 'an answer')
     await getReport('s1', 't')
     await startSession('REQ-1004', DUMMY_CANDIDATE, dummyCv())
-    expect(timeout.mock.calls.map((c) => c[0])).toEqual([300_000, 30_000, 120_000])
+    expect(timeout.mock.calls.map((c) => c[0])).toEqual([30_000, 30_000, 120_000])
   })
 
   it('maps a timeout while reading the reply to the same clear error', async () => {

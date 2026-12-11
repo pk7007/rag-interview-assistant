@@ -117,6 +117,7 @@ export interface QuestionReport {
   topic: string
   difficulty: number
   answered: boolean
+  scoring: boolean // answered; the AI is still scoring it (no AI scores yet)
   masked_answer: string | null
   items: GroundedItem[]
   accepted_items: number
@@ -130,6 +131,7 @@ export interface QuestionReport {
 export interface ReportSummary {
   questions_planned: number
   questions_answered: number
+  questions_scoring: number
   accepted_items: number
   flagged_items: number
   questions_needing_review: number
@@ -157,6 +159,7 @@ export interface SessionSummary {
   created_at: string
   num_questions: number
   questions_answered: number
+  questions_scoring: number
   questions_needing_review: number
 }
 

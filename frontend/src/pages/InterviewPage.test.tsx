@@ -110,7 +110,7 @@ describe('InterviewPage', () => {
     expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1)
   })
 
-  it('announces the wait and keeps focus on the button while the answer is being scored', async () => {
+  it('announces the wait and keeps focus on the button while the answer is being saved', async () => {
     let release!: () => void
     const holdAnswers = new Promise<void>((resolve) => (release = resolve))
     interviewBackend({ holdAnswers })
@@ -119,14 +119,14 @@ describe('InterviewPage', () => {
     await userEvent.type(screen.getByLabelText('Your answer'), 'Keeps all rows from the left table.')
     const button = screen.getByRole('button', { name: 'Submit answer' })
     await userEvent.click(button)
-    expect(await screen.findByText(/This can take up to a minute/)).toBeInTheDocument()
+    expect(await screen.findByText('Saving your answer…')).toBeInTheDocument()
     const busy = screen.getByRole('button', { name: 'Submitting…' })
     expect(busy).toBeEnabled() // aria-disabled, not disabled: focus stays here
     expect(busy).toHaveAttribute('aria-disabled', 'true')
     expect(busy).toHaveFocus()
     release()
     expect(await screen.findByRole('heading', { name: Q2.question })).toBeInTheDocument()
-    expect(screen.queryByText(/This can take up to a minute/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Saving your answer…')).not.toBeInTheDocument()
   })
 
   it('offers a retry when a 409 is followed by a failed reload of the question', async () => {

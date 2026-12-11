@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionReport } from '@/api/types'
 import { DUMMY_CANDIDATE, fakeBackend, renderAt } from '@/test/helpers'
-import { PANEL_BANNER } from './ReportPage'
+import { PANEL_BANNER, REFRESH_MS } from './ReportPage'
 
 const TOKEN = 'signed-in-token'
 const PASSWORD = 'dummy-password-123'
@@ -23,6 +23,7 @@ const REPORT: SessionReport = {
   summary: {
     questions_planned: 1,
     questions_answered: 1,
+    questions_scoring: 0,
     accepted_items: 1,
     flagged_items: 1,
     questions_needing_review: 1,
@@ -37,6 +38,7 @@ const REPORT: SessionReport = {
       topic: 'sql',
       difficulty: 2,
       answered: true,
+      scoring: false,
       masked_answer: 'I am <PERSON_1>. A LEFT JOIN keeps all left rows.',
       items: [
         {
@@ -71,7 +73,17 @@ const REPORT: SessionReport = {
 }
 
 /** Fake panel backend. `expireAfterLogin` makes every panel call answer 401 (session ended). */
-function panelBackend(options: { expireAfterLogin?: boolean; cvMissing?: boolean; noCv?: boolean } = {}) {
+/** The same report while question 1 is still being scored in the background. */
+const SCORING_REPORT: SessionReport = {
+  ...REPORT,
+  summary: { ...REPORT.summary, questions_scoring: 1, accepted_items: 0, flagged_items: 0, questions_needing_review: 0 },
+  questions: REPORT.questions.map((q) => ({ ...q, scoring: true, items: [], accepted_items: 0, flagged_items: 0, needs_human_review: false, review_reason: null, human_scores: [] })),
+}
+
+function panelBackend(
+  options: { expireAfterLogin?: boolean; cvMissing?: boolean; noCv?: boolean; scoringFirst?: boolean } = {},
+) {
+  let reportCalls = 0
   return fakeBackend((call) => {
     if (call.url === '/api/panel/login') {
       const body = call.body as { username: string; password: string }
@@ -91,6 +103,8 @@ function panelBackend(options: { expireAfterLogin?: boolean; cvMissing?: boolean
     }
     if (call.url === '/api/sessions' && call.method === 'GET') return { body: [] }
     if (call.url === '/api/sessions/s1/report') {
+      reportCalls += 1
+      if (options.scoringFirst && reportCalls === 1) return { body: SCORING_REPORT }
       return { body: options.noCv ? { ...REPORT, candidate: { ...REPORT.candidate, cv: null } } : REPORT }
     }
     if (call.url === '/api/sessions/s1/cv') {
@@ -210,6 +224,24 @@ describe('Panel report', () => {
     expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument()
     await waitFor(() => expect(order).toEqual(['save', 'logout']))
     expect(screen.queryByText(/session has ended/i)).not.toBeInTheDocument()
+  })
+
+  it('says when answers are still being scored, then updates by itself', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true }) // fake clock that still moves with real time
+    try {
+      panelBackend({ scoringFirst: true })
+      renderAt('/panel/s1')
+      await signIn(PASSWORD)
+      expect(await screen.findByText(/1 answer is still being scored by the AI/)).toBeInTheDocument()
+      expect(screen.getByText('being scored by the AI')).toBeInTheDocument()
+      expect(screen.queryByText('Explains which rows are kept')).not.toBeInTheDocument()
+
+      await vi.advanceTimersByTimeAsync(REFRESH_MS)
+      expect(await screen.findByText('Explains which rows are kept')).toBeInTheDocument()
+      expect(screen.queryByText(/still being scored/)).not.toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('downloads the CV with the sign-in token, under its own file name', async () => {

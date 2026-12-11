@@ -37,8 +37,6 @@ interface RequestOptions {
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000
-// Submitting an answer waits for scoring: up to 2 model calls of 120 s each, plus a margin.
-const ANSWER_TIMEOUT_MS = 300_000
 // Starting the round uploads the CV (up to 2 MB); giving up too early invites a second application.
 const START_TIMEOUT_MS = 120_000
 
@@ -140,8 +138,7 @@ export function getNextQuestion(sessionId: string): Promise<NextQuestionOut> {
 export function submitAnswer(sessionId: string, qid: string, answer: string): Promise<AnswerOut> {
   return request(`/sessions/${encodeURIComponent(sessionId)}/answers`, {
     method: 'POST',
-    body: { qid, answer },
-    timeoutMs: ANSWER_TIMEOUT_MS,
+    body: { qid, answer }, // returns once the masked answer is stored; scoring runs on the server
   })
 }
 

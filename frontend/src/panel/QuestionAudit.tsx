@@ -36,7 +36,9 @@ export function QuestionAudit({ sessionId, question, onHumanScore }: QuestionAud
         </h2>
         <p className="font-mono text-sm text-ink">
           AI question score:{' '}
-          {question.question_score === null ? (
+          {question.scoring ? (
+            <span className="text-ink-muted">being scored by the AI</span>
+          ) : question.question_score === null ? (
             <span className="text-ink-muted">none (left to the panel)</span>
           ) : (
             `${question.question_score} / 5`
@@ -61,7 +63,11 @@ export function QuestionAudit({ sessionId, question, onHumanScore }: QuestionAud
 
         <div className="px-6 py-5">
           <Eyebrow>Rubric</Eyebrow>
-          {question.items.length === 0 ? (
+          {question.scoring ? (
+            <p className="mt-3 text-sm text-ink-muted">
+              The AI is still scoring this answer. Its notes appear here when it is done.
+            </p>
+          ) : question.items.length === 0 ? (
             <p className="mt-3 text-sm text-ink-muted">No rubric items were recorded.</p>
           ) : (
             <ol className="mt-1 divide-y divide-hairline">

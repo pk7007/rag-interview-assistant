@@ -81,6 +81,9 @@ export function PanelSessionsPage() {
                     <td className="px-4 py-3 uppercase">{s.role}</td>
                     <td className="px-4 py-3 font-mono">
                       {s.questions_answered} / {s.num_questions}
+                      {s.questions_scoring > 0 ? (
+                        <span className="block text-xs text-ink-muted">{s.questions_scoring} being scored</span>
+                      ) : null}
                     </td>
                     <td className="px-4 py-3 font-mono">{s.questions_needing_review}</td>
                     <td className="px-4 py-3 font-mono text-xs text-ink-muted">
