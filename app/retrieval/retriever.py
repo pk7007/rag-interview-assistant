@@ -2,8 +2,9 @@
 
 - list_questions(): the live interview's selector uses this metadata filter (role, difficulty,
   not asked before) to choose the next question by rule.
-- search_questions(): semantic search over the bank, measured by `make eval`; the live flow does
-  not use it. Returns only the question text, never the reference answer.
+- search_questions(): search over the bank (vector, hybrid, or hybrid + rerank), measured by
+  `make eval`; the live flow does not use it. Returns only the question text, never the
+  reference answer.
 - get_rubric(): fetch one question's rubric. The returned RetrievedRubric is the "retrieved
   set" that the Phase 2 grounding check validates scores against.
 """
@@ -11,11 +12,13 @@
 from __future__ import annotations
 
 from collections.abc import Collection
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
 
 from app.errors import UnknownQuestionError
 from app.kb.schema import Role
+from app.retrieval.hybrid import Reranker, hybrid_rank
 from app.retrieval.store import KIND_QUESTION, KIND_RUBRIC, VectorStore
 
 
@@ -68,6 +71,21 @@ class RetrievedRubric(BaseModel):
         return frozenset(item.id for item in self.items)
 
 
+SearchMode = Literal["vector", "hybrid", "hybrid_rerank"]
+
+
+def _question_hit(metadata: dict[str, Any], similarity: float | None) -> QuestionHit:
+    meta = _QuestionMeta.model_validate(metadata)
+    return QuestionHit(
+        qid=meta.qid,
+        role=meta.role,
+        topic=meta.topic,
+        difficulty=meta.difficulty,
+        question=meta.question,
+        similarity=similarity,
+    )
+
+
 def search_questions(
     store: VectorStore,
     query: str,
@@ -75,10 +93,18 @@ def search_questions(
     difficulty: int | None = None,
     exclude_ids: Collection[str] = (),
     k: int = 5,
+    mode: SearchMode = "vector",
+    reranker: Reranker | None = None,
 ) -> list[QuestionHit]:
-    """Questions most similar to `query`, best first. Raises ValueError for a bad role/k."""
+    """Questions most relevant to `query`, best first. Raises ValueError for a bad role/k.
+
+    mode "vector": MiniLM similarity only. "hybrid": BM25 + vector, fused by rank (RRF).
+    "hybrid_rerank": hybrid, then `reranker` re-orders the top results (see hybrid.py).
+    """
     if k <= 0:
         raise ValueError("k must be positive")
+    if mode == "hybrid_rerank" and reranker is None:
+        raise ValueError("hybrid_rerank needs a reranker")
     if not query.strip():
         return []
     filters = {
@@ -87,20 +113,20 @@ def search_questions(
         "difficulty": difficulty,
         "qid": {"$nin": sorted(exclude_ids)} if exclude_ids else None,
     }
-    hits = []
-    for h in store.query(query, k=k, filters=filters):
-        meta = _QuestionMeta.model_validate(h.metadata)
-        hits.append(
-            QuestionHit(
-                qid=meta.qid,
-                role=meta.role,
-                topic=meta.topic,
-                difficulty=meta.difficulty,
-                question=meta.question,
-                similarity=h.similarity,
-            )
-        )
-    return hits
+    if mode == "vector":
+        return [_question_hit(h.metadata, h.similarity) for h in store.query(query, k, filters)]
+
+    # Hybrid: rank every question in scope (the bank is small), keep the best k.
+    records = {r.id: r for r in store.get(filters)}
+    vector_hits = store.query(query, k=len(records), filters=filters)
+    similarity = {h.id: h.similarity for h in vector_hits}
+    ranked = hybrid_rank(
+        query,
+        {doc_id: r.text for doc_id, r in records.items()},
+        [h.id for h in vector_hits],
+        reranker if mode == "hybrid_rerank" else None,
+    )
+    return [_question_hit(records[i].metadata, similarity.get(i)) for i in ranked[:k]]
 
 
 def _role_filter(role: Role | str | None) -> str | None:

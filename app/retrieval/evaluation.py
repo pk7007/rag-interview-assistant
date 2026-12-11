@@ -18,7 +18,8 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 
 from app.errors import GoldenSetError
-from app.retrieval.retriever import search_questions
+from app.retrieval.hybrid import Reranker
+from app.retrieval.retriever import SearchMode, search_questions
 from app.retrieval.store import VectorStore
 
 TOP_K = 5
@@ -82,8 +83,19 @@ class EvalReport:
     by_role: dict[str, Metrics]
 
 
-def evaluate(store: VectorStore, golden: Sequence[GoldenItem]) -> EvalReport:
-    rankings = [[h.qid for h in search_questions(store, g.query, k=RANK_DEPTH)] for g in golden]
+def evaluate(
+    store: VectorStore,
+    golden: Sequence[GoldenItem],
+    mode: SearchMode = "vector",
+    reranker: Reranker | None = None,
+) -> EvalReport:
+    rankings = [
+        [
+            h.qid
+            for h in search_questions(store, g.query, k=RANK_DEPTH, mode=mode, reranker=reranker)
+        ]
+        for g in golden
+    ]
     expected = [g.expected_qid for g in golden]
     by_role: dict[str, Metrics] = {}
     for role in sorted({g.role for g in golden}):

@@ -17,6 +17,7 @@ from app.kb.loader import bank_fingerprint, load_bank
 from app.llm.client import LLMClient, OllamaClient
 from app.masking import Masker, bank_words, get_masker
 from app.retrieval.embedder import SentenceTransformerEmbedder
+from app.retrieval.hybrid import CrossEncoderReranker, Reranker
 from app.retrieval.store import VectorStore
 
 
@@ -70,3 +71,9 @@ def get_llm() -> LLMClient:
 def get_scoring_worker() -> ScoringWorker:
     """The one background scoring thread for this server process."""
     return ScoringWorker()
+
+
+@lru_cache(maxsize=1)
+def get_reranker() -> Reranker:
+    """The cross-encoder that re-orders the top hybrid results (loaded on first search)."""
+    return CrossEncoderReranker(get_settings().rerank_model)

@@ -17,7 +17,8 @@ from app.errors import BeaconError, StaleIndexError
 from app.kb.loader import bank_fingerprint, load_bank
 from app.provenance import git_commit
 from app.retrieval.embedder import SentenceTransformerEmbedder
-from app.retrieval.evaluation import RANK_DEPTH, TOP_K, Metrics, evaluate, load_golden
+from app.retrieval.evaluation import RANK_DEPTH, TOP_K, EvalReport, Metrics, evaluate, load_golden
+from app.retrieval.hybrid import CrossEncoderReranker
 from app.retrieval.store import VectorStore
 
 
@@ -48,15 +49,23 @@ def main() -> int:
                 f"store was built from bank {info.get('bank_sha256')!r}, but "
                 f"{settings.bank_path.name} is {expected_hash!r}. Run `make ingest`."
             )
-        report = evaluate(store, golden)
+        reranker = CrossEncoderReranker(settings.rerank_model)
+        reports: dict[str, EvalReport] = {
+            "vector": evaluate(store, golden, mode="vector"),
+            "hybrid": evaluate(store, golden, mode="hybrid"),
+            "hybrid_rerank": evaluate(store, golden, mode="hybrid_rerank", reranker=reranker),
+        }
     except BeaconError as exc:
         print(f"eval failed: {exc}", file=sys.stderr)
         return 1
 
-    _print_row("overall", report.overall)
-    for role, m in report.by_role.items():
-        _print_row(role, m)
-    print(f"missed in top {TOP_K}: {list(report.overall.misses_at_5) or 'none'}")
+    for mode, rep in reports.items():
+        print(f"== {mode}")
+        _print_row("overall", rep.overall)
+        for role, m in rep.by_role.items():
+            _print_row(role, m)
+        print(f"missed in top {TOP_K}: {list(rep.overall.misses_at_5) or 'none'}")
+    report = reports["vector"]  # the top-level numbers stay the vector baseline
 
     result = {
         "script": "scripts/eval_retrieval.py",
@@ -71,6 +80,14 @@ def main() -> int:
         "rank_depth": RANK_DEPTH,
         "overall": _metrics_json(report.overall),
         "by_role": {role: _metrics_json(m) for role, m in report.by_role.items()},
+        "reranker": settings.rerank_model,
+        "modes": {
+            mode: {
+                "overall": _metrics_json(rep.overall),
+                "by_role": {role: _metrics_json(m) for role, m in rep.by_role.items()},
+            }
+            for mode, rep in reports.items()
+        },
     }
     settings.results_dir.mkdir(parents=True, exist_ok=True)
     out = settings.results_dir / "retrieval.json"

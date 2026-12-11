@@ -19,6 +19,7 @@ class Settings:
     golden_path: Path
     results_dir: Path
     embed_model: str
+    rerank_model: str = "cross-encoder/ms-marco-MiniLM-L6-v2"
     db_path: Path = PROJECT_ROOT / "artifacts" / "beacon.sqlite3"
     cv_dir: Path = PROJECT_ROOT / "artifacts" / "cvs"  # uploaded CVs (gitignored, panel-only)
     colleges_path: Path = PROJECT_ROOT / "data" / "masking" / "colleges.json"
@@ -72,6 +73,7 @@ def get_settings() -> Settings:
         golden_path=PROJECT_ROOT / "data" / "eval" / "retrieval_golden.json",
         results_dir=PROJECT_ROOT / "results",
         embed_model=os.getenv("BEACON_EMBED_MODEL", "sentence-transformers/all-MiniLM-L6-v2"),
+        rerank_model=os.getenv("BEACON_RERANK_MODEL", "cross-encoder/ms-marco-MiniLM-L6-v2"),
         db_path=_project_path("BEACON_DB_PATH", PROJECT_ROOT / "artifacts" / "beacon.sqlite3"),
         ollama_host=_local_llm_host(os.getenv("OLLAMA_HOST", "http://127.0.0.1:11434")),
         ollama_model=os.getenv("OLLAMA_MODEL", "qwen2.5:7b"),
