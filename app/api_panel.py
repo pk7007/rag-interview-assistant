@@ -20,8 +20,9 @@ from sqlmodel import Session
 from app.auth import MAX_PASSWORD_LEN, current_panelist, login, logout
 from app.cv import MEDIA_TYPES
 from app.db import get_db
-from app.deps import get_cv_dir
+from app.deps import get_answer_index, get_cv_dir, get_reranker
 from app.errors import PanelAuthError
+from app.interview.answer_search import AnswerHit, search_answers
 from app.interview.models import Panelist
 from app.interview.panel import (
     SessionSummary,
@@ -30,7 +31,10 @@ from app.interview.panel import (
     session_report,
     stored_cv,
 )
+from app.kb.schema import Role
 from app.report import SessionReport
+from app.retrieval.hybrid import Reranker
+from app.retrieval.store import VectorStore
 
 DbDep = Annotated[Session, Depends(get_db)]
 CvDirDep = Annotated[Path, Depends(get_cv_dir)]
@@ -132,6 +136,30 @@ def sessions(
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[SessionSummary]:
     return list_sessions(db, limit=limit, offset=offset)
+
+
+@router.get("/search/answers")
+def search_answers_route(
+    db: DbDep,
+    panelist: PanelistDep,
+    index: Annotated[VectorStore, Depends(get_answer_index)],
+    reranker: Annotated[Reranker, Depends(get_reranker)],
+    q: Annotated[str, Query(min_length=1, max_length=200)],
+    role: Role | None = None,
+    req_id: Annotated[str | None, Query(max_length=20)] = None,
+    needs_review: bool | None = None,
+) -> list[AnswerHit]:
+    """Answers relevant to `q` (hybrid search + rerank), most relevant first. Ordered by
+    relevance to the search, never by AI score: the panel decides, not the app."""
+    return search_answers(
+        db,
+        index,
+        q,
+        reranker,
+        role=role.value if role else None,
+        req_id=req_id,
+        needs_review=needs_review,
+    )
 
 
 @router.get("/sessions/{session_id}/report")

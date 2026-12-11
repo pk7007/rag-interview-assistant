@@ -138,6 +138,41 @@ class VectorStore:
 
     # ---- write side -----------------------------------------------------------------------
 
+    def ids(self) -> set[str]:
+        """Every record id in the collection (an empty set if it does not exist yet)."""
+        try:
+            return set(self._collection().get(include=[])["ids"])
+        except IndexNotBuiltError:
+            return set()
+
+    def upsert(self, records: Sequence[Record]) -> None:
+        """Add or replace `records`, creating the collection on first use.
+
+        For an index that grows over time (masked answers), unlike `rebuild`, which replaces
+        the whole question bank. The embedder name is still checked, so vectors from two
+        different models are never mixed in one collection.
+        """
+        if not records:
+            return
+        collection = self._client.get_or_create_collection(
+            name=self.collection_name,
+            embedding_function=None,
+            configuration={"hnsw": {"space": "cosine"}},
+            metadata={"embedder": self.embedder.name},
+        )
+        built_with = (collection.metadata or {}).get("embedder", "<missing>")
+        if built_with != self.embedder.name:
+            raise EmbedderMismatchError(
+                f"collection {self.collection_name!r} was built with {built_with!r}, "
+                f"not {self.embedder.name!r}"
+            )
+        collection.upsert(
+            ids=[r.id for r in records],
+            documents=[r.text for r in records],
+            metadatas=[r.metadata for r in records],  # type: ignore[arg-type]
+            embeddings=self.embedder.embed([r.text for r in records]).tolist(),
+        )
+
     def rebuild(self, records: Sequence[Record], bank_hash: str) -> int:
         """Replace the collection with `records`. Returns the number stored.
 

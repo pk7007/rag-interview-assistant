@@ -77,3 +77,12 @@ def get_scoring_worker() -> ScoringWorker:
 def get_reranker() -> Reranker:
     """The cross-encoder that re-orders the top hybrid results (loaded on first search)."""
     return CrossEncoderReranker(get_settings().rerank_model)
+
+
+ANSWERS_COLLECTION = "answers"
+
+
+@lru_cache(maxsize=1)
+def get_answer_index() -> VectorStore:
+    """Vectors of MASKED answers for the panel's answer search (same embedder as the bank)."""
+    return VectorStore(get_settings().chroma_dir, get_store().embedder, ANSWERS_COLLECTION)
