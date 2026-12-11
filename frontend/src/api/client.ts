@@ -166,13 +166,19 @@ export interface AnswerSearch {
   needsReview?: boolean
 }
 
-/** The panel's answer search: hybrid search + rerank over masked answers, by relevance. */
+/** The panel's answer search: hybrid search + rerank over masked answers, by relevance.
+ *  POST, not a query string, so what the panelist types stays out of server access logs. */
 export function searchAnswers(token: string, search: AnswerSearch): Promise<AnswerHit[]> {
-  const params = new URLSearchParams({ q: search.q })
-  if (search.role) params.set('role', search.role)
-  if (search.reqId) params.set('req_id', search.reqId)
-  if (search.needsReview !== undefined) params.set('needs_review', String(search.needsReview))
-  return request(`/search/answers?${params.toString()}`, { token })
+  return request('/search/answers', {
+    method: 'POST',
+    token,
+    body: {
+      q: search.q,
+      role: search.role ?? null,
+      req_id: search.reqId ?? null,
+      needs_review: search.needsReview ?? null,
+    },
+  })
 }
 
 export function getReport(sessionId: string, token: string): Promise<SessionReport> {

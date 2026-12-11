@@ -27,9 +27,10 @@ from app.retrieval.store import Record, VectorStore
 
 SNIPPET_CHARS = 280
 MAX_RESULTS = 50
-# An answer is listed if it contains a search word, or if the cross-encoder scores it above 0
-# (the model judges it more likely relevant than not: its sigmoid is above 0.5). Anything else
-# is left out rather than listed at the bottom, so HR is not shown unrelated answers.
+# An answer is listed if it contains at least half of the search words, or if the cross-encoder
+# scores it above 0. That model returns raw logits (checked: about +4 relevant, -11 unrelated),
+# so 0 means "more likely relevant than not" (sigmoid 0.5). Anything else is left out rather
+# than listed at the bottom, so HR is not shown unrelated answers.
 MIN_RERANK_SCORE = 0.0
 
 
@@ -97,6 +98,7 @@ def search_answers(
             isouter=True,
         )
         .where(col(Turn.masked_answer).is_not(None))
+        .where(col(Turn.masked_answer) != "")
     )
     if role is not None:
         statement = statement.where(col(InterviewSession.role) == role)
@@ -104,6 +106,8 @@ def search_answers(
         statement = statement.where(col(CandidateProfile.req_id) == req_id)
     if needs_review is not None:
         statement = statement.where(col(Turn.needs_human_review) == needs_review)
+        if not needs_review:  # "does not need review" is only known once scoring is done
+            statement = statement.where(col(Turn.status) != TurnStatus.SCORING.value)
     rows = {_doc_id(t.id): (t, s, p) for t, s, p in db.exec(statement)}
     if not rows:
         return []

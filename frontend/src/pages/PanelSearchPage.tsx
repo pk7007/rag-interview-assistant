@@ -69,6 +69,7 @@ export function PanelSearchPage() {
       setHits(rows)
     } catch (err) {
       if (handleAuthError(err, token)) return
+      setHits(null) // old results would look like they belong to this search
       setError(err instanceof ApiError ? err.message : 'The search could not be run.')
     } finally {
       setSearching(false)
@@ -147,7 +148,7 @@ export function PanelSearchPage() {
 
         {error ? <ErrorNotice message={error} tone="panel" /> : null}
         <p role="status" className="text-sm text-ink-muted">
-          {hits === null || searching ? '' : `${hits.length} answer${hits.length === 1 ? '' : 's'} found`}
+          {searching ? 'Searching…' : hits === null ? '' : `${hits.length} answer${hits.length === 1 ? '' : 's'} found`}
         </p>
         {searching ? <Skeleton className="h-40 w-full" /> : null}
         {!searching && hits !== null && hits.length === 0 ? (

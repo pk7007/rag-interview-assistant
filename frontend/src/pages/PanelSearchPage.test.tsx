@@ -50,7 +50,7 @@ function searchBackend(hits: AnswerHit[] = HITS): Call[] {
         },
       }
     }
-    if (call.url.startsWith('/api/search/answers?')) return { body: hits }
+    if (call.url === '/api/search/answers') return { body: hits }
     if (call.url === '/api/sessions') return { body: [] }
     return { status: 404, body: { error: 'not_found', message: 'nope' } }
   })
@@ -73,8 +73,9 @@ describe('Panel answer search', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Search' }))
 
     expect(await screen.findByText('2 answers found')).toBeInTheDocument()
-    const search = calls.find((c) => c.url.startsWith('/api/search/answers?'))
-    expect(search?.url).toBe('/api/search/answers?q=left+join&role=data&needs_review=true')
+    const search = calls.find((c) => c.url === '/api/search/answers')
+    expect(search?.method).toBe('POST') // the query stays out of URLs and access logs
+    expect(search?.body).toEqual({ q: 'left join', role: 'data', req_id: null, needs_review: true })
     expect(search?.headers.Authorization).toBe(`Bearer ${TOKEN}`)
 
     const items = screen.getAllByRole('listitem')

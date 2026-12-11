@@ -148,6 +148,13 @@ class CrossEncoderReranker:
         return [float(s) for s in scores]
 
 
+def _covers_half(query: str, doc: str) -> bool:
+    """True if the document contains at least half of the query's distinct search words."""
+    terms = set(tokenize(query))
+    found = terms & set(tokenize(doc))
+    return 2 * len(found) >= len(terms) > 0
+
+
 def hybrid_rank(
     query: str,
     corpus: Mapping[str, str],
@@ -161,12 +168,13 @@ def hybrid_rank(
     filtered out) are ignored.
 
     With `min_rerank_score`, a result is kept only if the reranker scores it above that OR it
-    contains a search word (a BM25 match), so a search returns what is relevant instead of
-    every document in some order. The keyword rule matters for short searches such as
-    "reference counting", which a question-trained cross-encoder tends to score low."""
+    contains at least half of the search words, so a search returns what is relevant instead
+    of every document in some order. The keyword rule matters for short searches such as
+    "reference counting", which a question-trained cross-encoder tends to score low; "half"
+    stops one common word ("experience") from letting everything through."""
     vector_ids = [doc_id for doc_id in vector_ranking if doc_id in corpus]
     keyword_ids = [doc_id for doc_id, _ in BM25(corpus).rank(query)]
-    keyword_set = set(keyword_ids)
+    keyword_set = {d for d in keyword_ids if _covers_half(query, corpus[d])}
     fused = [doc_id for doc_id, _ in rrf_fuse([vector_ids, keyword_ids])]
     if reranker is None or not fused:
         return fused

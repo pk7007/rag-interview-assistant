@@ -138,33 +138,45 @@ def sessions(
     return list_sessions(db, limit=limit, offset=offset)
 
 
-@router.get("/search/answers")
+class AnswerSearchRequest(BaseModel):
+    """A panel search. Sent as a POST body, not a query string, so what a panelist types (it
+    may be a candidate's name) never lands in the server's access log."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    q: str = Field(min_length=1, max_length=200, pattern=r"\S")  # not only spaces
+    role: Role | None = None
+    req_id: str | None = Field(default=None, max_length=20)
+    needs_review: bool | None = None
+
+
+@router.post("/search/answers")
 def search_answers_route(
+    body: AnswerSearchRequest,
     db: DbDep,
     panelist: PanelistDep,
     index: Annotated[VectorStore, Depends(get_answer_index)],
     reranker: Annotated[Reranker, Depends(get_reranker)],
-    q: Annotated[str, Query(min_length=1, max_length=200)],
-    role: Role | None = None,
-    req_id: Annotated[str | None, Query(max_length=20)] = None,
-    needs_review: bool | None = None,
+    response: Response,
 ) -> list[AnswerHit]:
     """Answers relevant to `q` (hybrid search + rerank), most relevant first. Ordered by
     relevance to the search, never by AI score: the panel decides, not the app."""
+    response.headers["Cache-Control"] = "no-store"  # names and answers: keep out of caches
     return search_answers(
         db,
         index,
-        q,
+        body.q,
         reranker,
-        role=role.value if role else None,
-        req_id=req_id,
-        needs_review=needs_review,
+        role=body.role.value if body.role else None,
+        req_id=body.req_id,
+        needs_review=body.needs_review,
     )
 
 
 @router.get("/sessions/{session_id}/report")
-def report(session_id: str, db: DbDep, panelist: PanelistDep) -> SessionReport:
+def report(session_id: str, db: DbDep, panelist: PanelistDep, response: Response) -> SessionReport:
     # Database only: the report must load even if the index or the LLM is down.
+    response.headers["Cache-Control"] = "no-store"  # personal data: keep out of caches
     return session_report(db, session_id, viewer_id=_id(panelist))
 
 

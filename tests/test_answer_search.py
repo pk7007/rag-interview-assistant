@@ -122,7 +122,7 @@ def search_client(client: TestClient, index: VectorStore) -> Iterator[TestClient
 
 
 def test_search_route_needs_a_sign_in(search_client: TestClient) -> None:
-    assert search_client.get("/search/answers", params={"q": "kafka"}).status_code == 401
+    assert search_client.post("/search/answers", json={"q": "kafka"}).status_code == 401
 
 
 def test_search_route_returns_relevant_answers(
@@ -143,17 +143,40 @@ def test_search_route_returns_relevant_answers(
     qid = search_client.get(f"/sessions/{sid}/next").json()["question"]["qid"]
     search_client.post(f"/sessions/{sid}/answers", json={"qid": qid, "answer": JOINS})
 
-    r = search_client.get("/search/answers", params={"q": "left join null"}, headers=panel)
+    r = search_client.post("/search/answers", json={"q": "left join null"}, headers=panel)
     assert r.status_code == 200, r.text
+    assert r.headers["cache-control"] == "no-store"
     hits = r.json()
     assert hits[0]["session_id"] == sid and hits[0]["candidate_name"] == "Dummyfirst Dummylast"
     assert set(hits[0]) >= {"question_score", "scoring", "needs_human_review", "snippet"}
 
 
-@pytest.mark.parametrize("params", [{"q": ""}, {"q": "x" * 201}, {"q": "kafka", "role": "chef"}])
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"q": ""},
+        {"q": "   "},
+        {"q": "x" * 201},
+        {"q": "kafka", "role": "chef"},
+        {"q": "kafka", "sort": "score"},
+    ],
+)
 def test_search_route_rejects_bad_input(
     search_client: TestClient,
     panel: dict[str, str],  # noqa: F811
     params: dict[str, str],
 ) -> None:
-    assert search_client.get("/search/answers", params=params, headers=panel).status_code == 422
+    assert search_client.post("/search/answers", json=params, headers=panel).status_code == 422
+
+
+def test_does_not_need_review_leaves_out_answers_still_being_scored(
+    db: Session, fake_store: VectorStore, masker: Masker, index: VectorStore
+) -> None:
+    queued: list[int] = []
+    service = InterviewService(db, fake_store, masker, FakeLLMClient([]), schedule=queued.append)
+    session = service.start_session(Role.BACKEND, num_questions=1)
+    turn = service.next_question(session.id)
+    assert turn is not None
+    service.submit_answer(session.id, turn.qid, KAFKA)  # queued, not scored yet
+    assert search_answers(db, index, "kafka", FakeReranker(), needs_review=False) == []
+    assert search_answers(db, index, "kafka", FakeReranker())[0].scoring

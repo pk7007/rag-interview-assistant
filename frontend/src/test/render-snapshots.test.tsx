@@ -45,7 +45,7 @@ it('writes HTML snapshots of every screen', async () => {
     if (call.url === '/api/sessions/s1/next') return { body: { done: false, question: Q } }
     if (call.url === '/api/sessions' && call.method === 'GET') return { body: [{ session_id: 'ed9db3115f2d', role: 'data', status: 'completed', created_at: '2026-12-09T10:00:00Z', num_questions: 2, questions_answered: 1, questions_scoring: 0, questions_needing_review: 1 }] }
     if (call.url.endsWith('/report')) return { body: REPORT }
-    if (call.url.startsWith('/api/search/answers?')) return { body: [{ session_id: 'ed9db3115f2d', candidate_name: 'Dummyfirst Dummylast', job_title: 'Data Engineer', role: 'data', position: 1, question: Q.question, topic: 'sql', snippet: 'I am <PERSON_1>. A window function keeps every row.', question_score: 3.5, scoring: false, needs_human_review: true }] }
+    if (call.url === '/api/search/answers') return { body: [{ session_id: 'ed9db3115f2d', candidate_name: 'Dummyfirst Dummylast', job_title: 'Data Engineer', role: 'data', position: 1, question: Q.question, topic: 'sql', snippet: 'I am <PERSON_1>. A window function keeps every row.', question_score: 3.5, scoring: false, needs_human_review: true }] }
     return { status: 404, body: { error: 'x', message: 'x' } }
   })
   // Candidate portal: list -> details -> form -> prepare, in one render (the form lives in memory)

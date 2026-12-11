@@ -43,7 +43,9 @@ export function ReportPage() {
     let cancelled = false // ignore a reply that arrives after leaving the page
     getReport(sessionId, token)
       .then((r) => {
-        if (!cancelled) setReport(r)
+        if (cancelled) return
+        setReport(r)
+        setError(null) // a later poll succeeded: drop the old error
       })
       .catch((err: unknown) => {
         if (cancelled || handleAuthError(err, token)) return
@@ -54,13 +56,17 @@ export function ReportPage() {
     }
   }, [sessionId, token, handleAuthError, refreshTick])
 
-  // Scores still arriving: check again shortly. Stops once nothing is being scored.
+  // Scores still arriving: check again shortly. The timer starts when a report ARRIVES, so a
+  // slow reply is never cancelled by the next tick. Stops once nothing is being scored.
   const stillScoring = (report?.summary.questions_scoring ?? 0) > 0
   useEffect(() => {
     if (!stillScoring) return
     const timer = window.setTimeout(() => setRefreshTick((t) => t + 1), REFRESH_MS)
     return () => window.clearTimeout(timer)
-  }, [stillScoring, refreshTick])
+  }, [stillScoring, report])
+  const scoringNote = stillScoring
+    ? `${report?.summary.questions_scoring} answer${report?.summary.questions_scoring === 1 ? ' is' : 's are'} still being scored by the AI. This report updates by itself.`
+    : ''
 
   const s = report?.summary
   const stats: Array<[string, string]> = s
@@ -97,6 +103,10 @@ export function ReportPage() {
         </p>
 
         {error ? <ErrorNotice message={error} tone="panel" /> : null}
+        {/* Always in the page, so screen readers announce the note when it first appears */}
+        <p role="status" className="max-w-[80ch] text-sm text-ink empty:hidden">
+          {scoringNote}
+        </p>
         {report === null && error === null ? <Skeleton className="h-64 w-full" /> : null}
 
         {report !== null ? (
@@ -110,11 +120,6 @@ export function ReportPage() {
                 </div>
               ))}
             </dl>
-            <p role="status" className="max-w-[80ch] text-sm text-ink">
-              {stillScoring
-                ? `${report.summary.questions_scoring} answer${report.summary.questions_scoring === 1 ? ' is' : 's are'} still being scored by the AI. This report updates by itself.`
-                : ''}
-            </p>
             <p className="max-w-[80ch] text-sm text-ink-muted">{report.notice}</p>
             {report.questions.length === 0 ? (
               <p className="text-ink-muted">No questions were asked in this session yet.</p>
@@ -124,11 +129,13 @@ export function ReportPage() {
                   key={q.position}
                   sessionId={sessionId}
                   question={q}
-                  onHumanScore={(rubricId, score) =>
+                  onHumanScore={(rubricId, score) => {
                     setReport((current) =>
                       current ? withMyScore(current, rubricId, score, panelist.display_name) : current,
                     )
-                  }
+                    // A poll already on its way predates this score: fetch again so it cannot undo it.
+                    if (stillScoring) setRefreshTick((t) => t + 1)
+                  }}
                 />
               ))
             )}

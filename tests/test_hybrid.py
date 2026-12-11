@@ -129,3 +129,17 @@ def test_min_rerank_score_still_keeps_keyword_matches_the_reranker_scores_low() 
         "partitions", DOCS, ["gil", "mvcc", "kafka"], Harsh(), min_rerank_score=0.0
     )
     assert ranked == ["kafka"]  # contains the search word, so it is kept
+
+
+def test_one_shared_common_word_is_not_enough_to_be_kept() -> None:
+    class Harsh:
+        name = "harsh"
+
+        def score(self, query: str, texts: list[str]) -> list[float]:  # type: ignore[override]
+            return [-1.0] * len(texts)
+
+    # "gil" shares only "thread" (1 of 3 words); "kafka" has "offset" and "partitions" (2 of 3)
+    ranked = hybrid_rank(
+        "thread offset partitions", DOCS, ["gil", "mvcc", "kafka"], Harsh(), min_rerank_score=0.0
+    )
+    assert ranked == ["kafka"]
