@@ -27,6 +27,10 @@ from app.retrieval.store import Record, VectorStore
 
 SNIPPET_CHARS = 280
 MAX_RESULTS = 50
+# An answer is listed if it contains a search word, or if the cross-encoder scores it above 0
+# (the model judges it more likely relevant than not: its sigmoid is above 0.5). Anything else
+# is left out rather than listed at the bottom, so HR is not shown unrelated answers.
+MIN_RERANK_SCORE = 0.0
 
 
 class AnswerHit(BaseModel):
@@ -108,7 +112,14 @@ def search_answers(
     _sync_index(index, turns)
     corpus = {doc_id: t.masked_answer or "" for doc_id, (t, _, _) in rows.items()}
     vector_ids = [h.id for h in index.query(query, k=index.count(), filters={})]
-    ranked = hybrid_rank(query, corpus, vector_ids, reranker)
+    ranked = hybrid_rank(
+        query,
+        corpus,
+        vector_ids,
+        reranker,
+        rerank_top=limit,
+        min_rerank_score=MIN_RERANK_SCORE if reranker is not None else None,
+    )
 
     hits = []
     for doc_id in ranked[:limit]:

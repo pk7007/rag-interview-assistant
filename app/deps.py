@@ -7,6 +7,7 @@ web app.
 
 from __future__ import annotations
 
+import logging
 from functools import lru_cache
 from pathlib import Path
 
@@ -19,6 +20,8 @@ from app.masking import Masker, bank_words, get_masker
 from app.retrieval.embedder import SentenceTransformerEmbedder
 from app.retrieval.hybrid import CrossEncoderReranker, Reranker
 from app.retrieval.store import VectorStore
+
+log = logging.getLogger(__name__)
 
 
 @lru_cache(maxsize=1)
@@ -86,3 +89,19 @@ ANSWERS_COLLECTION = "answers"
 def get_answer_index() -> VectorStore:
     """Vectors of MASKED answers for the panel's answer search (same embedder as the bank)."""
     return VectorStore(get_settings().chroma_dir, get_store().embedder, ANSWERS_COLLECTION)
+
+
+def warm_up() -> None:
+    """Load the masker, the embedder and the reranker before the first request needs them.
+
+    Loading them takes several seconds; without this, the first application or search after a
+    restart is the one that waits. Run in a background thread at startup; a failure here only
+    means the first request loads the model instead, so it is logged and ignored.
+    """
+    try:
+        get_masker_dep().mask("warm up")
+        get_store().embedder.embed(["warm up"])
+        get_reranker().score("warm up", ["warm up"])
+        log.info("models loaded")
+    except Exception as exc:  # e.g. the index is not built yet; requests report that clearly
+        log.warning("warm-up skipped: %s", type(exc).__name__)

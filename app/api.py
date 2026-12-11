@@ -7,6 +7,7 @@ never return scores; the panel routes in app/api_panel.py need a panel sign-in.
 from __future__ import annotations
 
 import logging
+import threading
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
@@ -26,7 +27,7 @@ from app.cv import MAX_CV_BYTES
 
 # Re-exported so tests can override them as app.api.get_db etc. (they are the same functions).
 from app.db import get_db, get_engine
-from app.deps import get_llm, get_masker_dep, get_scoring_worker, get_store
+from app.deps import get_llm, get_masker_dep, get_scoring_worker, get_store, warm_up
 from app.errors import (
     AccountLockedError,
     AnswerMismatchError,
@@ -124,6 +125,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     If the database cannot be opened (e.g. it is outdated), start anyway: every request then
     gets the clear 503 from the error mapping below instead of the server not starting.
     """
+    threading.Thread(target=warm_up, name="warm-up", daemon=True).start()
     worker = get_scoring_worker()
     try:
         engine = get_engine()

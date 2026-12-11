@@ -154,12 +154,19 @@ def hybrid_rank(
     vector_ranking: Sequence[str],
     reranker: Reranker | None = None,
     rerank_top: int = RERANK_TOP,
+    min_rerank_score: float | None = None,
 ) -> list[str]:
     """Ids from `corpus`, best first: BM25 and the vector ranking fused by RRF, then the top
     `rerank_top` re-ordered by `reranker` (if given). Vector ids outside the corpus (e.g.
-    filtered out) are ignored."""
+    filtered out) are ignored.
+
+    With `min_rerank_score`, a result is kept only if the reranker scores it above that OR it
+    contains a search word (a BM25 match), so a search returns what is relevant instead of
+    every document in some order. The keyword rule matters for short searches such as
+    "reference counting", which a question-trained cross-encoder tends to score low."""
     vector_ids = [doc_id for doc_id in vector_ranking if doc_id in corpus]
     keyword_ids = [doc_id for doc_id, _ in BM25(corpus).rank(query)]
+    keyword_set = set(keyword_ids)
     fused = [doc_id for doc_id, _ in rrf_fuse([vector_ids, keyword_ids])]
     if reranker is None or not fused:
         return fused
@@ -167,4 +174,7 @@ def hybrid_rank(
     scores = reranker.score(query, [corpus[doc_id] for doc_id in head])
     # stable: equal rerank scores keep their fused order
     order = sorted(range(len(head)), key=lambda i: (-scores[i], i))
+    if min_rerank_score is not None:
+        kept = [head[i] for i in order if scores[i] > min_rerank_score or head[i] in keyword_set]
+        return kept + [doc_id for doc_id in tail if doc_id in keyword_set]
     return [head[i] for i in order] + tail

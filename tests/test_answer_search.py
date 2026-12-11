@@ -70,6 +70,15 @@ def test_results_follow_relevance_not_the_ai_score(
     assert hits[0].candidate_name == "Dummy Backend"
 
 
+def test_unrelated_answers_are_left_out(
+    db: Session, fake_store: VectorStore, masker: Masker, index: VectorStore
+) -> None:
+    kafka = _interview(db, fake_store, masker, Role.BACKEND, KAFKA, score=3)
+    _interview(db, fake_store, masker, Role.DATA, JOINS, score=4)
+    hits = search_answers(db, index, "kafka partitions", FakeReranker())
+    assert [h.session_id for h in hits] == [kafka]
+
+
 def test_only_masked_answers_are_indexed(
     db: Session, fake_store: VectorStore, masker: Masker, index: VectorStore
 ) -> None:

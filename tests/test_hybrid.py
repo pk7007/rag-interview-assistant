@@ -109,3 +109,23 @@ def test_evaluate_runs_every_mode_on_the_golden_set(fake_store: VectorStore) -> 
         report = evaluate(fake_store, golden, mode=mode, reranker=FakeReranker())  # type: ignore[arg-type]
         assert report.overall.n == len(golden)
         assert 0.0 <= report.overall.mrr <= 1.0
+
+
+def test_min_rerank_score_keeps_only_results_the_reranker_judges_relevant() -> None:
+    ranked = hybrid_rank(
+        "kafka offset", DOCS, ["gil", "mvcc", "kafka"], FakeReranker(), min_rerank_score=0.0
+    )
+    assert ranked == ["kafka"]  # the others share no term, so their score is 0
+
+
+def test_min_rerank_score_still_keeps_keyword_matches_the_reranker_scores_low() -> None:
+    class Harsh:
+        name = "harsh"
+
+        def score(self, query: str, texts: list[str]) -> list[float]:  # type: ignore[override]
+            return [-1.0] * len(texts)  # judges everything irrelevant
+
+    ranked = hybrid_rank(
+        "partitions", DOCS, ["gil", "mvcc", "kafka"], Harsh(), min_rerank_score=0.0
+    )
+    assert ranked == ["kafka"]  # contains the search word, so it is kept
