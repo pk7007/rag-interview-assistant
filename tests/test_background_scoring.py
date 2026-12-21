@@ -22,12 +22,16 @@ from app.db import _engine
 from app.deps import get_cv_dir
 from app.interview import scoring_worker
 from app.interview.models import InterviewSession, Turn, TurnStatus
+from app.interview.panel import save_human_scores
 from app.interview.scoring_worker import ScoringWorker, score_turn, unscored_turn_ids
 from app.interview.service import InterviewService
 from app.kb.schema import Role
 from app.llm.client import FakeLLMClient
 from app.masking import Masker
+from app.report import grounded_items
+from app.retrieval.retriever import get_rubric
 from app.retrieval.store import VectorStore
+from app.scoring.grounding import Status
 from tests.conftest import grounded_reply
 from tests.test_api import PASSWORD, TEST_JOBS, TODAY, _start
 
@@ -166,13 +170,17 @@ def test_difficulty_adapts_from_the_last_finished_score(
     assert stored is not None and stored.current_difficulty == 3
 
 
-def test_worker_marks_review_when_the_store_is_unavailable(
+def test_old_turn_without_snapshot_goes_to_review_when_the_store_is_unavailable(
     db: Session, fake_store: VectorStore, masker: Masker
 ) -> None:
+    """A turn from before rubric snapshots needs the store; if it is down, a person scores
+    it, with the rubric rows rebuilt from the bank."""
     service, queued = _service_with_queue(db, fake_store, masker, FakeLLMClient([]))
     session = service.start_session(Role.DATA, num_questions=1)
     turn = service.next_question(session.id)
     assert turn is not None
+    turn.rubric_json = None  # an older row
+    db.commit()
     service.submit_answer(session.id, turn.qid, "Window functions keep every row.")
 
     def broken_store() -> VectorStore:
@@ -183,9 +191,29 @@ def test_worker_marks_review_when_the_store_is_unavailable(
     db.expire_all()
     stored = db.get(Turn, queued[0])
     assert stored is not None and stored.status == TurnStatus.ANSWERED.value
-    assert (
-        stored.needs_human_review and stored.review_reason == "scoring unavailable; score by hand"
-    )
+    assert grounded_items(stored)
+    assert stored.needs_human_review and stored.review_reason == "scoring error; score by hand"
+
+
+def test_snapshot_lets_scoring_run_while_the_store_is_unavailable(
+    db: Session, fake_store: VectorStore, masker: Masker
+) -> None:
+    """The rubric was saved when the question was asked, so the index is not needed."""
+    service, queued = _service_with_queue(db, fake_store, masker, FakeLLMClient([]))
+    session = service.start_session(Role.DATA, num_questions=1)
+    turn = service.next_question(session.id)
+    assert turn is not None and turn.rubric_json
+    service.submit_answer(session.id, turn.qid, "Window functions keep every row.")
+
+    def broken_store() -> VectorStore:
+        raise AssertionError("the store must not be opened")
+
+    llm = FakeLLMClient([grounded_reply(4)])
+    ScoringWorker(RunNow()).enqueue(db.get_bind(), broken_store, lambda: llm, queued[0])  # type: ignore[arg-type]
+    db.expire_all()
+    stored = db.get(Turn, queued[0])
+    assert stored is not None and stored.status == TurnStatus.ANSWERED.value
+    assert not stored.needs_human_review and stored.question_score is not None
 
 
 def test_scoring_a_turn_twice_does_nothing(
@@ -223,6 +251,7 @@ def test_an_error_while_storing_the_score_still_flags_the_turn(
     db.expire_all()
     stored = db.get(Turn, queued[0])
     assert stored is not None and stored.status == TurnStatus.ANSWERED.value
+    assert grounded_items(stored)
     assert stored.needs_human_review and stored.review_reason == "scoring error; score by hand"
 
 
@@ -239,3 +268,32 @@ def test_a_failed_enqueue_flags_the_answer_instead_of_stranding_it(
     stored = service.submit_answer(session.id, turn.qid, "Window functions keep every row.")
     assert stored.status == TurnStatus.ANSWERED.value
     assert stored.needs_human_review and stored.masked_answer
+
+    items = grounded_items(stored)
+    rubric = get_rubric(fake_store, stored.qid)
+    assert [(i.rubric_id, i.criterion) for i in items] == [
+        (r.id, r.criterion) for r in rubric.items
+    ]
+    assert all(i.status == Status.MISSING and i.score is None for i in items)
+    panelist = create_panelist(db, "panel.manual", "Dummy Reviewer", PASSWORD)
+    assert panelist.id is not None
+    rid = items[0].rubric_id
+    assert save_human_scores(db, session.id, panelist.id, [(rid, 3)]) == {rid: 3}
+
+
+def test_changed_question_cannot_supply_unrelated_manual_criteria(
+    db: Session, fake_store: VectorStore, masker: Masker
+) -> None:
+    service, queued = _service_with_queue(db, fake_store, masker, FakeLLMClient([]))
+    session = service.start_session(Role.DATA, num_questions=1)
+    turn = service.next_question(session.id)
+    assert turn is not None
+    turn.rubric_json = None  # an older row: no snapshot, so the bank is the only source
+    db.commit()
+    service.submit_answer(session.id, turn.qid, "Window functions keep every row.")
+    turn.question = "Earlier wording from a different bank."
+    db.commit()
+    scoring_worker.mark_for_human(db, queued[0], "scoring error; score by hand")
+    assert turn.status == TurnStatus.ANSWERED.value and turn.masked_answer
+    assert turn.needs_human_review and not grounded_items(turn)
+    assert turn.review_reason == "scoring failed; matching rubric unavailable"

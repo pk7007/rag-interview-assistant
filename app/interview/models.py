@@ -58,6 +58,12 @@ class Turn(SQLModel, table=True):
     question_score: float | None = None
     needs_human_review: bool = False
     review_reason: str | None = None
+    # The rubric exactly as retrieved when the question was asked (JSON). Scoring and manual
+    # review use it, so a later bank edit cannot change which rubric this answer is judged by.
+    rubric_json: str | None = None
+    # Bumped by each panel "score again"; a scoring job only stores the result of its own
+    # attempt, so an old job finishing late cannot overwrite a newer one.
+    scoring_attempt: int = 0
     asked_at: datetime = Field(default_factory=_now)
     answered_at: datetime | None = None
 

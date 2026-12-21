@@ -34,6 +34,7 @@ from app.errors import (
     AnswerMismatchError,
     BeaconError,
     ConfigError,
+    CvIntegrityError,
     CvNotFoundError,
     CvTooLargeError,
     CvTypeError,
@@ -85,6 +86,7 @@ _STATUS: list[tuple[type[BeaconError], int, str]] = [
     (CvTooLargeError, 413, "cv_too_large"),
     (CvTypeError, 415, "cv_type"),
     (CvNotFoundError, 404, "cv_not_found"),
+    (CvIntegrityError, 500, "cv_integrity"),
 ]
 
 
@@ -104,9 +106,20 @@ async def _beacon_error_handler(request: Request, exc: Exception) -> JSONRespons
 async def _validation_error_handler(request: Request, exc: Exception) -> JSONResponse:
     # FastAPI's default 422 echoes the submitted values (an answer could contain PII).
     # Report only which fields were wrong.
+    # An unknown key is named by the sender (it could even be a personal detail), so it is
+    # reported as "unexpected field" without its name; declared fields are named.
     errors = exc.errors() if isinstance(exc, RequestValidationError) else []
-    fields = sorted({".".join(str(p) for p in e.get("loc", ())[1:]) or "body" for e in errors})
-    return _error(422, "invalid_request", f"invalid or missing field(s): {', '.join(fields)}")
+    fields = sorted(
+        {
+            ".".join(str(p) for p in e.get("loc", ())[1:]) or "body"
+            for e in errors
+            if e.get("type") != "extra_forbidden"
+        }
+    )
+    parts = [f"invalid or missing field(s): {', '.join(fields)}"] if fields else []
+    if any(e.get("type") == "extra_forbidden" for e in errors):
+        parts.append("unexpected field(s) in the request")
+    return _error(422, "invalid_request", "; ".join(parts) or "invalid request")
 
 
 def _unexpected(exc: Exception) -> JSONResponse:

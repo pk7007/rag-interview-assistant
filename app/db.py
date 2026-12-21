@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from functools import lru_cache
 from pathlib import Path
 
-from sqlalchemy import inspect
+from sqlalchemy import inspect, text
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, SQLModel, create_engine
 
@@ -27,10 +27,30 @@ def _engine(db_path: Path) -> Engine:
     return engine
 
 
+# Columns added to "turn" after the first release. create_all never adds columns, so an older
+# database gets them here (both may be empty: old rows fall back to the bank and attempt 0).
+_TURN_COLUMNS = {
+    "rubric_json": "ALTER TABLE turn ADD COLUMN rubric_json VARCHAR",
+    "scoring_attempt": "ALTER TABLE turn ADD COLUMN scoring_attempt INTEGER NOT NULL DEFAULT 0",
+}
+
+
 def check_schema(engine: Engine) -> None:
-    """create_all adds missing tables but never new columns. A database made before panel
-    logins has a humanscore table without panelist_id; stop with a clear fix instead of
-    failing later with an SQL error."""
+    """create_all adds missing tables but never new columns.
+
+    - turn: add the newer nullable/defaulted columns in place (safe for existing rows).
+    - humanscore without panelist_id (made before panel logins): stop with a clear fix
+      instead of failing later with an SQL error."""
+    inspector = inspect(engine)
+    have = (
+        {c["name"] for c in inspector.get_columns("turn")}
+        if inspector.has_table("turn")
+        else set(_TURN_COLUMNS)
+    )
+    with engine.begin() as conn:
+        for name, ddl in _TURN_COLUMNS.items():
+            if name not in have:
+                conn.execute(text(ddl))
     columns = {c["name"] for c in inspect(engine).get_columns("humanscore")}
     if "panelist_id" not in columns:
         raise OutdatedDatabaseError(

@@ -107,6 +107,10 @@ class CvNotFoundError(BeaconError):
     """This session has no CV on file."""
 
 
+class CvIntegrityError(BeaconError):
+    """The stored CV file no longer matches the size and SHA-256 recorded at upload."""
+
+
 # ---- evaluation -------------------------------------------------------------------------
 
 

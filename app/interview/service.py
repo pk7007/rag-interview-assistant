@@ -31,11 +31,17 @@ from app.interview.models import (
     Turn,
     TurnStatus,
 )
-from app.interview.scoring_worker import Schedule, mark_for_human, score_turn
+from app.interview.scoring_worker import (
+    Schedule,
+    mark_for_human,
+    rubric_snapshot,
+    score_turn,
+)
 from app.interview.selector import pick_next_question
 from app.kb.schema import Role
 from app.llm.client import LLMClient
 from app.masking import Masker
+from app.retrieval.retriever import get_rubric
 from app.retrieval.store import VectorStore
 
 log = logging.getLogger(__name__)
@@ -159,6 +165,7 @@ class InterviewService:
             question=hit.question,
             topic=hit.topic,
             difficulty=hit.difficulty,
+            rubric_json=self._snapshot(hit.qid),
         )
         self.db.add(turn)
         try:
@@ -172,17 +179,46 @@ class InterviewService:
         log.info("session %s asked %s (position %d)", session_id, hit.qid, turn.position)
         return turn
 
-    def _claim(self, turn: Turn) -> None:
-        """Atomically move the turn from ASKED to SCORING, so a second submit gets a 409."""
+    def _snapshot(self, qid: str) -> str | None:
+        """The question's rubric as asked (None if the index cannot give it now; the worker
+        then falls back to the bank, which checks the question text is unchanged)."""
+        try:
+            return rubric_snapshot(get_rubric(self.store, qid))
+        except Exception as exc:
+            log.warning("no rubric snapshot for %s: %s", qid, type(exc).__name__)
+            return None
+
+    def _store_answer(
+        self, turn: Turn, session: InterviewSession, masked_text: str, counts: dict[str, int]
+    ) -> None:
+        """In ONE transaction: move the turn from ASKED to SCORING together with its masked
+        answer (and complete the session after the last question). The UPDATE only matches an
+        ASKED turn, so a second submit gets a 409, and a failed commit leaves the question
+        open to answer again (never a SCORING turn without an answer)."""
         claim = (
             update(Turn)
             .where(col(Turn.id) == turn.id, col(Turn.status) == TurnStatus.ASKED.value)
-            .values(status=TurnStatus.SCORING.value)
+            .values(
+                status=TurnStatus.SCORING.value,
+                masked_answer=masked_text,
+                mask_counts_json=json.dumps(counts),
+                answered_at=datetime.now(UTC),
+            )
         )
-        claimed = self.db.execute(claim).rowcount == 1  # type: ignore[attr-defined]
-        self.db.commit()
-        if not claimed:
-            raise AnswerMismatchError(f"question {turn.qid!r} was already answered")
+        try:
+            claimed = self.db.execute(claim).rowcount == 1  # type: ignore[attr-defined]
+            if not claimed:
+                self.db.rollback()
+                raise AnswerMismatchError(f"question {turn.qid!r} was already answered")
+            if turn.position >= session.num_questions:
+                session.status = SessionStatus.COMPLETED.value
+                self.db.add(session)
+            self.db.commit()
+        except AnswerMismatchError:
+            raise
+        except Exception:
+            self.db.rollback()
+            raise
         self.db.refresh(turn)
 
     def submit_answer(self, session_id: str, qid: str, answer: str) -> Turn:
@@ -196,14 +232,7 @@ class InterviewService:
             raise AnswerMismatchError(f"question {qid!r} is not the open question")
 
         masked = self.masker.mask(answer)  # raises MaskingError -> nothing stored or sent
-        self._claim(turn)  # ASKED -> SCORING, so a second submit gets a 409
-        turn.masked_answer = masked.text
-        turn.mask_counts_json = json.dumps(masked.counts)
-        turn.answered_at = datetime.now(UTC)
-        if turn.position >= session.num_questions:
-            session.status = SessionStatus.COMPLETED.value
-        self.db.add_all([turn, session])
-        self.db.commit()
+        self._store_answer(turn, session, masked.text, masked.counts)
         log.info("session %s received %s; scoring queued", session_id, turn.qid)
 
         if turn.id is None:  # cannot happen for a stored row; keeps the type checker honest
@@ -223,10 +252,11 @@ class InterviewService:
 def release_interrupted_turns(db: Session) -> int:
     """Put SCORING turns that have NO stored answer back to ASKED. Called once at startup.
 
-    Since background scoring, a SCORING turn keeps its masked answer and is queued again at
-    startup (scoring_worker.unscored_turn_ids). A SCORING turn without an answer can only
-    come from a database written before that change; without this the candidate could never
-    answer it (submit only accepts ASKED). Assumes one server process.
+    A SCORING turn keeps its masked answer and is queued again at startup
+    (scoring_worker.unscored_turn_ids). Submit writes the status and the answer in one
+    transaction, so a SCORING turn without an answer only comes from a database written by an
+    older version; without this the candidate could never answer it (submit only accepts
+    ASKED). Assumes one server process.
     """
     result = db.execute(
         update(Turn)

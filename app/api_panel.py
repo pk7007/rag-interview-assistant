@@ -105,8 +105,14 @@ def _panelist_out(p: Panelist) -> PanelistOut:
 
 # ---- routes ---------------------------------------------------------------------------------
 
-auth_router = APIRouter(prefix="/panel", tags=["panel sign-in"])
-router = APIRouter(tags=["panel"])
+
+def _no_store(response: Response) -> None:
+    """Every panel response holds tokens, names or scores: keep all of them out of caches."""
+    response.headers["Cache-Control"] = "no-store"
+
+
+auth_router = APIRouter(prefix="/panel", tags=["panel sign-in"], dependencies=[Depends(_no_store)])
+router = APIRouter(tags=["panel"], dependencies=[Depends(_no_store)])
 
 
 @auth_router.post("/login")

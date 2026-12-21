@@ -23,62 +23,118 @@ from concurrent.futures import Executor, ThreadPoolExecutor
 from datetime import UTC, datetime
 from statistics import mean
 
+from sqlalchemy import update
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, col, select
 
+from app.config import get_settings
 from app.interview.models import InterviewSession, Turn, TurnStatus
 from app.interview.selector import next_difficulty
+from app.kb.loader import load_bank
 from app.llm.client import LLMClient
 from app.masking import MaskedText
-from app.retrieval.retriever import get_rubric
+from app.retrieval.retriever import RetrievedRubric, get_rubric
 from app.retrieval.store import VectorStore
 from app.scoring.grading import grade_answer
+from app.scoring.grounding import GroundedItem, Status
 
 log = logging.getLogger(__name__)
 
 # Called with a turn id once its masked answer is stored. None means "score inline".
 Schedule = Callable[[int], None]
+# The question store, or a function that returns it: a turn with a rubric snapshot is scored
+# without touching the store (so scoring still works while the index is being rebuilt).
+StoreSource = VectorStore | Callable[[], VectorStore]
 
 
-def score_turn(db: Session, store: VectorStore, llm: LLMClient, turn_id: int) -> Turn | None:
+class RubricMismatchError(Exception):
+    """The rubric on hand does not belong to the question this turn asked."""
+
+
+def rubric_snapshot(rubric: RetrievedRubric) -> str:
+    """The rubric as JSON, stored on the turn when the question is asked."""
+    return rubric.model_dump_json()
+
+
+def _rubric_for(turn: Turn, store: StoreSource) -> RetrievedRubric:
+    """The rubric this turn's question was asked with.
+
+    New turns carry a snapshot taken when the question was asked, so a later bank edit can
+    never swap in a different rubric. Older turns (no snapshot) fall back to the store, and
+    only if the bank still has the same question text."""
+    if turn.rubric_json:
+        rubric = RetrievedRubric.model_validate_json(turn.rubric_json)
+        if rubric.qid != turn.qid:
+            raise RubricMismatchError(f"snapshot is for another question (turn {turn.id})")
+        return rubric
+    bank = load_bank(get_settings().bank_path)
+    if not any(q.id == turn.qid and q.question == turn.question for q in bank.questions):
+        raise RubricMismatchError(f"question changed in the bank since turn {turn.id}")
+    return get_rubric(store() if callable(store) else store, turn.qid)
+
+
+def score_turn(db: Session, store: StoreSource, llm: LLMClient, turn_id: int) -> Turn | None:
     """Score one SCORING turn and store the result. Returns None if there is nothing to do
-    (unknown id, or the turn was already scored)."""
+    (unknown id, already scored, or a newer "score again" attempt took over)."""
     turn = db.get(Turn, turn_id)
     if turn is None or turn.status != TurnStatus.SCORING.value or turn.masked_answer is None:
         return None
+    attempt = turn.scoring_attempt
     try:
         counts = json.loads(turn.mask_counts_json or "{}")
         masked = MaskedText(text=turn.masked_answer, counts=counts)
-        rubric = get_rubric(store, turn.qid)
+        rubric = _rubric_for(turn, store)
         graded = grade_answer(llm, turn.question, rubric, masked)
     except Exception as exc:  # never leave a turn in SCORING; a person scores it instead
         log.warning("scoring turn %s failed: %s", turn_id, type(exc).__name__)
-        return _finish(db, turn, items_json="[]", score=None, reason="scoring error; score by hand")
+        return _finish_for_review(db, turn, "scoring error; score by hand", attempt)
 
     # A question score only when every rubric item is grounded. A partial mean would be biased
     # (and would steer the next question's difficulty), so leave it to a human.
     scores = [i.score for i in graded.items if i.score is not None]
     score = round(mean(scores), 2) if graded.fully_grounded and scores else None
     items_json = json.dumps([i.model_dump(mode="json") for i in graded.items])
-    return _finish(db, turn, items_json=items_json, score=score, reason=graded.reason)
+    return _finish(db, turn, items_json, score, graded.reason, attempt)
 
 
 def _finish(
-    db: Session, turn: Turn, items_json: str, score: float | None, reason: str | None
-) -> Turn:
-    turn.grounded_items_json = items_json
-    turn.question_score = score
-    turn.needs_human_review = reason is not None
-    turn.review_reason = reason
-    turn.status = TurnStatus.ANSWERED.value
-    turn.answered_at = turn.answered_at or datetime.now(UTC)
+    db: Session,
+    turn: Turn,
+    items_json: str,
+    score: float | None,
+    reason: str | None,
+    attempt: int,
+) -> Turn | None:
+    """Store the result only if this job still owns the turn: status SCORING and the same
+    attempt number (compare-and-set). A second job for the same attempt, or an old job that
+    finishes after a "score again", changes nothing."""
+    turn_id = turn.id
+    stored = db.execute(
+        update(Turn)
+        .where(
+            col(Turn.id) == turn_id,
+            col(Turn.status) == TurnStatus.SCORING.value,
+            col(Turn.scoring_attempt) == attempt,
+        )
+        .values(
+            grounded_items_json=items_json,
+            question_score=score,
+            needs_human_review=reason is not None,
+            review_reason=reason,
+            status=TurnStatus.ANSWERED.value,
+            answered_at=turn.answered_at or datetime.now(UTC),
+        )
+    ).rowcount  # type: ignore[attr-defined]
+    if stored != 1:
+        db.rollback()
+        log.info("turn %s: result of attempt %s not stored (superseded)", turn_id, attempt)
+        return None
     session = db.get(InterviewSession, turn.session_id)
-    if session is not None:
-        # Adapt difficulty from the latest finished score. With background scoring this lags by
-        # one question: the next question may already have been picked before this score.
+    if session is not None and attempt == 0:
+        # Adapt difficulty from the latest finished score (first scoring only, never on a
+        # later "score again"). With background scoring this lags by one question.
         session.current_difficulty = next_difficulty(session.current_difficulty, score)
         db.add(session)
-    db.add(turn)
     db.commit()
     db.refresh(turn)
     log.info(
@@ -91,11 +147,40 @@ def _finish(
     return turn
 
 
+def _review_items(turn: Turn) -> list[GroundedItem]:
+    """Unscored rubric rows for a person to fill in: from the snapshot, else from the bank
+    (only if the bank still has the same question)."""
+    if turn.rubric_json:
+        rubric = RetrievedRubric.model_validate_json(turn.rubric_json)
+        pairs = [(r.id, r.criterion) for r in rubric.items]
+    else:
+        bank = load_bank(get_settings().bank_path)
+        question = next(
+            q for q in bank.questions if q.id == turn.qid and q.question == turn.question
+        )
+        pairs = [(r.id, r.criterion) for r in question.rubric]
+    return [
+        GroundedItem(rubric_id=rid, criterion=crit, score=None, status=Status.MISSING)
+        for rid, crit in pairs
+    ]
+
+
+def _finish_for_review(db: Session, turn: Turn, reason: str, attempt: int) -> Turn | None:
+    """End the turn without an AI score, with the rubric rows a person needs to score it."""
+    try:
+        items = _review_items(turn)
+    except Exception as exc:  # An unavailable or changed bank must not strand the answer.
+        log.warning("cannot restore rubric for turn %s: %s", turn.id, type(exc).__name__)
+        return _finish(db, turn, "[]", None, "scoring failed; matching rubric unavailable", attempt)
+    items_json = json.dumps([i.model_dump(mode="json") for i in items])
+    return _finish(db, turn, items_json, None, reason, attempt)
+
+
 def mark_for_human(db: Session, turn_id: int, reason: str) -> None:
     """End a SCORING turn without an AI score, so a person scores it (never left stuck)."""
     turn = db.get(Turn, turn_id)
     if turn is not None and turn.status == TurnStatus.SCORING.value:
-        _finish(db, turn, "[]", None, reason)
+        _finish_for_review(db, turn, reason, turn.scoring_attempt)
 
 
 def unscored_turn_ids(db: Session) -> list[int]:
@@ -138,12 +223,13 @@ class ScoringWorker:
         try:
             with Session(engine) as db:
                 try:
-                    store, llm = get_store(), get_llm()
-                except Exception as exc:  # e.g. the index needs rebuilding
+                    llm = get_llm()
+                except Exception as exc:  # e.g. bad model configuration
                     log.warning("cannot score turn %s: %s", turn_id, type(exc).__name__)
                     mark_for_human(db, turn_id, "scoring unavailable; score by hand")
                     return
-                score_turn(db, store, llm, turn_id)
+                # The store is opened only for older turns without a rubric snapshot.
+                score_turn(db, get_store, llm, turn_id)
         except Exception as exc:  # e.g. the database was locked while storing the result
             log.error("scoring worker error on turn %s: %s", turn_id, type(exc).__name__)
             self._give_up(engine, turn_id)
@@ -158,6 +244,7 @@ class ScoringWorker:
             log.error("could not flag turn %s: %s", turn_id, type(exc).__name__)
 
     def shutdown(self) -> None:
-        """Drop queued jobs (they are queued again at the next startup). A job already
-        running finishes first, so stopping the server can wait for one Ollama call."""
+        """Drop queued jobs (they are queued again at the next startup). Returns at once; a
+        job already running carries on, and Python waits for it when the process exits. If
+        it finishes after a newer attempt started, the compare-and-set in _finish drops it."""
         self._executor.shutdown(wait=False, cancel_futures=True)

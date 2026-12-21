@@ -271,6 +271,8 @@ def test_crash_during_scoring_keeps_the_answer_for_a_human(
     session = service.start_session(Role.DATA, num_questions=2)
     turn = service.next_question(session.id)
     assert turn is not None
+    turn.rubric_json = None  # an older row, so the worker asks the (broken) store
+    db.commit()
     monkeypatch.setattr(worker_module, "get_rubric", broken_rubric)
     result = service.submit_answer(session.id, turn.qid, "Window functions keep every row.")
     assert result.status == "answered"

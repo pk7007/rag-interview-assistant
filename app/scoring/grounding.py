@@ -9,6 +9,7 @@ Anything else is flagged with a reason and does not count towards the totals.
 
 from __future__ import annotations
 
+import re
 from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, computed_field
@@ -68,8 +69,14 @@ def normalise(text: str) -> str:
 
 
 def quote_in_answer(quote: str, normalised_answer: str) -> bool:
+    """The quote must appear as whole words: "safe for production" is NOT found in "unsafe
+    for production", which would reverse the meaning. Punctuation inside the quote must match
+    exactly (it can carry meaning in code)."""
     q = normalise(quote)
-    return len(q.split()) >= MIN_QUOTE_WORDS and q in normalised_answer
+    if len(q.split()) < MIN_QUOTE_WORDS:
+        return False
+    pattern = rf"(?<![0-9a-z_]){re.escape(q)}(?![0-9a-z_])"
+    return re.search(pattern, normalised_answer) is not None
 
 
 def check_grounding(

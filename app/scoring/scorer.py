@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 import re
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, ValidationError
 
 from app.errors import LLMUnavailableError
 from app.llm.client import LLMClient
@@ -32,7 +32,8 @@ class RubricScore(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     rubric_id: str
-    score: int = Field(ge=0, le=5)
+    # Strict: "5", 5.0 or true are invalid replies (retried once), not quietly accepted.
+    score: StrictInt = Field(ge=0, le=5)
     evidence_quotes: list[str] = Field(default_factory=list, max_length=5)
     rationale: str = Field(default="", max_length=1000)
 

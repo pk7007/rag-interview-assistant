@@ -6,6 +6,7 @@ working when the model side is down. The API guards every function here with the
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -16,7 +17,12 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlmodel import Session, col, select
 
 from app.cv import cv_path
-from app.errors import CvNotFoundError, InvalidHumanScoreError, SessionNotFoundError
+from app.errors import (
+    CvIntegrityError,
+    CvNotFoundError,
+    InvalidHumanScoreError,
+    SessionNotFoundError,
+)
 from app.interview.models import (
     CandidateCV,
     CandidateProfile,
@@ -117,6 +123,10 @@ def stored_cv(db: Session, cv_dir: Path, session_id: str) -> tuple[CandidateCV, 
     path = cv_path(cv_dir, session_id, record.kind)
     if not path.is_file():
         raise CvNotFoundError("no CV for this session")
+    # Serve only the exact file that was uploaded: a replaced or corrupted file is refused.
+    data = path.read_bytes()
+    if len(data) != record.size or hashlib.sha256(data).hexdigest() != record.sha256:
+        raise CvIntegrityError("the stored CV does not match the uploaded file")
     return record, path
 
 
