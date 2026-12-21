@@ -360,3 +360,18 @@ def test_report_shows_coverage_next_to_agreement() -> None:
     assert (r["compared"], r["ai_item_flagged"], r["coverage"]) == (1, 1, 0.5)
     by_quality = report_by(j, "quality")
     assert by_quality["partial"]["coverage"] == 0.5
+
+
+def test_prompt_version_tracks_both_templates(monkeypatch: pytest.MonkeyPatch) -> None:
+    from string import Template
+
+    from app import prompts
+
+    templates = {"score_system": "rules", "score_user": "question"}
+    monkeypatch.setattr(prompts, "load_prompt", lambda name: Template(templates[name]))
+    original = prompts.scoring_prompt_sha256()
+    assert original == prompts.scoring_prompt_sha256()
+    for name in templates:
+        templates[name] += "!"
+        assert prompts.scoring_prompt_sha256() != original
+        templates[name] = templates[name][:-1]

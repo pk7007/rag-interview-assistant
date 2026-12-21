@@ -22,6 +22,7 @@ from app.deps import get_llm, get_masker_dep, get_store
 from app.errors import BeaconError, StaleIndexError
 from app.kb.loader import bank_fingerprint, load_bank
 from app.kb.schema import Question
+from app.prompts import scoring_prompt_sha256
 from app.provenance import git_commit
 from app.scoring.evaluation import (
     CaseResult,
@@ -119,6 +120,7 @@ def main() -> int:
         "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "git_commit": git_commit(),
         "model": settings.ollama_model,
+        "prompt_sha256": scoring_prompt_sha256(),
         "bank_sha256": bank_hash,
         "answer_set": settings.scoring_answers_path.name,
         "answer_set_sha256": fingerprint(answer_set.model_dump(mode="json")),

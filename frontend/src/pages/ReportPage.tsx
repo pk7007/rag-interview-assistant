@@ -13,6 +13,7 @@ export const PANEL_BANNER = 'AI notes are evidence-grounded suggestions. Human p
 
 // While answers are still being scored in the background, fetch the report again this often.
 export const REFRESH_MS = 10_000
+const MAX_REFRESH_RETRIES = 3
 
 /** Replace the signed-in panelist's own score for one rubric item (others stay as they are). */
 function withMyScore(
@@ -36,35 +37,38 @@ export function ReportPage() {
   const { sessionId = '' } = useParams()
   const { token, panelist, handleAuthError } = usePanel()
   const [report, setReport] = useState<SessionReport | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<{ message: string; retrying: boolean } | null>(null)
   const [refreshTick, setRefreshTick] = useState(0)
 
   useEffect(() => {
     let cancelled = false // ignore a reply that arrives after leaving the page
-    getReport(sessionId, token)
-      .then((r) => {
+    let timer: number | undefined
+    // Schedule only after a reply so two polls never overlap.
+    async function load(failures = 0) {
+      try {
+        const r = await getReport(sessionId, token)
         if (cancelled) return
         setReport(r)
-        setError(null) // a later poll succeeded: drop the old error
-      })
-      .catch((err: unknown) => {
+        setError(null)
+        if (r.summary.questions_scoring > 0) timer = window.setTimeout(load, REFRESH_MS)
+      } catch (err) {
         if (cancelled || handleAuthError(err, token)) return
-        setError(err instanceof ApiError ? err.message : 'The report could not be loaded.')
-      })
+        const transient = err instanceof ApiError && (err.status === 0 || err.status >= 500)
+        const retrying = transient && failures < MAX_REFRESH_RETRIES
+        const message = err instanceof ApiError ? err.message : 'The report could not be loaded.'
+        setError({ message, retrying })
+        if (retrying) timer = window.setTimeout(() => load(failures + 1), REFRESH_MS)
+      }
+    }
+    void load()
     return () => {
       cancelled = true
+      window.clearTimeout(timer)
     }
   }, [sessionId, token, handleAuthError, refreshTick])
 
-  // Scores still arriving: check again shortly. The timer starts when a report ARRIVES, so a
-  // slow reply is never cancelled by the next tick. Stops once nothing is being scored.
   const stillScoring = (report?.summary.questions_scoring ?? 0) > 0
-  useEffect(() => {
-    if (!stillScoring) return
-    const timer = window.setTimeout(() => setRefreshTick((t) => t + 1), REFRESH_MS)
-    return () => window.clearTimeout(timer)
-  }, [stillScoring, report])
-  const scoringNote = stillScoring
+  const scoringNote = stillScoring && !error
     ? `${report?.summary.questions_scoring} answer${report?.summary.questions_scoring === 1 ? ' is' : 's are'} still being scored by the AI. This report updates by itself.`
     : ''
 
@@ -102,7 +106,18 @@ export function ReportPage() {
           {PANEL_BANNER}
         </p>
 
-        {error ? <ErrorNotice message={error} tone="panel" /> : null}
+        {error ? (
+          <>
+            <ErrorNotice message={error.message} tone="panel" />
+            {error.retrying ? (
+              <p role="status">Retrying automatically. Any visible scores may be out of date.</p>
+            ) : (
+              <button className="underline" onClick={() => setRefreshTick((t) => t + 1)}>
+                Reload report
+              </button>
+            )}
+          </>
+        ) : null}
         {/* Always in the page, so screen readers announce the note when it first appears */}
         <p role="status" className="max-w-[80ch] text-sm text-ink empty:hidden">
           {scoringNote}

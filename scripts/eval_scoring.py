@@ -20,6 +20,7 @@ from pydantic import BaseModel, ValidationError
 from app.config import Settings, get_settings
 from app.errors import BeaconError, EvalDataError
 from app.kb.loader import bank_fingerprint, load_bank
+from app.prompts import scoring_prompt_sha256
 from app.provenance import git_commit
 from app.scoring.agreement import join, report, report_by
 from app.scoring.evaluation import CaseResult, fingerprint, grounding_breakdown, load_answer_set
@@ -32,6 +33,7 @@ class ScoringRun(BaseModel):
     generated_at: str
     git_commit: str | None
     model: str
+    prompt_sha256: str | None = None
     bank_sha256: str
     answer_set_sha256: str
     cases: list[CaseResult]
@@ -85,6 +87,10 @@ def main() -> int:
             "generated_at": run.generated_at,
             "git_commit": run.git_commit,
             "model": run.model,
+            "prompt_sha256": run.prompt_sha256,
+            "matches_current_prompt": (
+                run.prompt_sha256 == scoring_prompt_sha256() if run.prompt_sha256 else None
+            ),
         },
         # From the scoring run itself (no human scores needed): what "accepted" is made of.
         "grounding_in_scoring_run": grounding_breakdown(run.cases),

@@ -81,7 +81,7 @@ const SCORING_REPORT: SessionReport = {
 }
 
 function panelBackend(
-  options: { expireAfterLogin?: boolean; cvMissing?: boolean; noCv?: boolean; scoringFirst?: boolean } = {},
+  options: { expireAfterLogin?: boolean; cvMissing?: boolean; noCv?: boolean; scoringFirst?: boolean; failedPolls?: number } = {},
 ) {
   let reportCalls = 0
   return fakeBackend((call) => {
@@ -105,6 +105,9 @@ function panelBackend(
     if (call.url === '/api/sessions/s1/report') {
       reportCalls += 1
       if (options.scoringFirst && reportCalls === 1) return { body: SCORING_REPORT }
+      if (reportCalls <= 1 + (options.failedPolls ?? 0) && options.scoringFirst) {
+        return { status: 503, body: { error: 'busy', message: 'Server busy' } }
+      }
       return { body: options.noCv ? { ...REPORT, candidate: { ...REPORT.candidate, cv: null } } : REPORT }
     }
     if (call.url === '/api/sessions/s1/cv') {
@@ -239,6 +242,32 @@ describe('Panel report', () => {
       await vi.advanceTimersByTimeAsync(REFRESH_MS)
       expect(await screen.findByText('Explains which rows are kept')).toBeInTheDocument()
       expect(screen.queryByText(/still being scored/)).not.toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it.each([1, 4])('recovers after %i failed report polls with bounded retries', async (failedPolls) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const calls = panelBackend({ scoringFirst: true, failedPolls })
+      renderAt('/panel/s1')
+      await signIn(PASSWORD)
+      await screen.findByText(/1 answer is still being scored by the AI/)
+      for (let i = 0; i < failedPolls; i++) {
+        await vi.advanceTimersByTimeAsync(REFRESH_MS)
+        expect(await screen.findByRole('alert')).toHaveTextContent('Server busy')
+      }
+      if (failedPolls === 4) {
+        const reload = await screen.findByRole('button', { name: 'Reload report' })
+        await vi.advanceTimersByTimeAsync(REFRESH_MS * 2)
+        expect(calls.filter((call) => call.url.endsWith('/report'))).toHaveLength(5)
+        fireEvent.click(reload)
+      } else {
+        await vi.advanceTimersByTimeAsync(REFRESH_MS)
+      }
+      expect(await screen.findByText('Explains which rows are kept')).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     } finally {
       vi.useRealTimers()
     }

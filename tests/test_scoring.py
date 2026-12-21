@@ -11,7 +11,7 @@ from app.errors import LLMUnavailableError
 from app.llm.client import FakeLLMClient
 from app.masking import MaskedText
 from app.retrieval.retriever import RetrievedRubric, RetrievedRubricItem
-from app.scoring.grounding import Status, check_grounding, normalise
+from app.scoring.grounding import MIN_QUOTE_WORDS, Status, check_grounding, normalise
 from app.scoring.scorer import RubricScore, ScoreReply, sanitize_answer, score_answer
 
 RUBRIC = RetrievedRubric(
@@ -55,6 +55,7 @@ def test_valid_reply_first_try() -> None:
     "bad",
     [
         "not json at all",
+        _reply(_item("data-sql-001-r1", 4, *(["keeps only matching rows"] * 6))),
         json.dumps({"items": [_item("data-sql-001-r1", 7, "rows")]}),  # score out of range
         json.dumps({"scores": []}),  # wrong shape
     ],
@@ -85,6 +86,17 @@ def test_llm_unreachable_means_human_review_not_crash() -> None:
 def test_scorer_refuses_unmasked_text() -> None:
     with pytest.raises(TypeError):
         score_answer(FakeLLMClient([GOOD]), "Q?", RUBRIC, "raw text")  # type: ignore[arg-type]
+
+
+def test_prompt_matches_grounding_and_schema_limits() -> None:
+    llm = FakeLLMClient([GOOD])
+    score_answer(llm, "Q?", RUBRIC, ANSWER)
+    system = llm.calls[0]["system"]
+    limit = RubricScore.model_json_schema()["properties"]["evidence_quotes"]["maxItems"]
+    assert f"at most {limit} quotes" in system
+    assert f"at least {MIN_QUOTE_WORDS} words" in system
+    assert "each supplied rubric id exactly once" in system
+    assert "Never recommend hiring or rejecting" in system
 
 
 def test_prompt_keeps_answer_inside_delimiters() -> None:

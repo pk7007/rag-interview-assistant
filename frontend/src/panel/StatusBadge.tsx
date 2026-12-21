@@ -11,7 +11,7 @@ const LABELS: Record<GroundingStatus, string> = {
 }
 
 const HELP: Record<GroundingStatus, string> = {
-  accepted: 'The rubric id was retrieved and every quote appears in the answer.',
+  accepted: 'Any quotes match the answer. A zero can pass without quotes. Check whether the evidence supports the score.',
   unknown_rubric_id: 'The AI used a rubric id that was not retrieved for this question.',
   quote_not_found: 'A quoted phrase is not in the masked answer, or is under 3 words.',
   no_evidence: 'A score above 0 was given without any quote.',
