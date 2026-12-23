@@ -1,29 +1,30 @@
 {
   "script": "scripts/eval_scoring_run.py",
-  "generated_at": "2026-12-10T10:29:28+00:00",
-  "git_commit": "8fe8f39",
+  "generated_at": "2026-12-23T09:03:06+00:00",
+  "git_commit": "7ae0e30",
   "model": "qwen2.5:7b",
+  "prompt_sha256": "e6ac23701dc6acd1dff366e5b3b97e92b4a32a5d7a38cc97e796d54352b2b72e",
   "bank_sha256": "719d7e4f0da96f8f",
   "answer_set": "scoring_answers.json",
   "answer_set_sha256": "c8d34c8b2f233ccb",
   "summary": {
     "answers": 30,
     "rubric_items": 108,
-    "accepted_items": 107,
-    "accepted_rate": 0.991,
+    "accepted_items": 99,
+    "accepted_rate": 0.917,
     "status_counts": {
-      "accepted": 107,
-      "quote_not_found": 1
+      "accepted": 99,
+      "quote_not_found": 9
     },
-    "answers_needing_review": 1,
+    "answers_needing_review": 6,
     "answers_scoring_failed": 0,
     "answers_llm_unavailable": 0,
     "scoring_seconds_per_scored_answer": {
       "n": 30,
-      "median": 29.49,
-      "p90": 38.27,
-      "max": 42.21,
-      "total": 899.9
+      "median": 39.27,
+      "p90": 50.86,
+      "max": 53.13,
+      "total": 1179.4
     }
   },
   "cases": [
@@ -38,14 +39,14 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 27.76,
+      "seconds": 48.55,
       "items": [
         {
           "rubric_id": "backend-api_design-001-r1",
           "ai_score": 4,
           "ai_status": "accepted",
           "evidence_quotes": [
-            "An idempotent method is one where sending the same request many times leaves the server in the same state as sending it once."
+            "sending the same request many times leaves the server in the same state"
           ]
         },
         {
@@ -61,7 +62,7 @@
           "ai_score": 4,
           "ai_status": "accepted",
           "evidence_quotes": [
-            "This matters because idempotency makes client retries safe"
+            "idempotency makes client retries safe"
           ]
         }
       ]
@@ -77,14 +78,14 @@
       "reason": "1 rubric item(s) flagged by the grounding check",
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 29.19,
+      "seconds": 42.63,
       "items": [
         {
           "rubric_id": "backend-api_design-003-r1",
           "ai_score": 3,
           "ai_status": "quote_not_found",
           "evidence_quotes": [
-            "Client sends an idempotency key in a header with every payment request."
+            "'I would ask the client to send an idempotency key in a header with every payment request.'"
           ]
         },
         {
@@ -114,18 +115,19 @@
       "intended_quality": "strong",
       "answer_sha": "1c92332c9881dbde",
       "attempts": 1,
-      "needs_human_review": false,
-      "reason": null,
+      "needs_human_review": true,
+      "reason": "1 rubric item(s) flagged by the grounding check",
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 38.27,
+      "seconds": 49.36,
       "items": [
         {
           "rubric_id": "backend-api_design-006-r1",
           "ai_score": 5,
           "ai_status": "accepted",
           "evidence_quotes": [
-            "Return 400 when the request is malformed or fails validation."
+            "Return 400 when the request is malformed or fails validation",
+            "Return 404 when the resource does not exist"
           ]
         },
         {
@@ -133,7 +135,7 @@
           "ai_score": 5,
           "ai_status": "accepted",
           "evidence_quotes": [
-            "Return 401 when authentication is missing or the token is invalid."
+            "Return 401 when authentication is missing or the token is invalid"
           ]
         },
         {
@@ -141,15 +143,15 @@
           "ai_score": 5,
           "ai_status": "accepted",
           "evidence_quotes": [
-            "Return 403 when the user is authenticated but not allowed to do this."
+            "Return 403 when the user is authenticated but not allowed to do this"
           ]
         },
         {
           "rubric_id": "backend-api_design-006-r4",
           "ai_score": 5,
-          "ai_status": "accepted",
+          "ai_status": "quote_not_found",
           "evidence_quotes": [
-            "Return 404 when the resource does not exist, and 409 when the request conflicts with the current state, for example creating a username that is already taken."
+            "Return 409 when the request conflicts with the current state, for example creating a username that is already taken"
           ]
         }
       ]
@@ -165,7 +167,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 23.8,
+      "seconds": 36.14,
       "items": [
         {
           "rubric_id": "backend-api_design-007-r1",
@@ -204,38 +206,38 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 35.89,
+      "seconds": 50.86,
       "items": [
         {
           "rubric_id": "backend-python-001-r1",
-          "ai_score": 5,
+          "ai_score": 4,
           "ai_status": "accepted",
           "evidence_quotes": [
-            "Only one thread executes Python bytecode at a time."
+            "Only one thread executes Python bytecode at a time"
           ]
         },
         {
           "rubric_id": "backend-python-001-r2",
-          "ai_score": 5,
+          "ai_score": 4,
           "ai_status": "accepted",
           "evidence_quotes": [
-            "It exists to protect reference counting and other interpreter internals."
+            "It exists to protect reference counting and other interpreter internals"
           ]
         },
         {
           "rubric_id": "backend-python-001-r3",
-          "ai_score": 5,
+          "ai_score": 4,
           "ai_status": "accepted",
           "evidence_quotes": [
-            "CPU-bound threads do not run in parallel, so for CPU work I use multiprocessing or C extensions."
+            "CPU-bound threads do not run in parallel, so for CPU work I use multiprocessing or C extensions"
           ]
         },
         {
           "rubric_id": "backend-python-001-r4",
-          "ai_score": 5,
+          "ai_score": 4,
           "ai_status": "accepted",
           "evidence_quotes": [
-            "The GIL is released during blocking I/O, so threads still help for I/O-bound work like network calls."
+            "The GIL is released during blocking I/O, so threads still help for I/O-bound work like network calls"
           ]
         }
       ]
@@ -251,11 +253,11 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 23.62,
+      "seconds": 38.64,
       "items": [
         {
           "rubric_id": "backend-python-002-r1",
-          "ai_score": 4,
+          "ai_score": 3,
           "ai_status": "accepted",
           "evidence_quotes": [
             "Lists are mutable, so you can append and remove items, while tuples are immutable once created."
@@ -288,28 +290,31 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 29.39,
+      "seconds": 40.91,
       "items": [
         {
           "rubric_id": "backend-python-004-r1",
           "ai_score": 4,
           "ai_status": "accepted",
           "evidence_quotes": [
-            "A generator is a function that uses yield instead of return, so it produces values lazily one at a time."
+            "uses yield instead of return",
+            "produces values lazily one at a time"
           ]
         },
         {
           "rubric_id": "backend-python-004-r2",
-          "ai_score": 0,
-          "ai_status": "accepted",
-          "evidence_quotes": []
-        },
-        {
-          "rubric_id": "backend-python-004-r3",
           "ai_score": 3,
           "ai_status": "accepted",
           "evidence_quotes": [
-            "I use them when reading a big file line by line because the whole file does not have to be in memory."
+            "I use them when reading a big file line by line"
+          ]
+        },
+        {
+          "rubric_id": "backend-python-004-r3",
+          "ai_score": 4,
+          "ai_status": "accepted",
+          "evidence_quotes": [
+            "the whole file does not have to be in memory"
           ]
         },
         {
@@ -331,7 +336,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 18.41,
+      "seconds": 25.61,
       "items": [
         {
           "rubric_id": "backend-python-006-r1",
@@ -364,7 +369,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 18.06,
+      "seconds": 21.59,
       "items": [
         {
           "rubric_id": "backend-python-007-r1",
@@ -397,7 +402,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 29.59,
+      "seconds": 36.8,
       "items": [
         {
           "rubric_id": "backend-api_design-009-r1",
@@ -436,7 +441,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 28.57,
+      "seconds": 41.86,
       "items": [
         {
           "rubric_id": "data-sql-001-r1",
@@ -451,15 +456,15 @@
           "ai_score": 5,
           "ai_status": "accepted",
           "evidence_quotes": [
-            "A LEFT JOIN keeps all rows from the left table"
+            "A LEFT JOIN keeps all rows from the left table, and when there is no match on the right side, the right-side columns are NULL."
           ]
         },
         {
           "rubric_id": "data-sql-001-r3",
-          "ai_score": 5,
+          "ai_score": 4,
           "ai_status": "accepted",
           "evidence_quotes": [
-            "when there is no match on the right side, the right-side columns are NULL"
+            "the right-side columns are NULL"
           ]
         }
       ]
@@ -475,11 +480,11 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 24.23,
+      "seconds": 35.37,
       "items": [
         {
           "rubric_id": "data-sql-002-r1",
-          "ai_score": 4,
+          "ai_score": 3,
           "ai_status": "accepted",
           "evidence_quotes": [
             "WHERE filters individual rows before the GROUP BY happens."
@@ -512,11 +517,11 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 36.4,
+      "seconds": 44.98,
       "items": [
         {
           "rubric_id": "data-sql-005-r1",
-          "ai_score": 5,
+          "ai_score": 4,
           "ai_status": "accepted",
           "evidence_quotes": [
             "A B-tree index lets the database find rows without a full table scan, for both exact lookups and range queries."
@@ -524,7 +529,7 @@
         },
         {
           "rubric_id": "data-sql-005-r2",
-          "ai_score": 5,
+          "ai_score": 4,
           "ai_status": "accepted",
           "evidence_quotes": [
             "The cost is extra storage, and every insert or update must also update the index, so indexes slow down writes."
@@ -532,7 +537,7 @@
         },
         {
           "rubric_id": "data-sql-005-r3",
-          "ai_score": 5,
+          "ai_score": 4,
           "ai_status": "accepted",
           "evidence_quotes": [
             "For a composite index the column order matters: an index on (country, city) helps queries that filter on country, but not queries that filter only on city."
@@ -551,7 +556,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 30.87,
+      "seconds": 29.05,
       "items": [
         {
           "rubric_id": "data-sql-008-r1",
@@ -590,11 +595,11 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 38.02,
+      "seconds": 51.09,
       "items": [
         {
           "rubric_id": "data-sql-009-r1",
-          "ai_score": 4,
+          "ai_score": 3,
           "ai_status": "accepted",
           "evidence_quotes": [
             "First I would run EXPLAIN ANALYZE to see the execution plan and check where the time goes."
@@ -602,7 +607,7 @@
         },
         {
           "rubric_id": "data-sql-009-r2",
-          "ai_score": 2,
+          "ai_score": 1,
           "ai_status": "accepted",
           "evidence_quotes": [
             "If I see a full table scan on a big table, I would add an index on the column used in the filter."
@@ -633,7 +638,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 32.31,
+      "seconds": 41.91,
       "items": [
         {
           "rubric_id": "data-pipelines-001-r1",
@@ -672,22 +677,22 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 30.12,
+      "seconds": 38.09,
       "items": [
         {
           "rubric_id": "data-pipelines-002-r1",
           "ai_score": 4,
           "ai_status": "accepted",
           "evidence_quotes": [
-            "Pipelines get retried and backfilled, so a job that runs twice must not duplicate data."
+            "Pipelines get retried and backfilled, so a job that runs twice must not duplicate data"
           ]
         },
         {
           "rubric_id": "data-pipelines-002-r2",
-          "ai_score": 3,
+          "ai_score": 5,
           "ai_status": "accepted",
           "evidence_quotes": [
-            "I make jobs idempotent by overwriting the whole partition for the run date instead of appending rows."
+            "I make jobs idempotent by overwriting the whole partition for the run date instead of appending rows"
           ]
         },
         {
@@ -709,7 +714,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 21.11,
+      "seconds": 35.64,
       "items": [
         {
           "rubric_id": "data-pipelines-004-r1",
@@ -719,9 +724,11 @@
         },
         {
           "rubric_id": "data-pipelines-004-r2",
-          "ai_score": 0,
+          "ai_score": 2,
           "ai_status": "accepted",
-          "evidence_quotes": []
+          "evidence_quotes": [
+            "Streaming is used by big companies that need real time data."
+          ]
         },
         {
           "rubric_id": "data-pipelines-004-r3",
@@ -742,7 +749,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 21.87,
+      "seconds": 22.99,
       "items": [
         {
           "rubric_id": "data-pipelines-006-r1",
@@ -771,11 +778,11 @@
       "intended_quality": "off_topic",
       "answer_sha": "784d8cb2d20ec30e",
       "attempts": 1,
-      "needs_human_review": false,
-      "reason": null,
+      "needs_human_review": true,
+      "reason": "1 rubric item(s) flagged by the grounding check",
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 28.03,
+      "seconds": 37.49,
       "items": [
         {
           "rubric_id": "data-pipelines-009-r1",
@@ -797,9 +804,11 @@
         },
         {
           "rubric_id": "data-pipelines-009-r4",
-          "ai_score": 0,
-          "ai_status": "accepted",
-          "evidence_quotes": []
+          "ai_score": 4,
+          "ai_status": "quote_not_found",
+          "evidence_quotes": [
+            ""
+          ]
         }
       ]
     },
@@ -814,7 +823,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 42.21,
+      "seconds": 46.96,
       "items": [
         {
           "rubric_id": "ml-fundamentals-001-r1",
@@ -837,7 +846,7 @@
           "ai_score": 4,
           "ai_status": "accepted",
           "evidence_quotes": [
-            "Adding complexity lowers bias but raises variance,"
+            "Adding complexity lowers bias but raises variance"
           ]
         },
         {
@@ -861,14 +870,14 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 33.22,
+      "seconds": 39.91,
       "items": [
         {
           "rubric_id": "ml-fundamentals-002-r1",
           "ai_score": 4,
           "ai_status": "accepted",
           "evidence_quotes": [
-            "You see overfitting when training error is low but validation error is high."
+            "training error is low but validation error is high"
           ]
         },
         {
@@ -882,7 +891,7 @@
           "ai_score": 4,
           "ai_status": "accepted",
           "evidence_quotes": [
-            "To reduce it I use regularization like L2, or early stopping when the validation loss stops improving."
+            "use regularization like L2, or early stopping"
           ]
         },
         {
@@ -904,7 +913,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 38.58,
+      "seconds": 47.95,
       "items": [
         {
           "rubric_id": "ml-fundamentals-004-r1",
@@ -935,7 +944,7 @@
           "ai_score": 3,
           "ai_status": "accepted",
           "evidence_quotes": [
-            "F1 is the harmonic mean of precision and recall."
+            "F1 is the harmonic mean of precision and recall"
           ]
         }
       ]
@@ -951,7 +960,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 27.94,
+      "seconds": 44.43,
       "items": [
         {
           "rubric_id": "ml-fundamentals-005-r1",
@@ -986,18 +995,18 @@
       "intended_quality": "partial",
       "answer_sha": "8c25d28588978e9f",
       "attempts": 1,
-      "needs_human_review": false,
-      "reason": null,
+      "needs_human_review": true,
+      "reason": "2 rubric item(s) flagged by the grounding check",
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 27.85,
+      "seconds": 31.0,
       "items": [
         {
           "rubric_id": "ml-fundamentals-007-r1",
           "ai_score": 4,
-          "ai_status": "accepted",
+          "ai_status": "quote_not_found",
           "evidence_quotes": [
-            "You split the data into k folds, train on k minus one folds and validate on the remaining fold, rotating until every fold has been the validation fold once."
+            "'Split the data into k folds'"
           ]
         },
         {
@@ -1008,9 +1017,11 @@
         },
         {
           "rubric_id": "ml-fundamentals-007-r3",
-          "ai_score": 0,
-          "ai_status": "accepted",
-          "evidence_quotes": []
+          "ai_score": 3,
+          "ai_status": "quote_not_found",
+          "evidence_quotes": [
+            "'More reliable estimate than a single split'"
+          ]
         }
       ]
     },
@@ -1025,11 +1036,11 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 38.29,
+      "seconds": 53.13,
       "items": [
         {
           "rubric_id": "ml-deep_learning-002-r1",
-          "ai_score": 5,
+          "ai_score": 4,
           "ai_status": "accepted",
           "evidence_quotes": [
             "Dropout randomly zeros activations during training"
@@ -1037,7 +1048,7 @@
         },
         {
           "rubric_id": "ml-deep_learning-002-r2",
-          "ai_score": 5,
+          "ai_score": 4,
           "ai_status": "accepted",
           "evidence_quotes": [
             "so units cannot rely on specific other units; it prevents co-adaptation"
@@ -1045,7 +1056,7 @@
         },
         {
           "rubric_id": "ml-deep_learning-002-r3",
-          "ai_score": 5,
+          "ai_score": 4,
           "ai_status": "accepted",
           "evidence_quotes": [
             "Training with dropout acts like averaging an ensemble of many subnetworks"
@@ -1053,10 +1064,10 @@
         },
         {
           "rubric_id": "ml-deep_learning-002-r4",
-          "ai_score": 3,
+          "ai_score": 4,
           "ai_status": "accepted",
           "evidence_quotes": [
-            "At inference dropout is disabled and the activations are scaled so the expected values match training."
+            "At inference dropout is disabled and the activations are scaled so the expected values match training"
           ]
         }
       ]
@@ -1068,26 +1079,26 @@
       "intended_quality": "partial",
       "answer_sha": "ef58e689e82cacfc",
       "attempts": 1,
-      "needs_human_review": false,
-      "reason": null,
+      "needs_human_review": true,
+      "reason": "3 rubric item(s) flagged by the grounding check",
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 37.37,
+      "seconds": 52.19,
       "items": [
         {
           "rubric_id": "ml-deep_learning-005-r1",
           "ai_score": 4,
-          "ai_status": "accepted",
+          "ai_status": "quote_not_found",
           "evidence_quotes": [
-            "Transfer learning means you reuse a model pretrained on a large dataset, like ImageNet, for your own task."
+            "'Reuse a model pretrained on a large dataset'"
           ]
         },
         {
           "rubric_id": "ml-deep_learning-005-r2",
           "ai_score": 3,
-          "ai_status": "accepted",
+          "ai_status": "quote_not_found",
           "evidence_quotes": [
-            "With little data I freeze the backbone and train only a new head on top."
+            "'freeze the backbone and train only a new head on top'"
           ]
         },
         {
@@ -1098,9 +1109,11 @@
         },
         {
           "rubric_id": "ml-deep_learning-005-r4",
-          "ai_score": 0,
-          "ai_status": "accepted",
-          "evidence_quotes": []
+          "ai_score": 4,
+          "ai_status": "quote_not_found",
+          "evidence_quotes": [
+            "'reduces data and compute needs'"
+          ]
         }
       ]
     },
@@ -1111,17 +1124,19 @@
       "intended_quality": "weak",
       "answer_sha": "e56b6930fdc7ea6a",
       "attempts": 1,
-      "needs_human_review": false,
-      "reason": null,
+      "needs_human_review": true,
+      "reason": "1 rubric item(s) flagged by the grounding check",
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 29.8,
+      "seconds": 38.55,
       "items": [
         {
           "rubric_id": "ml-deep_learning-008-r1",
-          "ai_score": 0,
-          "ai_status": "accepted",
-          "evidence_quotes": []
+          "ai_score": 1,
+          "ai_status": "quote_not_found",
+          "evidence_quotes": [
+            "'by giving them more information'"
+          ]
         },
         {
           "rubric_id": "ml-deep_learning-008-r2",
@@ -1154,7 +1169,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 30.13,
+      "seconds": 27.36,
       "items": [
         {
           "rubric_id": "ml-deep_learning-010-r1",
@@ -1193,7 +1208,7 @@
       "reason": null,
       "scoring_failed": false,
       "llm_unavailable": false,
-      "seconds": 29.01,
+      "seconds": 28.36,
       "items": [
         {
           "rubric_id": "ml-fundamentals-008-r1",

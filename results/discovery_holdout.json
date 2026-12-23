@@ -1,8 +1,17 @@
 {
+  "script": "scripts/eval_discovery.py",
+  "generated_at": "2026-12-23T08:43:05.532448+00:00",
+  "git_commit": "cb574b1",
+  "working_tree_sha256": {
+    "scripts/eval_discovery.py": "b2c2ed8c9c63cc23162c8c230c8b81289f8f6a8fc0dead28378bcb50ae8fca12",
+    "app/interview/discovery.py": "f9c170f0373cb1f6d8f262e055034606e8f99ee984dfa8a044cb7831e5bb7b73",
+    "app/retrieval/hybrid.py": "92207140adc2a4d2a90655af9f083ae3c188b499dbd020c97c2a0281fd0b706a"
+  },
+  "set": "holdout",
   "scope": "Author-written synthetic CV passages. Zero means no matching passage.",
   "embedder": "sentence-transformers/all-MiniLM-L6-v2",
   "reranker": "cross-encoder/ms-marco-MiniLM-L6-v2",
-  "seconds_including_model_load": 0.92,
+  "seconds_including_model_load": 3.38,
   "correct_hits": 8,
   "positive_queries": 11,
   "correct_empty": 5,

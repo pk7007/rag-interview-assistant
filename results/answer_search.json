@@ -1,11 +1,11 @@
 {
   "script": "scripts/eval_answer_search.py",
-  "generated_at": "2026-12-22T05:27:10.387157+00:00",
-  "git_commit": "e0cd6c6",
+  "generated_at": "2026-12-23T08:42:32.056444+00:00",
+  "git_commit": "cb574b1",
   "working_tree_sha256": {
     "scripts/eval_answer_search.py": "33cccef8838fa37ade3819faca73154d471d6442f02ce636d5571013670a4af2",
     "app/interview/answer_search.py": "12b9f6609b9224d863ce0916d4f4f297bce11763cc78a1f725d9110fb48e2de6",
-    "app/retrieval/hybrid.py": "e2d38386cd0b037bd8f1faaeabc809032c85844eb4f14f233f90f613fb629187"
+    "app/retrieval/hybrid.py": "92207140adc2a4d2a90655af9f083ae3c188b499dbd020c97c2a0281fd0b706a"
   },
   "fixture": "answer_search.json",
   "fixture_sha256": "b24a1fa16ef936efe4734034d426ed831ab0c1d44e8d122e90880b676146a81c",
