@@ -26,6 +26,7 @@ from app.errors import BankValidationError, JobClosedError, JobNotFoundError
 from app.kb.schema import QuestionBank, Role
 
 MAX_CONCEPTS = 6  # concepts listed per topic on the suggestions screen
+REQ_ID_PATTERN = r"^REQ-\d{4}$"  # position ids; scripts/panelist.py checks the same shape
 _ACRONYMS = {"sql", "api", "etl", "http", "rest", "ml"}
 
 # Form field rules. No angle brackets or control characters in names: they are shown to the
@@ -64,7 +65,7 @@ class CandidateIn(BaseModel):
 class Job(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    req_id: str = Field(pattern=r"^REQ-\d{4}$")
+    req_id: str = Field(pattern=REQ_ID_PATTERN)
     title: str = Field(min_length=3, max_length=80)
     role: Role
     experience: str = Field(min_length=1, max_length=30)

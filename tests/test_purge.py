@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -31,7 +32,7 @@ from app.interview.models import (
 )
 from app.llm.client import FakeLLMClient
 from app.masking import Masker
-from app.purge import purge_sessions, sessions_older_than
+from app.purge import orphan_ids, purge_sessions, sessions_older_than
 from app.retrieval.embedder import FakeEmbedder
 from app.retrieval.store import Record, VectorStore
 from scripts import purge as purge_cli
@@ -134,12 +135,12 @@ def test_purge_removes_one_application_everywhere_and_survives_a_restart(
     assert before >= 7
 
     with Session(engine) as s:
-        dry = purge_sessions(s, [gone], cv_dir, index, dry_run=True)
+        dry = purge_sessions(s, [gone], cv_dir, index, dry_run=True, skip_open=False)
     assert (dry.sessions, dry.rows, dry.cv_files, dry.answer_vectors) == (1, before, 1, 1)
     assert _rows(engine, gone) == before  # a dry run deletes nothing
 
     with Session(engine) as s:
-        done = purge_sessions(s, [gone], cv_dir, index)
+        done = purge_sessions(s, [gone], cv_dir, index, skip_open=False)
     assert (done.sessions, done.rows, done.cv_files, done.answer_vectors) == (1, before, 1, 1)
     assert done.file_errors == 0
     assert not list(cv_dir.glob(f"{gone}.*"))
@@ -182,6 +183,46 @@ def test_rerun_removes_a_leftover_file_and_unknown_ids_are_harmless(
         counts = purge_sessions(s, ["a" * 32, "../../not-an-id"], cv_dir, None)
     assert (counts.sessions, counts.rows, counts.cv_files) == (0, 0, 1)
     assert not leftover.exists()
+
+
+def test_interview_the_candidate_can_continue_is_skipped_until_its_token_expires(
+    setup: tuple[Path, TestClient, Path],
+) -> None:
+    db_path, client, cv_dir = setup
+    sid = _application(client, _sign_in(client, "panel.p"))  # 1 of 2 answered: still active
+    engine = _engine(db_path)
+    with Session(engine) as s:
+        counts = purge_sessions(s, [sid], cv_dir, None)
+        assert (counts.sessions, counts.skipped_open) == (0, 1)
+        later = datetime.now(UTC) + timedelta(hours=25)  # the 24-hour token has expired
+        counts = purge_sessions(s, [sid], cv_dir, None, now=later)
+    assert (counts.sessions, counts.skipped_open) == (1, 0)
+    assert _rows(engine, sid) == 0
+
+
+def test_orphan_ids_finds_files_and_vectors_without_a_session(
+    setup: tuple[Path, TestClient, Path], tmp_path: Path
+) -> None:
+    db_path, client, cv_dir = setup
+    kept = _application(client, _sign_in(client, "panel.p"))
+    old, young, ghost = "b" * 32, "c" * 32, "d" * 32
+    (cv_dir / f"{old}.pdf").write_bytes(b"%PDF-1.4 dummy")
+    (cv_dir / f"{young}.pdf").write_bytes(b"%PDF-1.4 dummy")
+    index = VectorStore(tmp_path / "answers", FakeEmbedder(), "answers")
+    index.upsert(
+        [
+            Record(id=f"{sid}:1:abc", text="masked answer", metadata={"session": sid})
+            for sid in (kept, ghost)
+        ]
+    )
+    later = datetime.now(UTC) + timedelta(minutes=30)
+    for path in cv_dir.iterdir():  # every file is old except the young one
+        if path.stem != young:
+            stamp = (later - timedelta(hours=2)).timestamp()
+            os.utime(path, (stamp, stamp))
+    with Session(_engine(db_path)) as s:
+        found = orphan_ids(s, cv_dir, index, now=later)
+    assert found == sorted([old, ghost])  # not the live session, not the just-written file
 
 
 def test_older_than_selects_by_creation_date(setup: tuple[Path, TestClient, Path]) -> None:

@@ -48,6 +48,17 @@ def test_application_over_the_limit_is_429_and_stores_nothing(
     assert len(list(cv_dir.glob("*"))) == 1
 
 
+def test_refused_applications_do_not_use_up_the_limit(client: TestClient) -> None:  # noqa: F811
+    app.state.application_budget = ApplicationBudget(limit=1)
+    unknown = _apply(client, {**APPLY_2, "req_id": "REQ-9999"})
+    assert unknown.status_code == 404
+    bad_cv = _apply(client, APPLY_2, ("cv.pdf", b"not a pdf", "application/pdf"))
+    assert bad_cv.status_code == 415
+    ok = _apply(client, APPLY_2)
+    assert ok.status_code == 201  # the one slot was still free
+    assert ok.headers["cache-control"] == "no-store"  # the body carries the token
+
+
 @pytest.mark.parametrize(
     ("raw", "expected"), [("", 20), ("5", 5), ("0", None), ("-1", None), ("many", None)]
 )

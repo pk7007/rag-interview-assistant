@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal, cast
 
-from fastapi import APIRouter, Depends, File, Form, Header, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
@@ -23,7 +23,6 @@ from app.candidate_auth import check_token, issue_token
 from app.cv import MAX_CV_BYTES, check_cv
 from app.db import get_db
 from app.deps import get_llm, get_masker_dep, get_scoring_worker, get_store
-from app.errors import SessionNotFoundError
 from app.interview.models import CandidateProfile, InterviewSession, SessionStatus, Turn
 from app.interview.scoring_worker import Schedule
 from app.interview.service import InterviewService
@@ -185,6 +184,7 @@ router = APIRouter(tags=["candidate"])
 )
 def start_session(
     request: Request,
+    response: Response,
     application: Annotated[
         str,
         Form(
@@ -208,15 +208,18 @@ def start_session(
 ) -> StartOut:
     """Multipart: `application` is the StartSessionRequest JSON, `cv` the CV file.
     Everything is checked before anything is stored, so a bad CV creates no session.
-    Over the server's applications-per-minute limit, nothing is read or stored (429).
+    Only an application that passes those checks counts toward the server's
+    applications-per-minute limit; over it, nothing is stored (429). The limit is per server
+    process, so it assumes one worker, and junk requests are not counted against real ones.
     A replay with the same Idempotency-Key returns the same session with a fresh token, which
     replaces the earlier one (that response never reached the browser)."""
-    request.app.state.application_budget.consume()  # 429 when the server is flooded
+    response.headers["Cache-Control"] = "no-store"  # the body carries the candidate token
     body = _parse_application(application)
     job = jobs.get_open(body.req_id, on)  # unknown -> 404, past apply_before -> 409
     # Read one byte past the limit, so "too big" can be told apart from "exactly 2 MB".
     # (A sync route may use cv.file directly; Starlette closes the upload after the request.)
     checked = check_cv(cv.file.read(MAX_CV_BYTES + 1), cv.filename)  # 413 / 415
+    request.app.state.application_budget.consume()  # 429 when the server is flooded
     profile = CandidateProfile(
         session_id="",  # set by start_session, in the same commit as the session
         req_id=job.req_id,
@@ -232,10 +235,9 @@ def start_session(
         # A UUID is case-insensitive: one key in either case is one application.
         idempotency_key=idempotency_key.lower() if idempotency_key else None,
     )
-    session = db.get(InterviewSession, s.id)
-    if session is None:  # just created or replayed in this request
-        raise SessionNotFoundError(f"no session {s.id!r}")
-    token = issue_token(db, session)
+    # A second small commit: if it fails, the client sees a 5xx and retries; with an
+    # Idempotency-Key (the web app always sends one) the retry gets this same session back.
+    token = issue_token(db, s)  # `db` is the service's session: one per request
     return StartOut(
         session_id=s.id,
         role=Role(s.role),
@@ -245,8 +247,9 @@ def start_session(
     )
 
 
-@router.get("/sessions/{session_id}/next")
-def next_question(session_id: str, _: CandidateDep, service: ServiceDep) -> NextQuestionOut:
+# The token check runs as a route dependency: its value is not needed, only its 404.
+@router.get("/sessions/{session_id}/next", dependencies=[Depends(require_candidate)])
+def next_question(session_id: str, service: ServiceDep) -> NextQuestionOut:
     turn = service.next_question(session_id)
     if turn is None:
         return NextQuestionOut(done=True)
@@ -254,10 +257,8 @@ def next_question(session_id: str, _: CandidateDep, service: ServiceDep) -> Next
     return NextQuestionOut(done=False, question=_question_out(turn, total))
 
 
-@router.post("/sessions/{session_id}/answers")
-def submit_answer(
-    session_id: str, body: AnswerRequest, _: CandidateDep, service: ServiceDep
-) -> AnswerOut:
+@router.post("/sessions/{session_id}/answers", dependencies=[Depends(require_candidate)])
+def submit_answer(session_id: str, body: AnswerRequest, service: ServiceDep) -> AnswerOut:
     turn = service.submit_answer(session_id, body.qid, body.answer)
     complete = service.get_session(session_id).status == SessionStatus.COMPLETED.value
     return AnswerOut(position=turn.position, session_complete=complete)

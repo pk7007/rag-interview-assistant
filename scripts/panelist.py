@@ -21,16 +21,18 @@ import sys
 
 from sqlmodel import Session, col, select
 
+from app.api_jobs import get_jobs
 from app.assignments import assign, list_assignments, unassign
 from app.auth import MIN_PASSWORD_LEN, create_panelist, set_active
 from app.db import get_engine
-from app.errors import BeaconError
+from app.errors import BeaconError, JobNotFoundError
 from app.interview.models import Panelist
+from app.jobs import REQ_ID_PATTERN
 
 
 def _req_id(value: str) -> str:
     value = value.strip().upper()
-    if not re.fullmatch(r"REQ-\d{4}", value):
+    if not re.match(REQ_ID_PATTERN, value):
         raise argparse.ArgumentTypeError("a position id looks like REQ-0001")
     return value
 
@@ -58,6 +60,10 @@ def _list(db: Session) -> None:
 
 def _assign(db: Session, username: str, req_id: str, on: bool) -> None:
     if on:
+        try:
+            get_jobs().get(req_id)
+        except JobNotFoundError:  # a typo, or a position not posted yet: assign, but say so
+            print(f"Warning: {req_id} is not in data/jobs.json")
         changed = assign(db, username, req_id)
         print(f"{username}: {'assigned' if changed else 'already assigned'} {req_id}")
     else:

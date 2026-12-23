@@ -26,10 +26,15 @@ def allowed_req_ids(db: Session, panelist_id: int) -> set[str]:
 
 def require_session_access(db: Session, panelist_id: int, session_id: str) -> None:
     """Raise SessionNotFoundError unless the session's position is assigned to the panelist."""
-    req_id = db.exec(
-        select(CandidateProfile.req_id).where(CandidateProfile.session_id == session_id)
+    # One query: the session's application form joined to this panelist's assignments. No row
+    # means no form (sessions from before the portal) or a position not assigned: both 404.
+    allowed = db.exec(
+        select(CandidateProfile.session_id)
+        .join(PanelAssignment, col(PanelAssignment.req_id) == col(CandidateProfile.req_id))
+        .where(CandidateProfile.session_id == session_id)
+        .where(PanelAssignment.panelist_id == panelist_id)
     ).first()
-    if req_id is None or req_id not in allowed_req_ids(db, panelist_id):
+    if allowed is None:
         raise SessionNotFoundError(f"no session {session_id!r}")
 
 

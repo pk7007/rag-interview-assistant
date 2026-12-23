@@ -6,7 +6,9 @@
 
 Without --yes nothing is deleted: the counts show what would be removed. Output is counts
 only, never names, ids or answer text. Sessions with an answer still being scored are skipped;
-run it again once scoring has finished. See app/purge.py for the order of deletion.
+run it again once scoring has finished. --older-than also skips interviews the candidate can
+still continue (token not yet expired), and sweeps CV files and answer vectors left over from
+an earlier purge. --session deletes a live interview too, as asked. See app/purge.py.
 """
 
 from __future__ import annotations
@@ -20,7 +22,7 @@ from app.config import get_settings
 from app.db import get_engine
 from app.deps import get_answer_index
 from app.errors import BeaconError
-from app.purge import PurgeCounts, purge_sessions, sessions_older_than
+from app.purge import PurgeCounts, orphan_ids, purge_sessions, sessions_older_than
 
 
 def _days(value: str) -> int:
@@ -41,8 +43,13 @@ def _report(counts: PurgeCounts, dry_run: bool) -> None:
     )
     if counts.skipped_scoring:
         print(f"skipped {counts.skipped_scoring} session(s) still being scored; try again later")
+    if counts.skipped_open:
+        print(f"skipped {counts.skipped_open} interview(s) the candidate can still continue")
     if counts.file_errors:
-        print(f"{counts.file_errors} file or vector deletion(s) failed; run the same command again")
+        print(
+            f"{counts.file_errors} file or vector deletion(s) failed; run the same command "
+            "again (--older-than also finds what is left)"
+        )
     if dry_run:
         print("Nothing was deleted. Add --yes to delete.")
 
@@ -56,13 +63,14 @@ def main(argv: list[str]) -> int:
     args = parser.parse_args(argv)
 
     try:
+        cv_dir, index = get_settings().cv_dir, get_answer_index()
         with Session(get_engine()) as db:
             if args.session:
                 ids = [s.strip() for s in args.session]
             else:
-                ids = sessions_older_than(db, args.older_than)
+                ids = sessions_older_than(db, args.older_than) + orphan_ids(db, cv_dir, index)
             counts = purge_sessions(
-                db, ids, get_settings().cv_dir, get_answer_index(), dry_run=not args.yes
+                db, ids, cv_dir, index, dry_run=not args.yes, skip_open=not args.session
             )
     except BeaconError as exc:
         print(f"Error: {type(exc).__name__}", file=sys.stderr)  # no ids or text in the output

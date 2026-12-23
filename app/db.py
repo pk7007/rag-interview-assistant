@@ -29,7 +29,9 @@ def _engine(db_path: Path) -> Engine:
 
 # Columns added after the first release. create_all never adds columns, so an older database
 # gets them here. All may be empty: old turns fall back to the bank and attempt 0, and old
-# sessions have no candidate token, so candidate screens cannot open them (the panel still can).
+# sessions have no candidate token, so candidate screens cannot open them. Sessions without an
+# application form (from before the portal) are shown to no panelist either; `make purge`
+# is the way to remove them.
 _ADDED_COLUMNS = {
     "turn": {
         "rubric_json": "ALTER TABLE turn ADD COLUMN rubric_json VARCHAR",
