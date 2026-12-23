@@ -4,7 +4,8 @@ A CV is a file full of personal data, so it is handled narrowly:
 - only PDF or Word (.docx), up to MAX_CV_BYTES, decided by the file's CONTENT (its first
   bytes), not only by its name, and the name's extension must agree;
 - it is stored under the session id, never under the name the browser sent;
-- it is never parsed, and never sent to the masker, the LLM, the embeddings or the logs.
+- upload does not parse the document. Panel discovery can extract local text separately
+  with app.cv_extract. Treat all extracted content as untrusted personal data.
 """
 
 from __future__ import annotations

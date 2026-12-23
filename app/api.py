@@ -7,7 +7,6 @@ never return scores; the panel routes in app/api_panel.py need a panel sign-in.
 from __future__ import annotations
 
 import logging
-import threading
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
@@ -20,9 +19,11 @@ from sqlalchemy.engine import Engine
 from sqlmodel import Session
 
 from app.api_candidate import router as candidate_router
+from app.api_discovery import router as discovery_router
 from app.api_jobs import router as jobs_router
 from app.api_panel import auth_router
 from app.api_panel import router as panel_router
+from app.api_review import router as review_router
 from app.config import get_settings
 from app.cv import MAX_CV_BYTES
 
@@ -32,6 +33,7 @@ from app.deps import get_llm, get_masker_dep, get_scoring_worker, get_store, war
 from app.errors import (
     AccountLockedError,
     AnswerMismatchError,
+    ApplicationConflictError,
     BeaconError,
     ConfigError,
     CvIntegrityError,
@@ -49,11 +51,16 @@ from app.errors import (
     OutdatedDatabaseError,
     PanelAuthError,
     ReportDataError,
+    ReviewConflictError,
+    ScoringUnavailableError,
+    SearchLimitError,
     SessionNotFoundError,
     UnknownQuestionError,
 )
-from app.interview.scoring_worker import unscored_turn_ids
+from app.interview.scoring_worker import pending_attempts
 from app.interview.service import release_interrupted_turns
+from app.search_limit import SearchBudget
+from app.shortlist import router as shortlist_router
 
 __all__ = ["app", "create_app", "get_db", "get_llm", "get_masker_dep", "get_store"]
 
@@ -72,14 +79,18 @@ _STATUS: list[tuple[type[BeaconError], int, str]] = [
     (JobNotFoundError, 404, "job_not_found"),
     (JobClosedError, 409, "job_closed"),
     (AnswerMismatchError, 409, "answer_mismatch"),
+    (ApplicationConflictError, 409, "application_conflict"),
     (InterviewCompleteError, 409, "interview_complete"),
     (MaskingError, 503, "masking_unavailable"),
     (IndexNotBuiltError, 503, "index_not_built"),
     (EmbedderMismatchError, 503, "index_not_built"),
     (ConfigError, 503, "config_error"),
     (ReportDataError, 500, "report_data_error"),
+    (ReviewConflictError, 409, "review_conflict"),
+    (ScoringUnavailableError, 503, "scoring_unavailable"),
     (OutdatedDatabaseError, 503, "database_outdated"),
     (PanelAuthError, 401, "panel_auth_required"),
+    (SearchLimitError, 429, "search_limit"),
     (LoginFailedError, 401, "login_failed"),
     (AccountLockedError, 423, "account_locked"),
     (InvalidHumanScoreError, 422, "invalid_human_score"),
@@ -140,35 +151,33 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     gets the clear 503 from the error mapping below instead of the server not starting.
     """
     worker = get_scoring_worker()
-    pending: list[int] = []
+    pending: list[tuple[int, int]] = []
     engine: Engine | None = None
     try:
         engine = get_engine()
         with Session(engine) as db:
             release_interrupted_turns(db)
-            pending = unscored_turn_ids(db)
+            pending = pending_attempts(db)
     except BeaconError as exc:
         log.error("startup check skipped: %s", type(exc).__name__)
 
-    def load_then_queue() -> None:
-        # Models first, then the queue: the worker and the warm-up never build them twice.
-        warm_up()
-        if engine is None:
-            return
-        for turn_id in pending:
-            worker.enqueue(engine, get_store, get_llm, turn_id)
-        if pending:
+    try:
+        # Submit in FIFO order before accepting requests. Loading still runs off-thread.
+        worker.enqueue_warm_up(warm_up)
+        if engine is not None and pending:
+            for turn_id, attempt in pending:
+                worker.enqueue(engine, get_store, get_llm, turn_id, attempt=attempt)
             log.info("queued %d answer(s) for scoring after a restart", len(pending))
-
-    threading.Thread(target=load_then_queue, name="startup", daemon=True).start()
-    yield
-    worker.shutdown()
-    get_scoring_worker.cache_clear()  # a later startup in this process gets a fresh worker
+        yield
+    finally:
+        worker.shutdown()
+        get_scoring_worker.cache_clear()
 
 
 def create_app() -> FastAPI:
     load_dotenv()  # reads .env if present (the app may; Claude never opens it)
     app = FastAPI(title="Interview Beacon API", version="0.3.0", lifespan=_lifespan)
+    app.state.search_budget = SearchBudget()
 
     # Catches anything unexpected INSIDE the CORS layer (added below, so it wraps this one).
     # Without it, a crash is answered outside CORS and the browser only sees a CORS error.
@@ -200,7 +209,7 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=list(get_settings().cors_origins),
         allow_methods=["GET", "POST", "PUT"],
-        allow_headers=["Content-Type", "Authorization"],
+        allow_headers=["Content-Type", "Authorization", "Idempotency-Key"],
     )
     app.add_exception_handler(BeaconError, _beacon_error_handler)
     app.add_exception_handler(RequestValidationError, _validation_error_handler)
@@ -213,6 +222,9 @@ def create_app() -> FastAPI:
     app.include_router(jobs_router)  # /jobs, /jobs/{req_id}: open positions, no sign-in
     app.include_router(auth_router)  # /panel/login, /panel/logout, /panel/me
     app.include_router(panel_router)  # /sessions (list), /report, /human-scores: signed in
+    app.include_router(review_router)  # review history and score retry: signed in
+    app.include_router(shortlist_router)
+    app.include_router(discovery_router)
 
     return app
 

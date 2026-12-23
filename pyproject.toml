@@ -9,6 +9,9 @@ description = "Interview Beacon prototype: RAG-based first technical round assis
 requires-python = ">=3.11"
 # Loose ranges here; exact pins live in requirements.txt (installed by `make install`).
 dependencies = [
+    "defusedxml>=0.7.1",
+    "pypdfium2>=5.16,<6",
+    "pywin32>=312; sys_platform == 'win32'",
     "pydantic>=2.7",
     "numpy>=1.26",
     "chromadb>=1.0",

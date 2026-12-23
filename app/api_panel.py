@@ -10,9 +10,9 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Query, Response
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from sqlmodel import Session
@@ -20,9 +20,15 @@ from sqlmodel import Session
 from app.auth import MAX_PASSWORD_LEN, current_panelist, login, logout
 from app.cv import MEDIA_TYPES
 from app.db import get_db
-from app.deps import get_answer_index, get_cv_dir, get_reranker
+from app.deps import (
+    get_answer_index,
+    get_cv_dir,
+    get_masker_dep,
+    get_reranker,
+)
 from app.errors import PanelAuthError
 from app.interview.answer_search import AnswerHit, search_answers
+from app.interview.discovery import remove_placeholders
 from app.interview.models import Panelist
 from app.interview.panel import (
     SessionSummary,
@@ -32,6 +38,7 @@ from app.interview.panel import (
     stored_cv,
 )
 from app.kb.schema import Role
+from app.masking import Masker
 from app.report import SessionReport
 from app.retrieval.hybrid import Reranker
 from app.retrieval.store import VectorStore
@@ -158,20 +165,28 @@ class AnswerSearchRequest(BaseModel):
 
 @router.post("/search/answers")
 def search_answers_route(
+    request: Request,
     body: AnswerSearchRequest,
     db: DbDep,
     panelist: PanelistDep,
     index: Annotated[VectorStore, Depends(get_answer_index)],
     reranker: Annotated[Reranker, Depends(get_reranker)],
+    masker: Annotated[Masker, Depends(get_masker_dep)],
     response: Response,
 ) -> list[AnswerHit]:
     """Answers relevant to `q` (hybrid search + rerank), most relevant first. Ordered by
     relevance to the search, never by AI score: the panel decides, not the app."""
     response.headers["Cache-Control"] = "no-store"  # names and answers: keep out of caches
+    request.app.state.search_budget.consume(_id(panelist))
+    # A placeholder like PERSON_1 would itself match unrelated masked answers. Same helper as
+    # the Compare search, so the two never drift apart if the placeholder format changes.
+    query = remove_placeholders(masker.mask(body.q).text)
+    if not any(c.isalnum() for c in query):
+        return []
     return search_answers(
         db,
         index,
-        body.q,
+        query,
         reranker,
         role=body.role.value if body.role else None,
         req_id=body.req_id,
@@ -188,7 +203,7 @@ def report(session_id: str, db: DbDep, panelist: PanelistDep, response: Response
 
 @router.get(
     "/sessions/{session_id}/cv",
-    response_class=FileResponse,
+    response_class=Response,
     responses={
         200: {
             "description": "The CV file, as an attachment",
@@ -198,17 +213,19 @@ def report(session_id: str, db: DbDep, panelist: PanelistDep, response: Response
         404: {"description": "No CV for this session"},
     },
 )
-def download_cv(
-    session_id: str, db: DbDep, panelist: PanelistDep, cv_dir: CvDirDep
-) -> FileResponse:
+def download_cv(session_id: str, db: DbDep, panelist: PanelistDep, cv_dir: CvDirDep) -> Response:
     """The candidate's CV, as an attachment. nosniff plus the stored type means the browser
     saves it and never runs it; no-store keeps personal data out of shared caches."""
-    record, path = stored_cv(db, cv_dir, session_id)
-    return FileResponse(
-        path,
+    record, data = stored_cv(db, cv_dir, session_id)
+    filename = quote(record.filename, safe="")
+    return Response(
+        data,
         media_type=MEDIA_TYPES[record.kind],
-        filename=record.filename,
-        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"},
+        headers={
+            "Content-Disposition": f"attachment; filename*=utf-8''{filename}",
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+        },
     )
 
 
