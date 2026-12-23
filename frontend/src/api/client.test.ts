@@ -61,7 +61,7 @@ describe('api client', () => {
       status: 409,
       body: { error: 'answer_mismatch', message: "question 'x' is not the open question" },
     }))
-    const err = await submitAnswer('s1', 'x', 'hi').catch((e: unknown) => e)
+    const err = await submitAnswer('s1', 'cand-token', 'x', 'hi').catch((e: unknown) => e)
     expect(err).toBeInstanceOf(ApiError)
     expect(err).toMatchObject({ status: 409, code: 'answer_mismatch' })
   })
@@ -121,7 +121,7 @@ describe('api client', () => {
   it('gives starting the round 2 minutes (CV upload) and every other call 30 s (scoring runs on the server)', async () => {
     const timeout = vi.spyOn(AbortSignal, 'timeout')
     fakeBackend(() => ({ body: { received: true, position: 1, session_complete: false } }))
-    await submitAnswer('s1', 'q', 'an answer')
+    await submitAnswer('s1', 'cand-token', 'q', 'an answer')
     await getReport('s1', 't')
     await startSession('REQ-1004', DUMMY_CANDIDATE, dummyCv())
     expect(timeout.mock.calls.map((c) => c[0])).toEqual([30_000, 30_000, 120_000])

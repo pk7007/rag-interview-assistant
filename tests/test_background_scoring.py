@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, select
 
@@ -35,7 +34,7 @@ from app.retrieval.retriever import get_rubric
 from app.retrieval.store import VectorStore
 from app.scoring.grounding import Status
 from tests.conftest import grounded_reply
-from tests.test_api import PASSWORD, TEST_JOBS, TODAY, _start
+from tests.test_api import PASSWORD, TEST_JOBS, TODAY, _start, candidate_client
 
 
 class RunNow(Executor):
@@ -94,7 +93,7 @@ def test_submit_returns_before_scoring_and_the_panel_sees_it_scoring(
         }
     )
     try:
-        client = TestClient(app)
+        client = candidate_client()
         sid = _start(client, n=2)
         q1 = client.get(f"/sessions/{sid}/next").json()["question"]
         r = client.post(

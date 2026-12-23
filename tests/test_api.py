@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from httpx import Response
+from httpx import Request, Response
 from sqlmodel import Session
 
 from app.api import app, get_db, get_llm, get_masker_dep, get_store
@@ -80,8 +81,37 @@ def client(db: Session, fake_store: VectorStore, masker: Masker) -> Iterator[Tes
     app.dependency_overrides[get_jobs] = lambda: TEST_JOBS
     app.dependency_overrides[today] = lambda: TODAY
     app.dependency_overrides[get_schedule] = lambda: None  # score inline: results are ready
-    yield TestClient(app)
+    yield candidate_client()
     app.dependency_overrides.clear()
+
+
+# Candidate routes: GET /sessions/{id}, GET /sessions/{id}/next, POST /sessions/{id}/answers.
+_CANDIDATE_PATH = re.compile(r"^/sessions/([^/]+)(?:/next|/answers)?$")
+
+
+def candidate_client() -> TestClient:
+    """A TestClient that acts like the browser for candidates: it keeps each new session's
+    candidate token and sends it on that session's candidate routes only. Panel routes keep
+    whatever Authorization header the test passes. Tests of the token itself use a plain
+    TestClient(app)."""
+    tokens: dict[str, str] = {}
+
+    def remember(response: Response) -> None:
+        request = response.request
+        if request.method == "POST" and request.url.path == "/sessions":
+            response.read()
+            if response.status_code == 201:
+                body = response.json()
+                tokens[body["session_id"]] = body["candidate_token"]
+
+    def attach(request: Request) -> None:
+        match = _CANDIDATE_PATH.match(request.url.path)
+        if match and match.group(1) in tokens:
+            request.headers["Authorization"] = f"Bearer {tokens[match.group(1)]}"
+
+    client = TestClient(app)
+    client.event_hooks = {"request": [attach], "response": [remember]}
+    return client
 
 
 def _sign_in(client: TestClient, username: str) -> dict[str, str]:
@@ -214,7 +244,7 @@ def test_application_never_reaches_the_llm(
         }
     )
     try:
-        client = TestClient(app)
+        client = candidate_client()
         sid = _start(client)
         _answer_one(client, sid)
     finally:
@@ -639,7 +669,7 @@ def test_cv_never_reaches_the_llm(db: Session, fake_store: VectorStore, masker: 
         }
     )
     try:
-        client = TestClient(app)
+        client = candidate_client()
         sid = _start(client)
         _answer_one(client, sid)
     finally:

@@ -19,7 +19,9 @@ interface ApplicationState {
   clearDrafts: () => void
   /** The interview already started for this position in this tab, if any (its session id). */
   startedFor: (reqId: string) => string | undefined
-  markStarted: (reqId: string, sessionId: string) => void
+  /** The candidate token for a session started in this tab; gone after a reload. */
+  tokenFor: (sessionId: string) => string | undefined
+  markStarted: (reqId: string, sessionId: string, token: string) => void
 }
 
 const ApplicationContext = createContext<ApplicationState | null>(null)
@@ -35,10 +37,20 @@ export function newRequestKey(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
 
-export function ApplicationProvider({ children }: { children: ReactNode }) {
+/** `initialTokens` is for tests that open an interview directly; the app never passes it. */
+export function ApplicationProvider({
+  children,
+  initialTokens = {},
+}: {
+  children: ReactNode
+  initialTokens?: Record<string, string>
+}) {
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   // Only session ids, no personal details: lets Back lead to "continue", not a second application.
   const [started, setStarted] = useState<Record<string, string>>({})
+  // Candidate tokens by session id, in memory only (like the panel sign-in token). A reload
+  // forgets them, so a reloaded interview cannot continue in that tab.
+  const [tokens, setTokens] = useState<Record<string, string>>(initialTokens)
   const value = useMemo<ApplicationState>(
     () => ({
       draftFor: (reqId) => drafts[reqId],
@@ -54,9 +66,13 @@ export function ApplicationProvider({ children }: { children: ReactNode }) {
       },
       clearDrafts: () => setDrafts({}),
       startedFor: (reqId) => started[reqId],
-      markStarted: (reqId, sessionId) => setStarted((prev) => ({ ...prev, [reqId]: sessionId })),
+      tokenFor: (sessionId) => tokens[sessionId],
+      markStarted: (reqId, sessionId, token) => {
+        setStarted((prev) => ({ ...prev, [reqId]: sessionId }))
+        setTokens((prev) => ({ ...prev, [sessionId]: token }))
+      },
     }),
-    [drafts, started],
+    [drafts, started, tokens],
   )
   return <ApplicationContext.Provider value={value}>{children}</ApplicationContext.Provider>
 }

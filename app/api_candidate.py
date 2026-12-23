@@ -1,8 +1,9 @@
 """Candidate-side HTTP routes: apply (with the CV), get the next question, answer, resume.
 
-None of these need a sign-in; a session is reached only through its unguessable id. They never
-return scores, rubric ids or flags. Module exceptions are raised as they are; app/api.py turns
-them into HTTP responses.
+Applying needs no sign-in and returns a candidate token once (app/candidate_auth.py). Every
+later route needs that token as `Authorization: Bearer <token>`; without a valid one it answers
+404, as for an unknown session. They never return scores, rubric ids or flags. Module
+exceptions are raised as they are; app/api.py turns them into HTTP responses.
 """
 
 from __future__ import annotations
@@ -11,12 +12,14 @@ from typing import Annotated, Literal, cast
 
 from fastapi import APIRouter, Depends, File, Form, Header, UploadFile
 from fastapi.exceptions import RequestValidationError
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 from sqlalchemy.engine import Engine
 from sqlmodel import Session
 
 from app.api_jobs import JobsDep, TodayDep
 from app.api_panel import CvDirDep
+from app.candidate_auth import check_token, issue_token
 from app.cv import MAX_CV_BYTES, check_cv
 from app.db import get_db
 from app.deps import get_llm, get_masker_dep, get_scoring_worker, get_store
@@ -52,6 +55,12 @@ class SessionOut(BaseModel):
     role: Role
     num_questions: int
     status: SessionStatus
+
+
+class StartOut(SessionOut):
+    """Returned once, on applying. The browser keeps the token in memory only."""
+
+    candidate_token: str
 
 
 class QuestionOut(BaseModel):
@@ -114,6 +123,22 @@ def get_service(
 
 ServiceDep = Annotated[InterviewService, Depends(get_service)]
 
+# auto_error=False: a missing header must give our 404, not FastAPI's 403, so it looks the same
+# as a wrong token or an unknown session.
+_bearer = HTTPBearer(auto_error=False)
+
+
+def require_candidate(
+    session_id: str,
+    db: Annotated[Session, Depends(get_db)],
+    creds: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+) -> InterviewSession:
+    """The session named in the path, if the request carries its candidate token."""
+    return check_token(db, session_id, creds.credentials if creds else None)
+
+
+CandidateDep = Annotated[InterviewSession, Depends(require_candidate)]
+
 
 def _parse_application(raw: str) -> StartSessionRequest:
     """The application arrives as a JSON text field next to the CV file. Validate it with the
@@ -128,15 +153,6 @@ def _parse_application(raw: str) -> StartSessionRequest:
                 for e in exc.errors()
             ]
         ) from None
-
-
-def _session_out(db: Session, session_id: str) -> SessionOut:
-    s = db.get(InterviewSession, session_id)
-    if s is None:
-        raise SessionNotFoundError(f"no session {session_id!r}")
-    return SessionOut(
-        session_id=s.id, role=Role(s.role), num_questions=s.num_questions, status=s.status
-    )
 
 
 def _question_out(turn: Turn, total: int) -> QuestionOut:
@@ -180,15 +196,18 @@ def start_session(
     jobs: JobsDep,
     on: TodayDep,
     cv_dir: CvDirDep,
+    db: Annotated[Session, Depends(get_db)],
     idempotency_key: Annotated[
         str | None,
         Header(
             pattern=r"^(?i:[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$"
         ),
     ] = None,
-) -> SessionOut:
+) -> StartOut:
     """Multipart: `application` is the StartSessionRequest JSON, `cv` the CV file.
-    Everything is checked before anything is stored, so a bad CV creates no session."""
+    Everything is checked before anything is stored, so a bad CV creates no session.
+    A replay with the same Idempotency-Key returns the same session with a fresh token, which
+    replaces the earlier one (that response never reached the browser)."""
     body = _parse_application(application)
     job = jobs.get_open(body.req_id, on)  # unknown -> 404, past apply_before -> 409
     # Read one byte past the limit, so "too big" can be told apart from "exactly 2 MB".
@@ -209,13 +228,21 @@ def start_session(
         # A UUID is case-insensitive: one key in either case is one application.
         idempotency_key=idempotency_key.lower() if idempotency_key else None,
     )
-    return SessionOut(
-        session_id=s.id, role=Role(s.role), num_questions=s.num_questions, status=s.status
+    session = db.get(InterviewSession, s.id)
+    if session is None:  # just created or replayed in this request
+        raise SessionNotFoundError(f"no session {s.id!r}")
+    token = issue_token(db, session)
+    return StartOut(
+        session_id=s.id,
+        role=Role(s.role),
+        num_questions=s.num_questions,
+        status=s.status,
+        candidate_token=token,
     )
 
 
 @router.get("/sessions/{session_id}/next")
-def next_question(session_id: str, service: ServiceDep) -> NextQuestionOut:
+def next_question(session_id: str, _: CandidateDep, service: ServiceDep) -> NextQuestionOut:
     turn = service.next_question(session_id)
     if turn is None:
         return NextQuestionOut(done=True)
@@ -224,13 +251,20 @@ def next_question(session_id: str, service: ServiceDep) -> NextQuestionOut:
 
 
 @router.post("/sessions/{session_id}/answers")
-def submit_answer(session_id: str, body: AnswerRequest, service: ServiceDep) -> AnswerOut:
+def submit_answer(
+    session_id: str, body: AnswerRequest, _: CandidateDep, service: ServiceDep
+) -> AnswerOut:
     turn = service.submit_answer(session_id, body.qid, body.answer)
     complete = service.get_session(session_id).status == SessionStatus.COMPLETED.value
     return AnswerOut(position=turn.position, session_complete=complete)
 
 
 @router.get("/sessions/{session_id}")
-def get_session(session_id: str, db: Annotated[Session, Depends(get_db)]) -> SessionOut:
+def get_session(session: CandidateDep) -> SessionOut:
     """Candidate-safe session info (no scores), so the Interview screen can resume."""
-    return _session_out(db, session_id)
+    return SessionOut(
+        session_id=session.id,
+        role=Role(session.role),
+        num_questions=session.num_questions,
+        status=session.status,
+    )

@@ -56,7 +56,7 @@ export function SuggestionsPage() {
     try {
       const session = await startSession(reqId, draft.candidate, draft.cv, draft.requestKey)
       setStarted(true) // same batch as clearDrafts below, so no redirect back to the form
-      markStarted(reqId, session.session_id)
+      markStarted(reqId, session.session_id, session.candidate_token)
       // replace: Back from the interview must not return here and offer a second application.
       navigate(`/interview/${session.session_id}`, { replace: true })
       clearDrafts() // the server has the form and the CV now; do not keep them in the browser

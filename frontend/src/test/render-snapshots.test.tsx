@@ -5,7 +5,7 @@ import { writeFileSync } from 'node:fs'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { it } from 'vitest'
-import { DUMMY_CANDIDATE, dummyCv, fakeBackend, jobsRoute, renderAt } from '@/test/helpers'
+import { DUMMY_CANDIDATE, dummyCv, fakeBackend, jobsRoute, renderAt, renderInterview } from '@/test/helpers'
 
 const OUT = process.env.SNAPSHOT_DIR
 const CSS = process.env.SNAPSHOT_CSS ?? ''
@@ -70,7 +70,7 @@ it('writes HTML snapshots of every screen', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Next' }))
   await screen.findByRole('button', { name: 'Start technical round' })
   save('prepare'); view.unmount()
-  view = renderAt('/interview/s1')
+  view = renderInterview('s1')
   await screen.findByRole('heading', { name: Q.question })
   save('interview'); view.unmount()
   view = renderAt('/panel')

@@ -13,6 +13,7 @@ import type {
   LoginOut,
   NextQuestionOut,
   SessionOut,
+  StartOut,
   SessionReport,
   SessionSummary,
 } from './types'
@@ -148,24 +149,26 @@ export function getJob(reqId: string): Promise<JobDetailOut> {
 }
 
 /** Apply for a position and start its technical round: the form as JSON plus the CV file. */
-export function startSession(reqId: string, candidate: CandidateIn, cv: File, idempotencyKey?: string): Promise<SessionOut> {
+export function startSession(reqId: string, candidate: CandidateIn, cv: File, idempotencyKey?: string): Promise<StartOut> {
   const form = new FormData()
   form.append('application', JSON.stringify({ req_id: reqId, candidate }))
   form.append('cv', cv, cv.name)
   return request('/sessions', { method: 'POST', body: form, timeoutMs: START_TIMEOUT_MS, idempotencyKey })
 }
 
-export function getSession(sessionId: string): Promise<SessionOut> {
-  return request(`/sessions/${encodeURIComponent(sessionId)}`)
+// The candidate routes need the token from startSession (sent as a Bearer header).
+export function getSession(sessionId: string, token: string): Promise<SessionOut> {
+  return request(`/sessions/${encodeURIComponent(sessionId)}`, { token })
 }
 
-export function getNextQuestion(sessionId: string): Promise<NextQuestionOut> {
-  return request(`/sessions/${encodeURIComponent(sessionId)}/next`)
+export function getNextQuestion(sessionId: string, token: string): Promise<NextQuestionOut> {
+  return request(`/sessions/${encodeURIComponent(sessionId)}/next`, { token })
 }
 
-export function submitAnswer(sessionId: string, qid: string, answer: string): Promise<AnswerOut> {
+export function submitAnswer(sessionId: string, token: string, qid: string, answer: string): Promise<AnswerOut> {
   return request(`/sessions/${encodeURIComponent(sessionId)}/answers`, {
     method: 'POST',
+    token,
     body: { qid, answer }, // returns once the masked answer is stored; scoring runs on the server
   })
 }

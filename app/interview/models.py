@@ -37,6 +37,9 @@ class InterviewSession(SQLModel, table=True):
     seed: int  # makes question choice reproducible for this session
     status: str = SessionStatus.ACTIVE.value
     created_at: datetime = Field(default_factory=_now)
+    # Candidate access (app/candidate_auth.py): SHA-256 of the token, never the token itself.
+    candidate_token_hash: str | None = None
+    candidate_token_expires: datetime | None = None
 
 
 class Turn(SQLModel, table=True):

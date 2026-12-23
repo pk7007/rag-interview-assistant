@@ -12,7 +12,13 @@ function portalBackend() {
   return fakeBackend((call: Call) => {
     const jobs = jobsRoute(call)
     if (jobs) return jobs
-    if (call.url === '/api/sessions' && call.method === 'POST') return { status: 201, body: SESSION }
+    if (call.url === '/api/sessions' && call.method === 'POST') {
+      return { status: 201, body: { ...SESSION, candidate_token: 'tok-s9' } }
+    }
+    // The interview routes answer only with the token the application returned.
+    if (call.url.startsWith('/api/sessions/s9') && call.headers.Authorization !== 'Bearer tok-s9') {
+      return { status: 404, body: { error: 'session_not_found', message: 'nope' } }
+    }
     if (call.url === '/api/sessions/s9') return { body: SESSION }
     if (call.url === '/api/sessions/s9/next') return { body: { done: false, question: Q1 } }
     return { status: 404, body: { error: 'not_found', message: 'nope' } }

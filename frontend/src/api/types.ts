@@ -63,6 +63,11 @@ export interface SessionOut {
   status: SessionStatus
 }
 
+/** Returned once on applying. The token opens this interview; keep it in memory only. */
+export interface StartOut extends SessionOut {
+  candidate_token: string
+}
+
 export interface QuestionOut {
   position: number
   total: number

@@ -1,0 +1,55 @@
+"""Candidate access token (P03): the session id alone no longer opens an interview.
+
+Applying returns a random token once. Only its SHA-256 is stored, with an expiry, the same way
+panel sign-in tokens are kept (app/auth.py). The candidate screens send it as
+`Authorization: Bearer <token>`. A missing, wrong or expired token gives the same 404 as an
+unknown session, so a guessed or leaked session id reveals nothing.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import secrets
+from datetime import UTC, datetime, timedelta
+
+from sqlmodel import Session
+
+from app.errors import SessionNotFoundError
+from app.interview.models import InterviewSession
+
+# An interview takes minutes; a day leaves room for a break without keeping access open long.
+TOKEN_TTL = timedelta(hours=24)
+
+
+def _digest(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def issue_token(db: Session, session: InterviewSession, now: datetime | None = None) -> str:
+    """Give the session a new token (replacing any earlier one) and return it once."""
+    token = secrets.token_urlsafe(32)
+    session.candidate_token_hash = _digest(token)
+    session.candidate_token_expires = (now or datetime.now(UTC)) + TOKEN_TTL
+    db.add(session)
+    db.commit()
+    db.refresh(session)
+    return token
+
+
+def check_token(
+    db: Session, session_id: str, token: str | None, now: datetime | None = None
+) -> InterviewSession:
+    """The session, if `token` opens it now; otherwise the unknown-session error (404)."""
+    session = db.get(InterviewSession, session_id)
+    expires = session.candidate_token_expires if session else None
+    if session is None or not token or not session.candidate_token_hash or expires is None:
+        raise SessionNotFoundError("no such interview")
+    if expires.tzinfo is None:  # SQLite returns naive datetimes; they were stored as UTC
+        expires = expires.replace(tzinfo=UTC)
+    # compare_digest: the comparison time does not depend on how much of the hash matches
+    if not hmac.compare_digest(session.candidate_token_hash, _digest(token)):
+        raise SessionNotFoundError("no such interview")
+    if (now or datetime.now(UTC)) >= expires:
+        raise SessionNotFoundError("no such interview")
+    return session

@@ -45,7 +45,10 @@ def test_repeat_and_conflicting_application(
 
     first = apply(key, "Keep this draft")
     assert first.status_code == 201
-    assert apply(key, "Keep this draft").json() == first.json()
+    replay = apply(key, "Keep this draft").json()
+    # Same session; a fresh candidate token replaces the one whose response was lost.
+    assert replay["candidate_token"] != first.json()["candidate_token"]
+    assert {**replay, "candidate_token": ""} == {**first.json(), "candidate_token": ""}
     assert apply(key, "Changed draft").status_code == 409
     assert apply(key, "Keep this draft", DUMMY_PDF[1] + b"changed").status_code == 409
     assert apply("predictable", "Keep this draft").status_code == 422

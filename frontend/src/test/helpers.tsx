@@ -1,7 +1,9 @@
 import { render } from '@testing-library/react'
-import { createMemoryRouter, RouterProvider } from 'react-router'
+import { createMemoryRouter, Outlet, RouterProvider } from 'react-router'
 import { vi } from 'vitest'
 import type { CandidateIn, Job, JobDetailOut } from '@/api/types'
+import { ApplicationProvider } from '@/candidate/application'
+import { InterviewPage } from '@/pages/InterviewPage'
 import { routes } from '@/routes'
 
 /** Two made-up positions for tests. */
@@ -101,5 +103,23 @@ export function fakeBackend(handler: Handler): Call[] {
 /** Render the real route table at `path`. */
 export function renderAt(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] })
+  return render(<RouterProvider router={router} />)
+}
+
+/** Open the interview screen as if this tab had just applied (its token is in memory). */
+export function renderInterview(sessionId: string, token = 'cand-token') {
+  const router = createMemoryRouter(
+    [
+      {
+        element: (
+          <ApplicationProvider initialTokens={{ [sessionId]: token }}>
+            <Outlet />
+          </ApplicationProvider>
+        ),
+        children: [{ path: '/interview/:sessionId', element: <InterviewPage /> }],
+      },
+    ],
+    { initialEntries: [`/interview/${sessionId}`] },
+  )
   return render(<RouterProvider router={router} />)
 }

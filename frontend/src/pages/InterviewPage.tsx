@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useParams } from 'react-router'
 import { ApiError, getNextQuestion, getSession, submitAnswer } from '@/api/client'
 import type { QuestionOut, SessionOut } from '@/api/types'
+import { useApplication } from '@/candidate/application'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { CandidateLayout, Eyebrow } from '@/components/Layout'
 import { Button } from '@/components/ui/button'
@@ -13,14 +14,17 @@ export const MAX_ANSWER_CHARS = 5000 // same limit as the API (app/api_candidate
 const SAVING_NOTICE = 'Saving your answer…'
 const NEAR_LIMIT = 4500
 
-type Phase = 'loading' | 'question' | 'done' | 'failed'
+// 'no-access': this tab has no token for the interview (e.g. after a reload, which clears memory).
+type Phase = 'loading' | 'question' | 'done' | 'failed' | 'no-access'
 
 const ROLE_NAMES = { backend: 'Backend', data: 'Data', ml: 'ML' } as const
 
 /** Interview: one question at a time. Never shows a score, a rubric or a hint. */
 export function InterviewPage() {
   const { sessionId = '' } = useParams()
-  const [phase, setPhase] = useState<Phase>('loading')
+  // The candidate token is kept in memory only; the routes key this page by session id.
+  const token = useApplication().tokenFor(sessionId) ?? ''
+  const [phase, setPhase] = useState<Phase>(token ? 'loading' : 'no-access')
   const [session, setSession] = useState<SessionOut | null>(null)
   const [question, setQuestion] = useState<QuestionOut | null>(null)
   const [answer, setAnswer] = useState('')
@@ -36,18 +40,19 @@ export function InterviewPage() {
   const [loadAttempt, setLoadAttempt] = useState(0) // bumped by "Try again" after a failed load
 
   const loadNext = useCallback(async () => {
-    const next = await getNextQuestion(sessionId)
+    const next = await getNextQuestion(sessionId, token)
     if (next.done || next.question === null) {
       setPhase('done')
       return
     }
     setQuestion(next.question)
     setPhase('question')
-  }, [sessionId])
+  }, [sessionId, token])
 
   useEffect(() => {
+    if (!token) return
     let cancelled = false
-    Promise.all([getSession(sessionId), getNextQuestion(sessionId)])
+    Promise.all([getSession(sessionId, token), getNextQuestion(sessionId, token)])
       .then(([s, next]) => {
         if (cancelled) return
         setSession(s)
@@ -65,7 +70,7 @@ export function InterviewPage() {
     return () => {
       cancelled = true
     }
-  }, [sessionId, loadAttempt])
+  }, [sessionId, token, loadAttempt])
 
   function reload() {
     setError(null)
@@ -118,7 +123,7 @@ export function InterviewPage() {
     setNotice(SAVING_NOTICE) // announced, so nobody waits in silence
     let saved = false
     try {
-      const result = await submitAnswer(sessionId, question.qid, answer)
+      const result = await submitAnswer(sessionId, token, question.qid, answer)
       saved = true
       setAnswer('')
       setNotice(null)
@@ -160,6 +165,23 @@ export function InterviewPage() {
           <Skeleton className="h-4 w-40" />
           <Skeleton className="h-8 w-full" />
           <Skeleton className="h-48 w-full" />
+        </div>
+      </CandidateLayout>
+    )
+  }
+
+  if (phase === 'no-access') {
+    return (
+      <CandidateLayout>
+        <div className="space-y-4">
+          <h1 className="text-[2rem] leading-tight font-semibold text-balance tracking-[-0.01em]">
+            This interview cannot be opened here
+          </h1>
+          <p className="max-w-[60ch] text-ink-muted">
+            For your privacy, an interview continues only in the browser tab where you applied.
+            Answers you already sent are saved. If the tab was closed or reloaded, contact the
+            recruiter for this position.
+          </p>
         </div>
       </CandidateLayout>
     )

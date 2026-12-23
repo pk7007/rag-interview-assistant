@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import { fakeBackend, renderAt, type Call } from '@/test/helpers'
+import { fakeBackend, renderAt, renderInterview, type Call } from '@/test/helpers'
 
 const SESSION = { session_id: 's1', role: 'data', num_questions: 2, status: 'active' }
 const Q1 = { position: 1, total: 2, qid: 'data-sql-001', question: 'What is a LEFT JOIN?', topic: 'sql', difficulty: 2 }
@@ -27,7 +27,7 @@ function interviewBackend(options: { holdAnswers?: Promise<void> } = {}) {
 describe('InterviewPage', () => {
   it('requests a reload warning only while an answer is unsaved', async () => {
     interviewBackend()
-    renderAt('/interview/s1')
+    renderInterview('s1')
     const field = await screen.findByLabelText('Your answer')
     const canLeave = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
     expect(canLeave()).toBe(true)
@@ -40,7 +40,7 @@ describe('InterviewPage', () => {
 
   it('shows the question and its position, with no score anywhere', async () => {
     interviewBackend()
-    renderAt('/interview/s1')
+    renderInterview('s1')
     expect(await screen.findByRole('heading', { name: Q1.question })).toBeInTheDocument()
     expect(screen.getByText(/question 1 of 2/i)).toBeInTheDocument()
     await userEvent.type(screen.getByLabelText('Your answer'), 'Keeps all rows from the left table.')
@@ -53,7 +53,7 @@ describe('InterviewPage', () => {
     let release!: () => void
     const holdAnswers = new Promise<void>((resolve) => (release = resolve))
     const calls = interviewBackend({ holdAnswers })
-    renderAt('/interview/s1')
+    renderInterview('s1')
     await screen.findByRole('heading', { name: Q1.question })
     fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'My answer here.' } })
     const form = screen.getByRole('button', { name: 'Submit answer' }).closest('form')!
@@ -66,7 +66,7 @@ describe('InterviewPage', () => {
 
   it('blocks an empty or whitespace-only answer', async () => {
     interviewBackend()
-    renderAt('/interview/s1')
+    renderInterview('s1')
     await screen.findByRole('heading', { name: Q1.question })
     fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: '   ' } })
     expect(screen.getByRole('button', { name: 'Submit answer' })).toBeDisabled()
@@ -74,7 +74,7 @@ describe('InterviewPage', () => {
 
   it('shows the thank-you screen when the round is complete', async () => {
     interviewBackend()
-    renderAt('/interview/s1')
+    renderInterview('s1')
     for (const q of [Q1, Q2]) {
       await screen.findByRole('heading', { name: q.question })
       fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'An answer.' } })
@@ -93,7 +93,7 @@ describe('InterviewPage', () => {
       }
       return { status: 409, body: { error: 'answer_mismatch', message: 'not the open question' } }
     })
-    renderAt('/interview/s1')
+    renderInterview('s1')
     await screen.findByRole('heading', { name: Q1.question })
     fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'An answer.' } })
     await userEvent.click(screen.getByRole('button', { name: 'Submit answer' }))
@@ -116,7 +116,7 @@ describe('InterviewPage', () => {
       }
       return { body: { received: true, position: 1, session_complete: false } }
     })
-    renderAt('/interview/s1')
+    renderInterview('s1')
     await screen.findByRole('heading', { name: Q1.question })
     fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'An answer.' } })
     await userEvent.click(screen.getByRole('button', { name: 'Submit answer' }))
@@ -135,7 +135,7 @@ describe('InterviewPage', () => {
     let release!: () => void
     const holdAnswers = new Promise<void>((resolve) => (release = resolve))
     interviewBackend({ holdAnswers })
-    renderAt('/interview/s1')
+    renderInterview('s1')
     await screen.findByRole('heading', { name: Q1.question })
     await userEvent.type(screen.getByLabelText('Your answer'), 'Keeps all rows from the left table.')
     const button = screen.getByRole('button', { name: 'Submit answer' })
@@ -161,7 +161,7 @@ describe('InterviewPage', () => {
       }
       return { status: 409, body: { error: 'answer_mismatch', message: 'not the open question' } }
     })
-    renderAt('/interview/s1')
+    renderInterview('s1')
     await screen.findByRole('heading', { name: Q1.question })
     await userEvent.type(screen.getByLabelText('Your answer'), 'An answer.')
     await userEvent.click(screen.getByRole('button', { name: 'Submit answer' }))
@@ -176,10 +176,28 @@ describe('InterviewPage', () => {
       if (call.url === '/api/sessions/s1') return { body: SESSION }
       return { body: { done: false, question: Q1 } }
     })
-    renderAt('/interview/s1')
+    renderInterview('s1')
     expect(await screen.findByText('The index is not built.')).toBeInTheDocument()
     fail = false
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('heading', { name: Q1.question })).toBeInTheDocument()
+  })
+
+  it('sends the candidate token on every interview request', async () => {
+    const calls = interviewBackend()
+    renderInterview('s1', 'tok-123')
+    await screen.findByRole('heading', { name: Q1.question })
+    await userEvent.type(screen.getByLabelText('Your answer'), 'Keeps all rows from the left table.')
+    await userEvent.click(screen.getByRole('button', { name: 'Submit answer' }))
+    await screen.findByRole('heading', { name: Q2.question })
+    expect(calls.length).toBeGreaterThanOrEqual(4)
+    for (const call of calls) expect(call.headers.Authorization).toBe('Bearer tok-123')
+  })
+
+  it('explains, without any request, when this tab has no token (e.g. after a reload)', async () => {
+    const calls = interviewBackend()
+    renderAt('/interview/s1') // the real routes: nothing was started in this tab
+    expect(await screen.findByRole('heading', { name: 'This interview cannot be opened here' })).toBeInTheDocument()
+    expect(calls).toHaveLength(0)
   })
 })
