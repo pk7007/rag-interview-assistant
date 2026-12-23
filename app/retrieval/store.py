@@ -145,6 +145,13 @@ class VectorStore:
         except IndexNotBuiltError:
             return set()
 
+    def delete(self, ids: Sequence[str]) -> int:
+        """Remove these records (used by scripts/purge.py). Returns how many existed."""
+        present = self.ids() & set(ids)
+        if present:
+            self._collection().delete(ids=sorted(present))
+        return len(present)
+
     def upsert(self, records: Sequence[Record]) -> None:
         """Add or replace `records`, creating the collection on first use.
 

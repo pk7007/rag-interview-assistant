@@ -3,7 +3,7 @@
 PY ?= .venv/Scripts/python
 LINT_PATHS = app tests scripts tasks.py
 
-.PHONY: install ingest run test test-all lint eval eval-scoring-run eval-scoring panelist ui-install ui-dev ui-test ui-build ui-check
+.PHONY: install ingest run test test-all lint eval eval-scoring-run eval-scoring panelist purge ui-install ui-dev ui-test ui-build ui-check
 
 install:
 	python -m venv .venv
@@ -40,8 +40,13 @@ eval-scoring:
 	$(PY) scripts/eval_scoring.py
 
 # Panel accounts, e.g. make panelist ARGS='add panel.asha "Asha (dummy)"'
+# or make panelist ARGS='assign panel.asha REQ-1001' (a panelist sees only assigned positions)
 panelist:
 	$(PY) scripts/panelist.py $(ARGS)
+
+# Delete applications for good, e.g. make purge ARGS='--older-than 30' (add --yes to delete)
+purge:
+	$(PY) scripts/purge.py $(ARGS)
 
 # Front end (React + Vite, in frontend/). Needs Node 20+ on PATH.
 ui-install:
