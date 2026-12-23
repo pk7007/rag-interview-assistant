@@ -14,10 +14,10 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from sqlalchemy.engine import Engine
 from sqlmodel import col, select
 
-from app.api_panel import DbDep, PanelistDep, _id, _no_store
+from app.api_panel import DbDep, ScopedPanelistDep, _id, _no_store
 from app.deps import get_llm, get_scoring_worker, get_store
-from app.errors import ScoringUnavailableError, SessionNotFoundError
-from app.interview.models import InterviewSession, Panelist, ReviewEvent
+from app.errors import ScoringUnavailableError
+from app.interview.models import Panelist, ReviewEvent
 from app.interview.panel import claim_retry
 from app.interview.scoring_worker import ScoringWorker, mark_for_human
 
@@ -49,10 +49,9 @@ class ReviewChange(BaseModel):
     "/sessions/{session_id}/review-history",
     responses={404: {"description": "No such interview session"}},
 )
-def history(session_id: str, db: DbDep, panelist: PanelistDep) -> list[ReviewChange]:
-    """The latest review events for one session, newest first."""
-    if db.get(InterviewSession, session_id) is None:
-        raise SessionNotFoundError(f"no session {session_id!r}")
+def history(session_id: str, db: DbDep, panelist: ScopedPanelistDep) -> list[ReviewChange]:
+    """The latest review events for one session, newest first. An unknown session, or one
+    outside the panelist's positions, is a 404 (ScopedPanelistDep)."""
     rows = db.exec(
         select(ReviewEvent, Panelist.display_name)
         .join(Panelist, col(Panelist.id) == col(ReviewEvent.panelist_id))
@@ -89,7 +88,7 @@ def retry_failed_score(
     position: int,
     body: RetryRequest,
     db: DbDep,
-    panelist: PanelistDep,
+    panelist: ScopedPanelistDep,
     worker: WorkerDep,
 ) -> dict[str, int]:
     """Queue one more AI attempt for a fully failed answer, with its stored rubric."""

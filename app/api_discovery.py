@@ -10,9 +10,10 @@ from sqlmodel import col, select
 
 from app.api_jobs import JobsDep
 from app.api_panel import CvDirDep, DbDep, PanelistDep, _id, _no_store
+from app.assignments import allowed_req_ids
 from app.cv_extract import extract_cv
 from app.deps import get_masker_dep, get_reranker, get_store
-from app.errors import CvIntegrityError, CvNotFoundError
+from app.errors import CvIntegrityError, CvNotFoundError, JobNotFoundError
 from app.interview.discovery import (
     Evidence,
     Passage,
@@ -58,9 +59,10 @@ class DiscoveryPage(BaseModel):
 
 
 @router.get("/discovery/jobs")
-def discovery_jobs(panelist: PanelistDep, jobs: JobsDep) -> tuple[Job, ...]:
-    """Closed positions remain available to reviewers."""
-    return jobs.jobs
+def discovery_jobs(panelist: PanelistDep, db: DbDep, jobs: JobsDep) -> tuple[Job, ...]:
+    """The positions assigned to this panelist. Closed ones remain available to reviewers."""
+    allowed = allowed_req_ids(db, _id(panelist))
+    return tuple(job for job in jobs.jobs if job.req_id in allowed)
 
 
 def _cv_passages(
@@ -105,6 +107,8 @@ def discover(
 ) -> DiscoveryPage:
     viewer = _id(panelist)
     request.app.state.search_budget.consume(viewer)
+    if body.req_id not in allowed_req_ids(db, viewer):  # the same 404 as an unknown position
+        raise JobNotFoundError(f"no position {body.req_id!r}")
     job = jobs.get(body.req_id)
     inputs = [body.q] if body.q.strip() else list(job.description)
     queries = [remove_placeholders(masker.mask(q).text) for q in inputs]

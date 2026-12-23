@@ -148,6 +148,17 @@ class HumanScore(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=_now)
 
 
+class PanelAssignment(SQLModel, table=True):
+    """Which positions a panelist reviews (app/assignments.py). Set from the command line only;
+    a panelist with no rows sees no applications."""
+
+    __table_args__ = (UniqueConstraint("panelist_id", "req_id"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    panelist_id: int = Field(foreign_key="panelist.id", index=True)
+    req_id: str
+
+
 class ShortlistEntry(SQLModel, table=True):
     """One panelist's personal shortlist mark on one application (app/shortlist.py).
     Defined here so every process that opens the database creates the table."""

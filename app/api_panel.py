@@ -17,6 +17,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from sqlmodel import Session
 
+from app.assignments import allowed_req_ids, require_session_access
 from app.auth import MAX_PASSWORD_LEN, current_panelist, login, logout
 from app.cv import MEDIA_TYPES
 from app.db import get_db
@@ -65,6 +66,17 @@ def _id(panelist: Panelist) -> int:
 
 
 PanelistDep = Annotated[Panelist, Depends(require_panel)]
+
+
+def require_session_panel(session_id: str, db: DbDep, panelist: PanelistDep) -> Panelist:
+    """The signed-in panelist, if the session's position is assigned to them; otherwise the
+    same 404 as an unknown session (app/assignments.py)."""
+    require_session_access(db, _id(panelist), session_id)
+    return panelist
+
+
+# For routes with {session_id} in the path: sign-in plus access to that application.
+ScopedPanelistDep = Annotated[Panelist, Depends(require_session_panel)]
 
 
 # ---- request / response models -------------------------------------------------------------
@@ -148,7 +160,7 @@ def sessions(
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[SessionSummary]:
-    return list_sessions(db, limit=limit, offset=offset)
+    return list_sessions(db, limit=limit, offset=offset, req_ids=allowed_req_ids(db, _id(panelist)))
 
 
 class AnswerSearchRequest(BaseModel):
@@ -191,11 +203,14 @@ def search_answers_route(
         role=body.role.value if body.role else None,
         req_id=body.req_id,
         needs_review=body.needs_review,
+        req_ids=allowed_req_ids(db, _id(panelist)),
     )
 
 
 @router.get("/sessions/{session_id}/report")
-def report(session_id: str, db: DbDep, panelist: PanelistDep, response: Response) -> SessionReport:
+def report(
+    session_id: str, db: DbDep, panelist: ScopedPanelistDep, response: Response
+) -> SessionReport:
     # Database only: the report must load even if the index or the LLM is down.
     response.headers["Cache-Control"] = "no-store"  # personal data: keep out of caches
     return session_report(db, session_id, viewer_id=_id(panelist))
@@ -213,7 +228,9 @@ def report(session_id: str, db: DbDep, panelist: PanelistDep, response: Response
         404: {"description": "No CV for this session"},
     },
 )
-def download_cv(session_id: str, db: DbDep, panelist: PanelistDep, cv_dir: CvDirDep) -> Response:
+def download_cv(
+    session_id: str, db: DbDep, panelist: ScopedPanelistDep, cv_dir: CvDirDep
+) -> Response:
     """The candidate's CV, as an attachment. nosniff plus the stored type means the browser
     saves it and never runs it; no-store keeps personal data out of shared caches."""
     record, data = stored_cv(db, cv_dir, session_id)
@@ -231,7 +248,7 @@ def download_cv(session_id: str, db: DbDep, panelist: PanelistDep, cv_dir: CvDir
 
 @router.put("/sessions/{session_id}/human-scores")
 def put_human_scores(
-    session_id: str, body: HumanScoresRequest, db: DbDep, panelist: PanelistDep
+    session_id: str, body: HumanScoresRequest, db: DbDep, panelist: ScopedPanelistDep
 ) -> HumanScoresOut:
     saved = save_human_scores(
         db, session_id, _id(panelist), [(s.rubric_id, s.score) for s in body.scores]

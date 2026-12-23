@@ -156,15 +156,21 @@ def _answered_counts(db: Session, session_ids: list[str]) -> dict[str, tuple[int
     }
 
 
-def list_sessions(db: Session, limit: int = 50, offset: int = 0) -> list[SessionSummary]:
-    """Sessions, newest first, with enough counts to pick one to review."""
-    sessions = db.exec(
-        select(InterviewSession)
-        .order_by(col(InterviewSession.created_at).desc())
-        .offset(offset)
-        .limit(limit)
+def list_sessions(
+    db: Session, limit: int = 50, offset: int = 0, req_ids: set[str] | None = None
+) -> list[SessionSummary]:
+    """Sessions, newest first, with enough counts to pick one to review. `req_ids` keeps only
+    applications for those positions (the panel passes the signed-in panelist's assignments)."""
+    statement = select(InterviewSession)
+    if req_ids is not None:
+        statement = statement.join(
+            CandidateProfile, col(CandidateProfile.session_id) == col(InterviewSession.id)
+        ).where(col(CandidateProfile.req_id).in_(req_ids))
+    sessions = list(
+        db.exec(
+            statement.order_by(col(InterviewSession.created_at).desc()).offset(offset).limit(limit)
+        )
     )
-    sessions = list(sessions)
     counts = _answered_counts(db, [s.id for s in sessions])
     profiles = {
         p.session_id: p

@@ -57,6 +57,8 @@ def main(base_url: str, n: int) -> None:
     cv = {"cv": ("dummy.pdf", DUMMY_CV, "application/pdf")}
     r, apply_s = _timed(lambda: client.post("/sessions", data={"application": form}, files=cv))
     sid = r.json()["session_id"]
+    # The interview routes need the candidate token from applying (P03), as the browser sends it.
+    client.headers["Authorization"] = f"Bearer {r.json()['candidate_token']}"
     nexts, submits = [], []
     for _ in range(n):
         r, t = _timed(lambda: client.get(f"/sessions/{sid}/next"))

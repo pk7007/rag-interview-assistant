@@ -16,6 +16,7 @@ from sqlmodel import Session
 from app.api import app, get_db, get_llm, get_masker_dep, get_store
 from app.api_candidate import get_schedule
 from app.api_jobs import get_jobs, today
+from app.assignments import assign
 from app.auth import create_panelist, set_active
 from app.deps import get_cv_dir
 from app.jobs import Job, JobBoard
@@ -74,6 +75,8 @@ TODAY = date(2026, 12, 10)
 def client(db: Session, fake_store: VectorStore, masker: Masker) -> Iterator[TestClient]:
     for username, name in (("panel.asha", "Asha (dummy)"), ("panel.ben", "Ben (dummy)")):
         create_panelist(db, username, name, PASSWORD)
+        for job in TEST_JOBS.jobs:  # both review every test position (P04 assignments)
+            assign(db, username, job.req_id)
     app.dependency_overrides[get_db] = lambda: db
     app.dependency_overrides[get_store] = lambda: fake_store
     app.dependency_overrides[get_masker_dep] = lambda: masker

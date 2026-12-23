@@ -6,9 +6,9 @@ from sqlalchemy import delete
 from sqlalchemy.dialects.sqlite import insert
 from sqlmodel import Session, col, select
 
-from app.api_panel import DbDep, PanelistDep, _id, _no_store
-from app.errors import SessionNotFoundError
-from app.interview.models import InterviewSession, ShortlistEntry
+from app.api_panel import DbDep, PanelistDep, ScopedPanelistDep, _id, _no_store
+from app.assignments import allowed_req_ids
+from app.interview.models import CandidateProfile, ShortlistEntry
 
 
 class Selection(BaseModel):
@@ -20,11 +20,13 @@ router = APIRouter(tags=["panel"], dependencies=[Depends(_no_store)])
 
 
 def shortlisted(db: Session, panelist_id: int) -> list[str]:
-    """Most recently added first. Repeating a selection preserves the original order."""
+    """Most recently added first. Repeating a selection preserves the original order. Marks on
+    positions no longer assigned to the panelist are kept but not shown."""
     query = (
         select(ShortlistEntry.session_id)
-        .join(InterviewSession)
+        .join(CandidateProfile, col(CandidateProfile.session_id) == col(ShortlistEntry.session_id))
         .where(ShortlistEntry.panelist_id == panelist_id)
+        .where(col(CandidateProfile.req_id).in_(allowed_req_ids(db, panelist_id)))
         .order_by(col(ShortlistEntry.id).desc())
     )
     return list(db.exec(query))
@@ -36,9 +38,10 @@ def get_shortlist(db: DbDep, panelist: PanelistDep) -> list[str]:
 
 
 @router.put("/shortlist/{session_id}")
-def set_selection(session_id: str, body: Selection, db: DbDep, panelist: PanelistDep) -> Selection:
-    if db.get(InterviewSession, session_id) is None:
-        raise SessionNotFoundError("No such interview session.")
+def set_selection(
+    session_id: str, body: Selection, db: DbDep, panelist: ScopedPanelistDep
+) -> Selection:
+    # ScopedPanelistDep: an unknown session, or one outside the panelist's positions, is a 404.
     actor = _id(panelist)
     if body.selected:
         db.execute(

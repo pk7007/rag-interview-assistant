@@ -89,8 +89,10 @@ def search_answers(
     req_id: str | None = None,
     needs_review: bool | None = None,
     limit: int = MAX_RESULTS,
+    req_ids: set[str] | None = None,
 ) -> list[AnswerHit]:
-    """Answers relevant to `query`, best first, after the optional filters."""
+    """Answers relevant to `query`, best first, after the optional filters. `req_ids` keeps
+    only applications for those positions (the signed-in panelist's assignments)."""
     if not query.strip():
         return []
     statement: Any = (
@@ -108,6 +110,8 @@ def search_answers(
         statement = statement.where(col(InterviewSession.role) == role)
     if req_id is not None:
         statement = statement.where(col(CandidateProfile.req_id) == req_id)
+    if req_ids is not None:
+        statement = statement.where(col(CandidateProfile.req_id).in_(req_ids))
     if needs_review is not None:
         statement = statement.where(col(Turn.needs_human_review) == needs_review)
         if not needs_review:  # "does not need review" is only known once scoring is done

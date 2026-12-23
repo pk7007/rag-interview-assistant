@@ -17,6 +17,7 @@ from sqlmodel import Session, select
 from app.api import app, get_db, get_llm, get_masker_dep, get_store
 from app.api_candidate import get_schedule
 from app.api_jobs import get_jobs, today
+from app.assignments import assign
 from app.auth import create_panelist
 from app.db import _engine
 from app.deps import get_cv_dir
@@ -78,6 +79,7 @@ def test_submit_returns_before_scoring_and_the_panel_sees_it_scoring(
 
     with Session(file_engine) as s:
         create_panelist(s, "panel.bg", "Bg (dummy)", PASSWORD)
+        assign(s, "panel.bg", "REQ-0002")  # the position _start applies to
     app.dependency_overrides.update(
         {
             get_db: db,

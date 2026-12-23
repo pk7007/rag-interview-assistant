@@ -3,9 +3,12 @@
     python tasks.py panelist add <username> "<Display Name>"   # asks for the password twice
     python tasks.py panelist disable <username>                # also signs them out
     python tasks.py panelist enable <username>                 # also clears a lockout
-    python tasks.py panelist list
+    python tasks.py panelist list                              # accounts and their positions
+    python tasks.py panelist assign <username> <REQ-id>        # may review that position
+    python tasks.py panelist unassign <username> <REQ-id>
 
 The password is typed with getpass, so it is never shown, stored in shell history, or logged.
+A panelist sees only applications for the positions assigned to them (app/assignments.py).
 Use dummy names only (CLAUDE.md).
 """
 
@@ -13,14 +16,23 @@ from __future__ import annotations
 
 import argparse
 import getpass
+import re
 import sys
 
 from sqlmodel import Session, col, select
 
+from app.assignments import assign, list_assignments, unassign
 from app.auth import MIN_PASSWORD_LEN, create_panelist, set_active
 from app.db import get_engine
 from app.errors import BeaconError
 from app.interview.models import Panelist
+
+
+def _req_id(value: str) -> str:
+    value = value.strip().upper()
+    if not re.fullmatch(r"REQ-\d{4}", value):
+        raise argparse.ArgumentTypeError("a position id looks like REQ-0001")
+    return value
 
 
 def _add(db: Session, username: str, display_name: str) -> None:
@@ -35,8 +47,22 @@ def _list(db: Session) -> None:
     rows = db.exec(select(Panelist).order_by(col(Panelist.username))).all()
     if not rows:
         print("No panelists yet. Add one with: python tasks.py panelist add <username> <name>")
+    positions: dict[str, list[str]] = {}
+    for username, req_id in list_assignments(db):
+        positions.setdefault(username, []).append(req_id)
     for p in rows:
-        print(f"{p.username:<24} {p.display_name:<28} {'active' if p.active else 'disabled'}")
+        state = "active" if p.active else "disabled"
+        reqs = ", ".join(positions.get(p.username, [])) or "no positions"
+        print(f"{p.username:<24} {p.display_name:<28} {state:<9} {reqs}")
+
+
+def _assign(db: Session, username: str, req_id: str, on: bool) -> None:
+    if on:
+        changed = assign(db, username, req_id)
+        print(f"{username}: {'assigned' if changed else 'already assigned'} {req_id}")
+    else:
+        changed = unassign(db, username, req_id)
+        print(f"{username}: {'unassigned' if changed else 'was not assigned'} {req_id}")
 
 
 def main(argv: list[str]) -> int:
@@ -47,7 +73,12 @@ def main(argv: list[str]) -> int:
     add.add_argument("display_name")
     for name in ("disable", "enable"):
         sub.add_parser(name, help=f"{name} an account").add_argument("username")
-    sub.add_parser("list", help="list accounts")
+    sub.add_parser("list", help="list accounts and their positions")
+    for name in ("assign", "unassign"):
+        cmd = sub.add_parser(name, help=f"{name} a position (REQ-nnnn)")
+        cmd.add_argument("username")
+        # The same shape as a position id in data/jobs.json, so a typo is refused here.
+        cmd.add_argument("req_id", type=_req_id)
     args = parser.parse_args(argv)
 
     try:
@@ -56,6 +87,8 @@ def main(argv: list[str]) -> int:
                 _add(db, args.username, args.display_name)
             elif args.command == "list":
                 _list(db)
+            elif args.command in ("assign", "unassign"):
+                _assign(db, args.username, args.req_id, args.command == "assign")
             else:
                 p = set_active(db, args.username, args.command == "enable")
                 print(f"{p.username}: {'active' if p.active else 'disabled'}")
