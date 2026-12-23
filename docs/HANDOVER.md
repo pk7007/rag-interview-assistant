@@ -5,7 +5,7 @@ For the next person working on this repo. The README covers what the project is 
 **Status:** prototype, dummy data only, single machine.
 - **Phases 1 and 2** (retrieval, interview flow, React app, candidate portal, panel sign-in) are done.
 - **Phase 3:** the scoring evaluation pipeline is built and run. Agreement with human scores is **not measured yet**, because no person has filled in the score sheet.
-- **Phase 4:** answers are scored in the background (submit takes milliseconds, see `results/latency.json`); hybrid search with cross-encoder reranking for the bank (measured by `make eval`) and for the panel's answer search (not measured).
+- **Phase 4** includes background scoring and hybrid search. Bank retrieval and panel answer search have separate benchmarks. Run `python -m scripts.demo_preflight` to check the index, built UI, servers and Ollama inventory before presenting.
 
 ## 1. Run it from zero
 
@@ -98,7 +98,7 @@ Re-running `eval-scoring-run` never overwrites or drops a row someone has scored
 | Grounding | `check_grounding`: the rubric id must be retrieved, and quotes of at least 3 words must appear in the masked answer |
 | Retry once, then human review | `score_answer` (`MAX_ATTEMPTS = 2`) |
 | Answers are data | `<candidate_answer>` delimiters plus `sanitize_answer` |
-| No personal data in logs | logs record ids and counts; the application form and the CV never reach masker, LLM, embeddings or logs (tested) |
+| No personal data in logs | Application start stores the original file. Panel discovery masks extracted text before local retrieval. CVs stay outside scoring prompts and logs. |
 | AI never decides | no endpoint or screen recommends hire or reject; candidate screens show no scores |
 | Honest metrics | `eval_scoring.py` reports nothing for n = 0; `human_score` is never written by code |
 | Secrets | `.env` only, never read by tools; `.env.example` is committed |
@@ -110,17 +110,17 @@ Re-running `eval-scoring-run` never overwrites or drops a row someone has scored
   - It is small: 30 answers, 108 rubric items, clustered by answer. There are no confidence intervals, and the per-role and per-quality figures are anecdotal.
   - There is one human score per row, so there's no human-to-human reference to compare the AI against.
   - No acceptance threshold for scoring quality has been agreed.
-- **No re-score after an LLM outage:** the answer is kept and marked for human review; there is no way to score it again later from the app.
+- **Recovery after an outage.** Open the full report to retry a failed score when all items are missing, a rubric snapshot exists and no panelist has scored the answer. Partial results require human review. Review history shows the last 50 scoring changes and retry requests. It does not log report views or CV downloads.
 - **Scoring runs on the CPU** on the development laptop; see `results/scoring_run.json` for measured times. It runs in one background thread, so the candidate does not wait, but adaptive difficulty lags by one question.
-- **Answer search is not evaluated:** there is no golden set for it. Its cutoff (reranker logit above 0, or at least half the search words in the answer) was checked by hand on a few searches. It has no rate limit, and a panelist's query (which may contain a name) goes unmasked to the local embedder and reranker; it is never stored or logged.
+- **Answer search has only synthetic labels.** Run `python -m scripts.eval_answer_search` for the tuning set and add `--holdout` for the separate validation set. The API masks queries and removes placeholders before retrieval. Each panelist gets 30 searches per rolling minute per app instance. Restarting resets this limit. Masking can miss names. Stale vectors remain on disk and are excluded from ranking.
 - **Reranker gain is small:** 3 more queries right at rank 1, out of 60. Hybrid without the reranker is slightly worse than vector alone.
 - **`POST /sessions` is unauthenticated and not rate-limited.** Anyone on the machine can create sessions.
-- **One server process only:** the scoring queue lives in memory; answers left unscored are queued again at startup. Several server processes could score the same answer twice. Stopping the server waits for the answer being scored (up to one Ollama call).
+- **One server process only.** Startup queues model loading and unfinished turns ahead of new work. The in-memory queue drops waiting jobs at shutdown. A running job may finish after the API stops. Multiple processes could duplicate model calls even though the database guards against duplicate results.
 - **Contact details are stored as plain text** in SQLite (`candidateprofile`), with no retention period and no delete path. That's acceptable for dummy data only.
-- **CVs are stored as plain files** in `artifacts/cvs/` (named by session id), with no retention period, no delete path and no virus scan. They are never parsed or sent to the AI. Requests over about 2 MB are refused from their Content-Length before the body is read, and a chunked body without a Content-Length gets 411; put a body-size limit on any reverse proxy too. **Treat CVs as untrusted files:** the type check is only on the first bytes, so open them with an up-to-date viewer. A crash between saving a file and the database commit can leave an orphan file in `artifacts/cvs/`.
+- **CVs are stored as plain files** in `artifacts/cvs/` (named by session id), with no retention period, no delete path and no virus scan. Authenticated panel discovery parses verified files on request and retrieves masked excerpts. See [discovery](DISCOVERY.md). Requests over about 2 MB are refused from their Content-Length before the body is read, and a chunked body without a Content-Length gets 411; put a body-size limit on any reverse proxy too. **Treat CVs as untrusted files:** the type check is only on the first bytes, so open them with an up-to-date viewer. A crash between saving a file and the database commit can leave an orphan file in `artifacts/cvs/`.
 - **Prep topics are thin:** 2 topics per role, because the bank has only 2 topics per role.
 - **No test covers old sessions** created before the candidate form existed (no profile row).
-- **Access control is basic:** no roles, password reset or audit log, and no per-IP rate limit (only a per-account lockout).
+- **Access control is basic:** no roles, password reset or comprehensive access log, and no per-IP rate limit (only a per-account lockout).
 - **Masking gaps:** a one-word name that is also a tech term ("Adam"), company names, and obfuscated emails.
 - **Retrieval metrics are optimistic:** 60 queries, written by the bank's author.
 
