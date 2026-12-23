@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { ApiError, getNextQuestion, getSession, submitAnswer } from '@/api/client'
 import type { QuestionOut, SessionOut } from '@/api/types'
 import { useApplication } from '@/candidate/application'
@@ -14,17 +14,25 @@ export const MAX_ANSWER_CHARS = 5000 // same limit as the API (app/api_candidate
 const SAVING_NOTICE = 'Saving your answer…'
 const NEAR_LIMIT = 4500
 
-// 'no-access': this tab has no token for the interview (e.g. after a reload, which clears memory).
-type Phase = 'loading' | 'question' | 'done' | 'failed' | 'no-access'
+type Phase = 'loading' | 'question' | 'done' | 'failed'
 
 const ROLE_NAMES = { backend: 'Backend', data: 'Data', ml: 'ML' } as const
+
+/** The server refused the token (wrong, expired, or the session is gone): no retry helps. */
+function isNoAccess(err: unknown): boolean {
+  return err instanceof ApiError && [401, 403, 404].includes(err.status)
+}
 
 /** Interview: one question at a time. Never shows a score, a rubric or a hint. */
 export function InterviewPage() {
   const { sessionId = '' } = useParams()
   // The candidate token is kept in memory only; the routes key this page by session id.
   const token = useApplication().tokenFor(sessionId) ?? ''
-  const [phase, setPhase] = useState<Phase>(token ? 'loading' : 'no-access')
+  // No access: this tab has no token (e.g. after a reload, which clears memory) or the server
+  // refused it. Derived from the token, not copied into state, so it can never go stale.
+  const [refused, setRefused] = useState(false)
+  const noAccess = !token || refused
+  const [phase, setPhase] = useState<Phase>('loading')
   const [session, setSession] = useState<SessionOut | null>(null)
   const [question, setQuestion] = useState<QuestionOut | null>(null)
   const [answer, setAnswer] = useState('')
@@ -64,6 +72,10 @@ export function InterviewPage() {
       })
       .catch((err: unknown) => {
         if (cancelled) return
+        if (isNoAccess(err)) {
+          setRefused(true)
+          return
+        }
         setError(err instanceof ApiError ? err.message : 'The interview could not be loaded.')
         setPhase('failed')
       })
@@ -81,8 +93,8 @@ export function InterviewPage() {
   // Move focus to each new question (and to the closing message) so keyboard and
   // screen-reader users start there.
   useEffect(() => {
-    if (phase === 'question' || phase === 'done') headingRef.current?.focus()
-  }, [phase, question?.qid])
+    if (noAccess || phase === 'question' || phase === 'done') headingRef.current?.focus()
+  }, [noAccess, phase, question?.qid])
 
   // Keep raw drafts out of storage. Ask the browser to warn before a reload or tab close.
   const unsaved = phase === 'question' && answer.trim() !== ''
@@ -139,7 +151,8 @@ export function InterviewPage() {
         setError('Your answer was saved, but the next question could not be loaded. Try again.')
         return
       }
-      if (err instanceof ApiError && err.code === 'interview_complete') setPhase('done')
+      if (isNoAccess(err)) setRefused(true)
+      else if (err instanceof ApiError && err.code === 'interview_complete') setPhase('done')
       else if (err instanceof ApiError && err.code === 'answer_mismatch') {
         // Already answered (e.g. in another tab): move on to the current question.
         setAnswer('')
@@ -158,6 +171,31 @@ export function InterviewPage() {
     }
   }
 
+  if (noAccess) {
+    return (
+      <CandidateLayout>
+        <div className="space-y-4">
+          <Eyebrow>Interview</Eyebrow>
+          <h1
+            ref={headingRef}
+            tabIndex={-1}
+            className="text-[2rem] leading-tight font-semibold text-balance tracking-[-0.01em] outline-none"
+          >
+            This interview cannot be opened here
+          </h1>
+          <p className="max-w-[60ch] text-ink-muted">
+            Your interview continues only in the browser tab where you started it. If you already
+            sent answers, they are saved. To pick it up again, contact the recruiter for this
+            position.
+          </p>
+          <Link to="/" className="text-sm font-medium text-ink underline underline-offset-4">
+            Back to open positions
+          </Link>
+        </div>
+      </CandidateLayout>
+    )
+  }
+
   if (phase === 'loading') {
     return (
       <CandidateLayout>
@@ -165,23 +203,6 @@ export function InterviewPage() {
           <Skeleton className="h-4 w-40" />
           <Skeleton className="h-8 w-full" />
           <Skeleton className="h-48 w-full" />
-        </div>
-      </CandidateLayout>
-    )
-  }
-
-  if (phase === 'no-access') {
-    return (
-      <CandidateLayout>
-        <div className="space-y-4">
-          <h1 className="text-[2rem] leading-tight font-semibold text-balance tracking-[-0.01em]">
-            This interview cannot be opened here
-          </h1>
-          <p className="max-w-[60ch] text-ink-muted">
-            For your privacy, an interview continues only in the browser tab where you applied.
-            Answers you already sent are saved. If the tab was closed or reloaded, contact the
-            recruiter for this position.
-          </p>
         </div>
       </CandidateLayout>
     )

@@ -66,7 +66,8 @@ export function ApplicationProvider({
       },
       clearDrafts: () => setDrafts({}),
       startedFor: (reqId) => started[reqId],
-      tokenFor: (sessionId) => tokens[sessionId],
+      // Own keys only: a path like /interview/constructor must not find Object.prototype's.
+      tokenFor: (sessionId) => (Object.hasOwn(tokens, sessionId) ? tokens[sessionId] : undefined),
       markStarted: (reqId, sessionId, token) => {
         setStarted((prev) => ({ ...prev, [reqId]: sessionId }))
         setTokens((prev) => ({ ...prev, [sessionId]: token }))

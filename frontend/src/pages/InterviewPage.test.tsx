@@ -200,4 +200,20 @@ describe('InterviewPage', () => {
     expect(await screen.findByRole('heading', { name: 'This interview cannot be opened here' })).toBeInTheDocument()
     expect(calls).toHaveLength(0)
   })
+
+  it('shows the same explanation, focused and without "Try again", when the server refuses the token', async () => {
+    fakeBackend(async () => ({ status: 404, body: { error: 'session_not_found', message: 'No such session.' } }))
+    renderInterview('s1', 'expired-token')
+    const heading = await screen.findByRole('heading', { name: 'This interview cannot be opened here' })
+    await waitFor(() => expect(heading).toHaveFocus())
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back to open positions' })).toHaveAttribute('href', '/')
+  })
+
+  it('does not take a property of every object for a token', async () => {
+    const calls = interviewBackend()
+    renderAt('/interview/constructor')
+    expect(await screen.findByRole('heading', { name: 'This interview cannot be opened here' })).toBeInTheDocument()
+    expect(calls).toHaveLength(0)
+  })
 })
