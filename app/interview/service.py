@@ -22,7 +22,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, select
 
 from app.cv import CvFile, save_cv
-from app.errors import AnswerMismatchError, InterviewCompleteError, SessionNotFoundError
+from app.errors import (
+    AnswerMismatchError,
+    IndexNotBuiltError,
+    InterviewCompleteError,
+    SessionNotFoundError,
+    UnknownQuestionError,
+)
+from app.interview.applications import reserve_or_replay
 from app.interview.models import (
     CandidateCV,
     CandidateProfile,
@@ -88,11 +95,12 @@ class InterviewService:
         profile: CandidateProfile | None = None,
         cv: CvFile | None = None,
         cv_dir: Path | None = None,
+        idempotency_key: str | None = None,
     ) -> InterviewSession:
         """Create a session; with `profile` (and `cv`), save the application in the same commit.
 
-        The profile and CV are stored for the panel only: never masked, scored, embedded or
-        logged (only the session id is). The CV file is written first and removed again if the
+        Application start stores the profile and CV without parsing them. Panel discovery
+        can later retrieve masked CV passages. The CV file is written first and removed if the
         commit fails, so a session never points at a missing file.
         """
         session = InterviewSession(
@@ -102,6 +110,13 @@ class InterviewService:
             seed=random.SystemRandom().randrange(2**31),
         )
         self.db.add(session)
+        if idempotency_key is not None:
+            if profile is None or cv is None:
+                raise ValueError("a retry key requires an application and CV")
+            self.db.flush()  # the session row must exist before the receipt points at it
+            earlier = reserve_or_replay(self.db, session.id, idempotency_key, profile, cv)
+            if earlier is not None:  # the same application, sent again: answer with it
+                return self.get_session(earlier)
         if profile is not None:
             profile.session_id = session.id
             self.db.add(profile)
@@ -179,14 +194,13 @@ class InterviewService:
         log.info("session %s asked %s (position %d)", session_id, hit.qid, turn.position)
         return turn
 
-    def _snapshot(self, qid: str) -> str | None:
-        """The question's rubric as asked (None if the index cannot give it now; the worker
-        then falls back to the bank, which checks the question text is unchanged)."""
+    def _snapshot(self, qid: str) -> str:
+        """The question's rubric as asked. Fails closed: a question whose rubric cannot be
+        read now is not asked, so it can never be scored against a later bank edit (P02)."""
         try:
             return rubric_snapshot(get_rubric(self.store, qid))
-        except Exception as exc:
-            log.warning("no rubric snapshot for %s: %s", qid, type(exc).__name__)
-            return None
+        except UnknownQuestionError as exc:  # index out of step with the bank: rebuild it
+            raise IndexNotBuiltError(f"no rubric for {qid}; run make ingest") from exc
 
     def _store_answer(
         self, turn: Turn, session: InterviewSession, masked_text: str, counts: dict[str, int]
@@ -258,6 +272,15 @@ def release_interrupted_turns(db: Session) -> int:
     older version; without this the candidate could never answer it (submit only accepts
     ASKED). Assumes one server process.
     """
+    interrupted = select(Turn.session_id).where(
+        col(Turn.status) == TurnStatus.SCORING.value, col(Turn.masked_answer).is_(None)
+    )
+    db.execute(
+        update(InterviewSession)
+        .where(col(InterviewSession.id).in_(interrupted))
+        .values(status=SessionStatus.ACTIVE.value)
+        .execution_options(synchronize_session="fetch")
+    )
     result = db.execute(
         update(Turn)
         .where(col(Turn.status) == TurnStatus.SCORING.value, col(Turn.masked_answer).is_(None))

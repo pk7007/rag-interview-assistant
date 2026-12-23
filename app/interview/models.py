@@ -68,11 +68,19 @@ class Turn(SQLModel, table=True):
     answered_at: datetime | None = None
 
 
+class ApplicationReceipt(SQLModel, table=True):
+    """One application per random browser key. No extra copy of applicant data."""
+
+    key_digest: str = Field(primary_key=True)
+    session_id: str = Field(foreign_key="interviewsession.id", unique=True)
+
+
 class CandidateProfile(SQLModel, table=True):
     """What the candidate typed on the application form (dummy data only in this prototype).
 
-    Panel-only: shown in the panel report, never sent to the masker, the LLM, the embeddings
-    or the logs, and never returned to candidate screens.
+    Panel-only: shown in the panel report, never sent to the LLM, the embeddings or the logs,
+    and never returned to candidate screens. Panel discovery uses these values only to blank
+    the applicant's own identifiers out of CV text before that text is masked.
     """
 
     session_id: str = Field(foreign_key="interviewsession.id", primary_key=True)
@@ -89,7 +97,7 @@ class CandidateProfile(SQLModel, table=True):
 
 class CandidateCV(SQLModel, table=True):
     """Facts about an uploaded CV. The file itself is in Settings.cv_dir as <session_id>.<kind>
-    (app/cv.py). Panel-only, like CandidateProfile: never parsed, scored, embedded or logged."""
+    (app/cv.py). Panel discovery can extract and mask excerpts for local retrieval."""
 
     session_id: str = Field(foreign_key="interviewsession.id", primary_key=True)
     filename: str  # cleaned display name, never a path
@@ -135,3 +143,28 @@ class HumanScore(SQLModel, table=True):
     panelist_id: int = Field(foreign_key="panelist.id", index=True)
     score: int = Field(ge=0, le=5)
     updated_at: datetime = Field(default_factory=_now)
+
+
+class ShortlistEntry(SQLModel, table=True):
+    """One panelist's personal shortlist mark on one application (app/shortlist.py).
+    Defined here so every process that opens the database creates the table."""
+
+    __table_args__ = (UniqueConstraint("panelist_id", "session_id"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    panelist_id: int = Field(foreign_key="panelist.id")
+    session_id: str = Field(foreign_key="interviewsession.id")
+
+
+class ReviewEvent(SQLModel, table=True):
+    """Write alongside a panel change. Never duplicate answer text or candidate details."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    session_id: str = Field(foreign_key="interviewsession.id", index=True)
+    panelist_id: int = Field(foreign_key="panelist.id")
+    position: int
+    rubric_id: str | None = None
+    previous: int | None = None
+    score: int | None = None
+    retry_attempt: int | None = None
+    created_at: datetime = Field(default_factory=_now)

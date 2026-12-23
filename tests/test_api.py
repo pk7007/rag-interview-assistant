@@ -611,6 +611,14 @@ def test_cv_download_needs_sign_in_and_is_an_attachment(
     assert r.headers["cache-control"] == "no-store"
 
 
+def test_replaced_cv_is_refused(client: TestClient, panel: dict[str, str], cv_dir: Path) -> None:
+    sid = _start(client)
+    (cv_dir / f"{sid}.pdf").write_bytes(b"x" * len(DUMMY_PDF[1]))
+    response = client.get(f"/sessions/{sid}/cv", headers=panel)
+    assert response.status_code == 500
+    assert response.json()["error"] == "cv_integrity"
+
+
 def test_cv_download_unknown_session_404(client: TestClient, panel: dict[str, str]) -> None:
     for sid in ("0" * 32, "..%2F..%2Fetc", "not-a-session"):
         r = client.get(f"/sessions/{sid}/cv", headers=panel)

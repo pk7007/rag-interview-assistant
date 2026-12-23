@@ -9,8 +9,8 @@ Why one thread: a second job would only compete with the first for the same CPU 
 
 The hard rules are unchanged: the worker reads the masked answer only (the raw one is never
 stored), scoring still retries once and then marks needs_human_review, and grounding is the
-same grade_answer used by the eval. Any unexpected error also ends in needs_human_review, so a
-turn never stays in SCORING while the server runs. After a restart, SCORING turns are queued
+same grade_answer used by the eval. A failed database write can leave a job pending.
+After a restart, SCORING turns are queued
 again (see app/api.py).
 """
 
@@ -56,6 +56,15 @@ def rubric_snapshot(rubric: RetrievedRubric) -> str:
     return rubric.model_dump_json()
 
 
+def _validated_snapshot(turn: Turn) -> RetrievedRubric:
+    rubric = RetrievedRubric.model_validate_json(turn.rubric_json or "")
+    if rubric.qid != turn.qid or any(item.qid != turn.qid for item in rubric.items):
+        raise RubricMismatchError(f"snapshot is for another question (turn {turn.id})")
+    if not rubric.items or len(rubric.ids) != len(rubric.items):
+        raise RubricMismatchError(f"empty or duplicate criteria (turn {turn.id})")
+    return rubric
+
+
 def _rubric_for(turn: Turn, store: StoreSource) -> RetrievedRubric:
     """The rubric this turn's question was asked with.
 
@@ -63,10 +72,7 @@ def _rubric_for(turn: Turn, store: StoreSource) -> RetrievedRubric:
     never swap in a different rubric. Older turns (no snapshot) fall back to the store, and
     only if the bank still has the same question text."""
     if turn.rubric_json:
-        rubric = RetrievedRubric.model_validate_json(turn.rubric_json)
-        if rubric.qid != turn.qid:
-            raise RubricMismatchError(f"snapshot is for another question (turn {turn.id})")
-        return rubric
+        return _validated_snapshot(turn)
     bank = load_bank(get_settings().bank_path)
     if not any(q.id == turn.qid and q.question == turn.question for q in bank.questions):
         raise RubricMismatchError(f"question changed in the bank since turn {turn.id}")
@@ -85,7 +91,7 @@ def score_turn(db: Session, store: StoreSource, llm: LLMClient, turn_id: int) ->
         masked = MaskedText(text=turn.masked_answer, counts=counts)
         rubric = _rubric_for(turn, store)
         graded = grade_answer(llm, turn.question, rubric, masked)
-    except Exception as exc:  # never leave a turn in SCORING; a person scores it instead
+    except Exception as exc:  # attempt to release the turn; a person scores it instead
         log.warning("scoring turn %s failed: %s", turn_id, type(exc).__name__)
         return _finish_for_review(db, turn, "scoring error; score by hand", attempt)
 
@@ -151,7 +157,7 @@ def _review_items(turn: Turn) -> list[GroundedItem]:
     """Unscored rubric rows for a person to fill in: from the snapshot, else from the bank
     (only if the bank still has the same question)."""
     if turn.rubric_json:
-        rubric = RetrievedRubric.model_validate_json(turn.rubric_json)
+        rubric = _validated_snapshot(turn)
         pairs = [(r.id, r.criterion) for r in rubric.items]
     else:
         bank = load_bank(get_settings().bank_path)
@@ -176,21 +182,29 @@ def _finish_for_review(db: Session, turn: Turn, reason: str, attempt: int) -> Tu
     return _finish(db, turn, items_json, None, reason, attempt)
 
 
-def mark_for_human(db: Session, turn_id: int, reason: str) -> None:
-    """End a SCORING turn without an AI score, so a person scores it (never left stuck)."""
+def mark_for_human(db: Session, turn_id: int, reason: str, attempt: int = 0) -> None:
+    """Flag a failed attempt for manual scoring if the database accepts the write."""
     turn = db.get(Turn, turn_id)
-    if turn is not None and turn.status == TurnStatus.SCORING.value:
-        _finish_for_review(db, turn, reason, turn.scoring_attempt)
+    if (
+        turn is not None
+        and turn.status == TurnStatus.SCORING.value
+        and turn.scoring_attempt == attempt
+    ):
+        _finish_for_review(db, turn, reason, attempt)
 
 
-def unscored_turn_ids(db: Session) -> list[int]:
+def pending_attempts(db: Session) -> list[tuple[int, int]]:
     """Turns whose answer is stored but not yet scored, oldest first (to queue at startup)."""
     rows = db.exec(
-        select(Turn.id)
+        select(Turn.id, Turn.scoring_attempt)
         .where(col(Turn.status) == TurnStatus.SCORING.value)
         .order_by(col(Turn.answered_at), col(Turn.id))
     )
-    return [i for i in rows if i is not None]
+    return [(i, attempt) for i, attempt in rows if i is not None]
+
+
+def unscored_turn_ids(db: Session) -> list[int]:
+    return [turn_id for turn_id, _ in pending_attempts(db)]
 
 
 class ScoringWorker:
@@ -204,14 +218,19 @@ class ScoringWorker:
     def __init__(self, executor: Executor | None = None) -> None:
         self._executor = executor or ThreadPoolExecutor(max_workers=1, thread_name_prefix="score")
 
+    def enqueue_warm_up(self, load: Callable[[], None]) -> None:
+        """Run model loading ahead of recovered and newly submitted jobs."""
+        self._executor.submit(load)
+
     def enqueue(
         self,
         engine: Engine,
         get_store: Callable[[], VectorStore],
         get_llm: Callable[[], LLMClient],
         turn_id: int,
+        attempt: int = 0,
     ) -> None:
-        self._executor.submit(self._run, engine, get_store, get_llm, turn_id)
+        self._executor.submit(self._run, engine, get_store, get_llm, turn_id, attempt)
 
     def _run(
         self,
@@ -219,27 +238,31 @@ class ScoringWorker:
         get_store: Callable[[], VectorStore],
         get_llm: Callable[[], LLMClient],
         turn_id: int,
+        attempt: int = 0,
     ) -> None:
         try:
             with Session(engine) as db:
+                turn = db.get(Turn, turn_id)
+                if turn is None or turn.scoring_attempt != attempt:
+                    return
                 try:
                     llm = get_llm()
                 except Exception as exc:  # e.g. bad model configuration
                     log.warning("cannot score turn %s: %s", turn_id, type(exc).__name__)
-                    mark_for_human(db, turn_id, "scoring unavailable; score by hand")
+                    mark_for_human(db, turn_id, "scoring unavailable; score by hand", attempt)
                     return
                 # The store is opened only for older turns without a rubric snapshot.
                 score_turn(db, get_store, llm, turn_id)
         except Exception as exc:  # e.g. the database was locked while storing the result
             log.error("scoring worker error on turn %s: %s", turn_id, type(exc).__name__)
-            self._give_up(engine, turn_id)
+            self._give_up(engine, turn_id, attempt)
 
     @staticmethod
-    def _give_up(engine: Engine, turn_id: int) -> None:
-        """Last resort: flag the turn for a person in a fresh session, so it is not stuck."""
+    def _give_up(engine: Engine, turn_id: int, attempt: int) -> None:
+        """Try a fresh session. A second write failure can leave the turn pending."""
         try:
             with Session(engine) as db:
-                mark_for_human(db, turn_id, "scoring error; score by hand")
+                mark_for_human(db, turn_id, "scoring error; score by hand", attempt)
         except Exception as exc:  # still SCORING: queued again at the next startup
             log.error("could not flag turn %s: %s", turn_id, type(exc).__name__)
 

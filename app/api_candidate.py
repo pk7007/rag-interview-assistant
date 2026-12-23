@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal, cast
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, UploadFile
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 from sqlalchemy.engine import Engine
@@ -180,6 +180,12 @@ def start_session(
     jobs: JobsDep,
     on: TodayDep,
     cv_dir: CvDirDep,
+    idempotency_key: Annotated[
+        str | None,
+        Header(
+            pattern=r"^(?i:[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$"
+        ),
+    ] = None,
 ) -> SessionOut:
     """Multipart: `application` is the StartSessionRequest JSON, `cv` the CV file.
     Everything is checked before anything is stored, so a bad CV creates no session."""
@@ -195,7 +201,13 @@ def start_session(
         **body.candidate.model_dump(),
     )
     s = service.start_session(
-        job.role, job.num_questions, profile=profile, cv=checked, cv_dir=cv_dir
+        job.role,
+        job.num_questions,
+        profile=profile,
+        cv=checked,
+        cv_dir=cv_dir,
+        # A UUID is case-insensitive: one key in either case is one application.
+        idempotency_key=idempotency_key.lower() if idempotency_key else None,
     )
     return SessionOut(
         session_id=s.id, role=Role(s.role), num_questions=s.num_questions, status=s.status

@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import case, delete, func
+from sqlalchemy import case, delete, func, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlmodel import Session, col, select
 
@@ -21,6 +21,7 @@ from app.errors import (
     CvIntegrityError,
     CvNotFoundError,
     InvalidHumanScoreError,
+    ReviewConflictError,
     SessionNotFoundError,
 )
 from app.interview.models import (
@@ -29,6 +30,7 @@ from app.interview.models import (
     HumanScore,
     InterviewSession,
     Panelist,
+    ReviewEvent,
     Turn,
     TurnStatus,
 )
@@ -115,8 +117,8 @@ def session_report(db: Session, session_id: str, viewer_id: int | None = None) -
     return report.model_copy(update={"candidate": candidate.model_copy(update={"cv": cv})})
 
 
-def stored_cv(db: Session, cv_dir: Path, session_id: str) -> tuple[CandidateCV, Path]:
-    """A session's CV record and file, or CvNotFoundError."""
+def stored_cv(db: Session, cv_dir: Path, session_id: str) -> tuple[CandidateCV, bytes]:
+    """Return the verified bytes so the HTTP response never reopens the file."""
     record = db.get(CandidateCV, session_id)
     if record is None:
         raise CvNotFoundError("no CV for this session")
@@ -124,10 +126,14 @@ def stored_cv(db: Session, cv_dir: Path, session_id: str) -> tuple[CandidateCV, 
     if not path.is_file():
         raise CvNotFoundError("no CV for this session")
     # Serve only the exact file that was uploaded: a replaced or corrupted file is refused.
-    data = path.read_bytes()
+    try:
+        with path.open("rb") as source:
+            data = source.read(record.size + 1)
+    except FileNotFoundError as exc:
+        raise CvNotFoundError("no CV for this session") from exc
     if len(data) != record.size or hashlib.sha256(data).hexdigest() != record.sha256:
         raise CvIntegrityError("the stored CV does not match the uploaded file")
-    return record, path
+    return record, data
 
 
 def _answered_counts(db: Session, session_ids: list[str]) -> dict[str, tuple[int, int, int]]:
@@ -185,6 +191,50 @@ def list_sessions(db: Session, limit: int = 50, offset: int = 0) -> list[Session
     ]
 
 
+def _lock_review(db: Session, session_id: str) -> None:
+    # SQLite acquires its writer lock on DML. Serialize the eligibility check and
+    # write across requests, including a reviewer saving while a colleague retries.
+    db.execute(
+        update(InterviewSession)
+        .where(col(InterviewSession.id) == session_id)
+        .values(status=InterviewSession.status)
+        .execution_options(synchronize_session=False)
+    )
+    db.expire_all()
+    _session(db, session_id)
+
+
+def claim_retry(
+    db: Session, session_id: str, position: int, panelist_id: int, version: int
+) -> tuple[int, int]:
+    """Claim a specific failed attempt once, retaining the old criteria until completion.
+    Returns (turn id, the new attempt number) as stored, for the scoring job."""
+    _lock_review(db, session_id)
+    report = session_report(db, session_id, panelist_id)
+    eligible = any(q.position == position and q.retry_version == version for q in report.questions)
+    if not eligible:
+        db.rollback()
+        raise ReviewConflictError("Retry unavailable. Reload the report to see the latest scores.")
+    turn = next(t for t in _turns(db, session_id) if t.position == position)
+    if turn.id is None:  # stored rows always have an id; explicit instead of `assert`
+        db.rollback()
+        raise ReviewConflictError("Retry unavailable. Reload the report.")
+    turn_id = turn.id
+    turn.status = TurnStatus.SCORING.value
+    turn.scoring_attempt += 1
+    db.add(
+        ReviewEvent(
+            session_id=session_id,
+            panelist_id=panelist_id,
+            position=position,
+            retry_attempt=turn.scoring_attempt,
+        )
+    )
+    attempt = turn.scoring_attempt
+    db.commit()
+    return turn_id, attempt
+
+
 def save_human_scores(
     db: Session, session_id: str, panelist_id: int, scores: Sequence[tuple[str, int | None]]
 ) -> dict[str, int]:
@@ -195,24 +245,38 @@ def save_human_scores(
     rubric id is an error, not a silently orphaned row. The 0-5 range is checked by the API
     model before this runs.
     """
-    _session(db, session_id)
     ids = [rid for rid, _ in scores]
     duplicates = sorted({rid for rid in ids if ids.count(rid) > 1})
     if duplicates:
         raise InvalidHumanScoreError(f"rubric id given more than once: {duplicates}")
+    _lock_review(db, session_id)
     allowed = {
-        item.rubric_id
+        item.rubric_id: turn.position
         for turn in _turns(db, session_id)
         if turn.status == TurnStatus.ANSWERED.value
         for item in grounded_items(turn)
         if item.criterion is not None  # ids the model invented are not real rubric items
     }
-    unknown = sorted(set(ids) - allowed)
+    unknown = sorted(set(ids) - allowed.keys())
     if unknown:
+        db.rollback()
         raise InvalidHumanScoreError(f"not a rubric item of an answered question: {unknown}")
 
+    current = _own_scores(db, session_id, panelist_id)
     now = datetime.now(UTC)
     for rubric_id, score in scores:
+        if current.get(rubric_id) == score:
+            continue
+        db.add(
+            ReviewEvent(
+                session_id=session_id,
+                panelist_id=panelist_id,
+                position=allowed[rubric_id],
+                rubric_id=rubric_id,
+                previous=current.get(rubric_id),
+                score=score,
+            )
+        )
         if score is None:
             db.exec(
                 delete(HumanScore).where(

@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from app.errors import ReportDataError
 from app.interview.models import InterviewSession, Turn, TurnStatus
-from app.scoring.grounding import GroundedItem
+from app.scoring.grounding import GroundedItem, Status
 
 NOTICE = (
     "AI-assisted first-round notes. Scores are suggestions grounded in quoted evidence. "
@@ -54,6 +54,7 @@ class QuestionReport(BaseModel):
     review_reason: str | None
     # every panelist's own scores for this question's rubric items; empty until people enter them
     human_scores: list[PanelScore] = []
+    retry_version: int | None = None
 
 
 class ReportSummary(BaseModel):
@@ -120,6 +121,21 @@ def grounded_items(turn: Turn) -> list[GroundedItem]:
 def _question_report(turn: Turn, human: list[PanelScore]) -> QuestionReport:
     items = grounded_items(turn)
     accepted = sum(i.accepted for i in items)
+    scores = [h for h in human if h.rubric_id in {i.rubric_id for i in items}]
+    # A failed job has no proposed grades to overwrite. Evidence disputes stay manual.
+    retryable = (
+        turn.status == TurnStatus.ANSWERED.value
+        and turn.needs_human_review
+        and turn.question_score is None
+        and turn.masked_answer is not None
+        and turn.rubric_json
+        and not scores
+        and items
+        and all(i.status == Status.MISSING and i.score is None for i in items)
+        and (turn.review_reason or "").startswith(
+            ("scoring failed after", "scoring unavailable", "scoring error")
+        )
+    )
     return QuestionReport(
         position=turn.position,
         qid=turn.qid,
@@ -135,7 +151,8 @@ def _question_report(turn: Turn, human: list[PanelScore]) -> QuestionReport:
         question_score=turn.question_score,
         needs_human_review=turn.needs_human_review,
         review_reason=turn.review_reason,
-        human_scores=[h for h in human if h.rubric_id in {i.rubric_id for i in items}],
+        human_scores=scores,
+        retry_version=turn.scoring_attempt if retryable else None,
     )
 
 

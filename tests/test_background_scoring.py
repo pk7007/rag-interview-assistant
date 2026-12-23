@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import threading
 from collections.abc import Callable, Iterator
 from concurrent.futures import Executor, Future, ThreadPoolExecutor
@@ -12,7 +13,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.api import app, get_db, get_llm, get_masker_dep, get_store
 from app.api_candidate import get_schedule
@@ -20,6 +21,7 @@ from app.api_jobs import get_jobs, today
 from app.auth import create_panelist
 from app.db import _engine
 from app.deps import get_cv_dir
+from app.errors import IndexNotBuiltError, UnknownQuestionError
 from app.interview import scoring_worker
 from app.interview.models import InterviewSession, Turn, TurnStatus
 from app.interview.panel import save_human_scores
@@ -46,9 +48,14 @@ class RunNow(Executor):
 
 
 @pytest.fixture
-def file_engine(tmp_path: Path) -> Engine:
+def file_engine(tmp_path: Path) -> Iterator[Engine]:
     """A real SQLite file: the worker thread and the request use separate connections."""
-    return _engine(tmp_path / "bg.sqlite3")
+    engine = _engine(tmp_path / "bg.sqlite3")
+    try:
+        yield engine
+    finally:
+        engine.dispose()
+        _engine.cache_clear()
 
 
 def test_submit_returns_before_scoring_and_the_panel_sees_it_scoring(
@@ -216,6 +223,24 @@ def test_snapshot_lets_scoring_run_while_the_store_is_unavailable(
     assert not stored.needs_human_review and stored.question_score is not None
 
 
+def test_question_without_a_readable_rubric_is_not_asked(
+    db: Session, fake_store: VectorStore, masker: Masker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """P02: no snapshot means no question. The turn is never saved without its rubric, so it
+    can never be scored later against a bank that changed in between."""
+    service, _ = _service_with_queue(db, fake_store, masker, FakeLLMClient([]))
+    session = service.start_session(Role.DATA, num_questions=1)
+
+    def missing_rubric(store: VectorStore, qid: str) -> None:
+        raise UnknownQuestionError(qid)
+
+    monkeypatch.setattr("app.interview.service.get_rubric", missing_rubric)
+    with pytest.raises(IndexNotBuiltError):
+        service.next_question(session.id)
+    db.rollback()
+    assert db.exec(select(Turn).where(Turn.session_id == session.id)).first() is None
+
+
 def test_scoring_a_turn_twice_does_nothing(
     db: Session, fake_store: VectorStore, masker: Masker
 ) -> None:
@@ -279,6 +304,34 @@ def test_a_failed_enqueue_flags_the_answer_instead_of_stranding_it(
     assert panelist.id is not None
     rid = items[0].rubric_id
     assert save_human_scores(db, session.id, panelist.id, [(rid, 3)]) == {rid: 3}
+
+
+@pytest.mark.parametrize("invalid", ["wrong_question", "wrong_item", "duplicate", "empty"])
+def test_invalid_snapshot_never_supplies_manual_or_ai_criteria(
+    db: Session, fake_store: VectorStore, masker: Masker, invalid: str
+) -> None:
+    llm = FakeLLMClient([])
+    service, queued = _service_with_queue(db, fake_store, masker, llm)
+    session = service.start_session(Role.DATA, num_questions=1)
+    turn = service.next_question(session.id)
+    assert turn is not None and turn.rubric_json
+    snapshot = json.loads(turn.rubric_json)
+    if invalid == "wrong_question":
+        snapshot["qid"] = "unrelated"
+    elif invalid == "wrong_item":
+        snapshot["items"][0]["qid"] = "unrelated"
+    elif invalid == "duplicate":
+        snapshot["items"].append(snapshot["items"][0])
+    else:
+        snapshot["items"] = []
+    turn.rubric_json = json.dumps(snapshot)
+    db.commit()
+    service.submit_answer(session.id, turn.qid, "A submitted dummy answer.")
+    result = score_turn(db, fake_store, llm, queued[0])
+    assert result is not None and result.needs_human_review
+    assert result.masked_answer and not grounded_items(result)
+    assert result.review_reason == "scoring failed; matching rubric unavailable"
+    assert not llm.calls
 
 
 def test_changed_question_cannot_supply_unrelated_manual_criteria(

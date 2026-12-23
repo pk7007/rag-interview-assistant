@@ -115,8 +115,9 @@ def test_disabling_signs_out_and_blocks_login(db: Session, asha: Panelist) -> No
         login(db, "panel.asha", PASSWORD)
 
 
-def test_old_database_is_reported_clearly(tmp_path: Path) -> None:
+def test_old_database_is_reported_clearly(tmp_path: Path, request: pytest.FixtureRequest) -> None:
     engine = create_engine(f"sqlite:///{tmp_path}/old.sqlite3")
+    request.addfinalizer(engine.dispose)
     with engine.begin() as conn:
         conn.exec_driver_sql(
             "CREATE TABLE humanscore (id INTEGER PRIMARY KEY, session_id TEXT, rubric_id TEXT, "
@@ -126,12 +127,15 @@ def test_old_database_is_reported_clearly(tmp_path: Path) -> None:
         check_schema(engine)
 
 
-def test_parallel_wrong_passwords_still_lock_the_account(tmp_path: Path) -> None:
+def test_parallel_wrong_passwords_still_lock_the_account(
+    tmp_path: Path, request: pytest.FixtureRequest
+) -> None:
     """Each guess uses its own database session, like real parallel requests."""
     engine = create_engine(
         f"sqlite:///{tmp_path}/beacon.sqlite3",
         connect_args={"check_same_thread": False, "timeout": 15},
     )
+    request.addfinalizer(engine.dispose)
     SQLModel.metadata.create_all(engine)
     with Session(engine) as db:
         create_panelist(db, "panel.asha", "Asha (dummy)", PASSWORD)
@@ -168,8 +172,11 @@ def test_password_and_display_name_limits(db: Session, asha: Panelist) -> None:
         create_panelist(db, "panel.asha2", "Asha (dummy)", PASSWORD)
 
 
-def test_fresh_database_passes_the_schema_check(tmp_path: Path) -> None:
+def test_fresh_database_passes_the_schema_check(
+    tmp_path: Path, request: pytest.FixtureRequest
+) -> None:
     engine = create_engine(f"sqlite:///{tmp_path}/fresh.sqlite3")
+    request.addfinalizer(engine.dispose)
     SQLModel.metadata.create_all(engine)
     check_schema(engine)  # no error
 

@@ -5,6 +5,22 @@ class BeaconError(Exception):
     """Base class for all app errors."""
 
 
+class SearchLimitError(BeaconError):
+    """The panelist exhausted the rolling search budget."""
+
+
+class ReviewConflictError(BeaconError):
+    """Review data changed or this answer is not eligible for another attempt."""
+
+
+class ScoringUnavailableError(BeaconError):
+    """The scoring queue could not take a retry; a person scores the answer instead."""
+
+
+class ApplicationConflictError(BeaconError):
+    """The application changed after its initial submission."""
+
+
 # ---- knowledge base / retrieval ---------------------------------------------------------
 
 
