@@ -75,7 +75,7 @@ def quote_in_answer(quote: str, normalised_answer: str) -> bool:
     q = normalise(quote)
     if len(q.split()) < MIN_QUOTE_WORDS:
         return False
-    pattern = rf"(?<![0-9a-z_]){re.escape(q)}(?![0-9a-z_])"
+    pattern = rf"(?<!\w){re.escape(q)}(?!\w)"
     return re.search(pattern, normalised_answer) is not None
 
 

@@ -23,7 +23,9 @@ from typing import Any, Protocol
 RRF_K = 60  # the usual constant from the RRF paper; damps the effect of the very top ranks
 RERANK_TOP = 20  # how many fused results the cross-encoder re-orders
 
-_TOKEN_RE = re.compile(r"[a-z0-9_]+")
+# Preserve technical names before splitting ordinary punctuation. Allow C++17, ASP.NET etc.
+# \w is Unicode in Python, so "café" or "数据" stay whole words instead of being dropped.
+_TOKEN_RE = re.compile(r"c\+\+(?!\+)|[cf]#(?!#)|\.net\b|\w+")
 # Very common words carry no meaning for search; dropping them keeps BM25 focused on terms.
 _STOPWORDS = frozenset(
     {
@@ -162,6 +164,7 @@ def hybrid_rank(
     reranker: Reranker | None = None,
     rerank_top: int = RERANK_TOP,
     min_rerank_score: float | None = None,
+    weak_match_ids: set[str] | None = None,
 ) -> list[str]:
     """Ids from `corpus`, best first: BM25 and the vector ranking fused by RRF, then the top
     `rerank_top` re-ordered by `reranker` (if given). Vector ids outside the corpus (e.g.
@@ -171,10 +174,16 @@ def hybrid_rank(
     contains at least half of the search words, so a search returns what is relevant instead
     of every document in some order. The keyword rule matters for short searches such as
     "reference counting", which a question-trained cross-encoder tends to score low; "half"
-    stops one common word ("experience") from letting everything through."""
+    stops one common word ("experience") from letting everything through.
+    If weak_match_ids is supplied, a single shared word in a two-word query needs
+    corroboration from this set (or a positive reranker score)."""
     vector_ids = [doc_id for doc_id in vector_ranking if doc_id in corpus]
     keyword_ids = [doc_id for doc_id, _ in BM25(corpus).rank(query)]
     keyword_set = {d for d in keyword_ids if _covers_half(query, corpus[d])}
+    if weak_match_ids is not None and len(terms := set(tokenize(query))) == 2:
+        keyword_set = {
+            d for d in keyword_set if d in weak_match_ids or terms.issubset(tokenize(corpus[d]))
+        }
     fused = [doc_id for doc_id, _ in rrf_fuse([vector_ids, keyword_ids])]
     if reranker is None or not fused:
         return fused

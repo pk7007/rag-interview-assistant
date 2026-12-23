@@ -68,6 +68,15 @@ def test_invalid_reply_retried_once_then_ok(bad: str) -> None:
     assert len(llm.calls) == 2
 
 
+@pytest.mark.parametrize("score", [True, False, "5", 4.0])
+def test_scores_require_json_integers_on_both_attempts(score: object) -> None:
+    bad = _reply({**_item("data-sql-001-r1", 4, "keeps only matching rows"), "score": score})
+    recovered = score_answer(FakeLLMClient([bad, GOOD]), "Q?", RUBRIC, ANSWER)
+    assert recovered.attempts == 2 and recovered.reply is not None
+    rejected = score_answer(FakeLLMClient([bad, bad]), "Q?", RUBRIC, ANSWER)
+    assert rejected.attempts == 2 and rejected.needs_human_review and rejected.reply is None
+
+
 def test_two_invalid_replies_mean_human_review() -> None:
     llm = FakeLLMClient(["nope", "still nope"])
     result = score_answer(llm, "Q?", RUBRIC, ANSWER)
@@ -124,6 +133,23 @@ def _ground(*items: dict[str, Any]) -> dict[str, Status]:
 
 def test_normalise() -> None:
     assert normalise("  LEFT \n JOIN\tkeeps ") == "left join keeps"
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        ("unsafe for production", Status.QUOTE_NOT_FOUND),
+        ("safe for production_ready", Status.QUOTE_NOT_FOUND),
+        ("ésafe for production", Status.QUOTE_NOT_FOUND),
+        ("safe for production中", Status.QUOTE_NOT_FOUND),
+        ("It is (safe for production).", Status.ACCEPTED),
+    ],
+)
+def test_quotes_cannot_start_or_end_inside_words(answer: str, expected: Status) -> None:
+    reply = ScoreReply.model_validate_json(
+        _reply(_item("data-sql-001-r1", 4, "safe for production"))
+    )
+    assert check_grounding(reply, RUBRIC, answer)[0].status is expected
 
 
 def test_good_scores_accepted_despite_case_and_whitespace() -> None:

@@ -5,15 +5,16 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.api import app
 from app.deps import get_answer_index, get_reranker
 from app.interview.answer_search import search_answers
-from app.interview.models import CandidateProfile
+from app.interview.models import CandidateProfile, Turn
 from app.interview.service import InterviewService
 from app.kb.schema import Role
 from app.llm.client import FakeLLMClient
@@ -105,8 +106,24 @@ def test_the_index_is_filled_once_and_then_reused(
 ) -> None:
     _interview(db, fake_store, masker, Role.BACKEND, KAFKA, score=3)
     search_answers(db, index, "kafka", None)
-    search_answers(db, index, "offsets", None)
+    with patch.object(index.embedder, "embed", wraps=index.embedder.embed) as embed:
+        search_answers(db, index, "offsets", None)
+        embed.assert_called_once_with(["offsets"])
     assert index.count() == 1
+
+
+def test_answer_change_replaces_the_searchable_vector(
+    db: Session, fake_store: VectorStore, masker: Masker, index: VectorStore
+) -> None:
+    _interview(db, fake_store, masker, Role.BACKEND, KAFKA, score=3)
+    search_answers(db, index, "kafka", None)
+    turn = db.exec(select(Turn)).one()
+    turn.masked_answer = JOINS
+    db.commit()
+    hits = search_answers(db, index, "join", FakeReranker())
+    assert [hit.snippet for hit in hits] == [JOINS]
+    assert JOINS in {record.text for record in index.get({})}
+    assert search_answers(db, index, "kafka", FakeReranker()) == []
 
 
 def test_blank_query_or_no_answers_finds_nothing(db: Session, index: VectorStore) -> None:
@@ -180,3 +197,27 @@ def test_does_not_need_review_leaves_out_answers_still_being_scored(
     service.submit_answer(session.id, turn.qid, KAFKA)  # queued, not scored yet
     assert search_answers(db, index, "kafka", FakeReranker(), needs_review=False) == []
     assert search_answers(db, index, "kafka", FakeReranker())[0].scoring
+
+
+@pytest.mark.parametrize(
+    ("query", "similarity", "expected"),
+    [("message retention", 0.40, 1), ("message retention", 0.39, 0), ("retention", 0.60, 0)],
+)
+def test_semantic_fallback_requires_multiple_terms_and_strong_similarity(
+    db: Session,
+    fake_store: VectorStore,
+    masker: Masker,
+    index: VectorStore,
+    monkeypatch: pytest.MonkeyPatch,
+    query: str,
+    similarity: float,
+    expected: int,
+) -> None:
+    _interview(db, fake_store, masker, Role.BACKEND, KAFKA, score=2)
+    original = index.query
+
+    def fixed_scores(text: str, **kwargs):
+        return [h.model_copy(update={"similarity": similarity}) for h in original(text, **kwargs)]
+
+    monkeypatch.setattr(index, "query", fixed_scores)
+    assert len(search_answers(db, index, query, FakeReranker())) == expected

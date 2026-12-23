@@ -16,21 +16,23 @@ and needs no separate indexing job.
 
 from __future__ import annotations
 
+import hashlib
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 from sqlmodel import Session, col, select
 
 from app.interview.models import CandidateProfile, InterviewSession, Turn, TurnStatus
-from app.retrieval.hybrid import Reranker, hybrid_rank
+from app.retrieval.hybrid import Reranker, hybrid_rank, tokenize
 from app.retrieval.store import Record, VectorStore
 
 SNIPPET_CHARS = 280
 MAX_RESULTS = 50
-# An answer is listed if it contains at least half of the search words, or if the cross-encoder
-# scores it above 0. That model returns raw logits (checked: about +4 relevant, -11 unrelated),
-# so 0 means "more likely relevant than not" (sigmoid 0.5). Anything else is left out rather
-# than listed at the bottom, so HR is not shown unrelated answers.
+# Provisional cutoffs for the default MiniLM models, tuned on synthetic answers.
+# One matching word out of two needs vector support. A paraphrase with no other
+# matches needs stronger similarity and can only return the closest answer.
+MIN_PARTIAL_COSINE = 0.30
+MIN_FALLBACK_COSINE = 0.40
 MIN_RERANK_SCORE = 0.0
 
 
@@ -52,22 +54,24 @@ class AnswerHit(BaseModel):
     needs_human_review: bool
 
 
-def _doc_id(turn_id: int | None) -> str:
-    return f"turn-{turn_id}"
+def _doc_id(turn: Turn) -> str:
+    """SQLite can reuse a turn ID after a reset. Bind the vector to its session and text."""
+    digest = hashlib.sha256((turn.masked_answer or "").encode("utf-8")).hexdigest()
+    return f"{turn.session_id}:{turn.id}:{digest}"
 
 
-def _sync_index(index: VectorStore, turns: list[Turn]) -> None:
+def _sync_index(index: VectorStore, turns: dict[str, Turn]) -> None:
     """Embed the masked answers the index does not hold yet."""
     have = index.ids()
-    missing = [t for t in turns if _doc_id(t.id) not in have and t.masked_answer]
     index.upsert(
         [
             Record(
-                id=_doc_id(t.id),
+                id=doc_id,
                 text=t.masked_answer or "",
                 metadata={"session_id": t.session_id, "turn_id": t.id or 0},
             )
-            for t in missing
+            for doc_id, t in turns.items()
+            if doc_id not in have and t.masked_answer
         ]
     )
 
@@ -108,22 +112,31 @@ def search_answers(
         statement = statement.where(col(Turn.needs_human_review) == needs_review)
         if not needs_review:  # "does not need review" is only known once scoring is done
             statement = statement.where(col(Turn.status) != TurnStatus.SCORING.value)
-    rows = {_doc_id(t.id): (t, s, p) for t, s, p in db.exec(statement)}
+    rows = {_doc_id(t): (t, s, p) for t, s, p in db.exec(statement)}
     if not rows:
         return []
 
-    turns = [t for t, _, _ in rows.values()]
+    turns = {doc_id: t for doc_id, (t, _, _) in rows.items()}
     _sync_index(index, turns)
     corpus = {doc_id: t.masked_answer or "" for doc_id, (t, _, _) in rows.items()}
-    vector_ids = [h.id for h in index.query(query, k=index.count(), filters={})]
+    # Exclude legacy vectors, earlier revisions and SQL-filtered turns before rank fusion.
+    vectors = [h for h in index.query(query, k=index.count(), filters={}) if h.id in rows]
     ranked = hybrid_rank(
         query,
         corpus,
-        vector_ids,
+        [h.id for h in vectors],
         reranker,
         rerank_top=limit,
         min_rerank_score=MIN_RERANK_SCORE if reranker is not None else None,
+        weak_match_ids={h.id for h in vectors if h.similarity >= MIN_PARTIAL_COSINE},
     )
+    if (
+        not ranked
+        and vectors
+        and vectors[0].similarity >= MIN_FALLBACK_COSINE
+        and len(set(tokenize(query))) >= 2
+    ):
+        ranked = [vectors[0].id]
 
     hits = []
     for doc_id in ranked[:limit]:

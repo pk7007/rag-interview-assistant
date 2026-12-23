@@ -22,6 +22,29 @@ def test_tokenize_drops_common_words_and_keeps_terms() -> None:
     assert tokenize("What is the GIL in CPython?") == ["gil", "cpython"]
 
 
+def test_tokenize_preserves_language_names_without_arbitrary_suffixes() -> None:
+    assert tokenize("C/C++17, C#, F#, ASP.NET, foo###") == [
+        "c",
+        "c++",
+        "17",
+        "c#",
+        "f#",
+        "asp",
+        ".net",
+        "foo",
+    ]
+
+
+def test_tokenize_keeps_non_ascii_words() -> None:
+    assert tokenize("Café résumé 数据") == ["café", "résumé", "数据"]
+
+
+@pytest.mark.parametrize("term", ["C", "C++", "C#", ".NET", "net"])
+def test_technical_keywords_only_match_the_right_answer(term: str) -> None:
+    docs = {name: f"Experience with {name}." for name in ("C", "C++", "C#", ".NET", "net")}
+    assert [key for key, _ in BM25(docs).rank(term)] == [term]
+
+
 def test_bm25_finds_the_exact_term_and_ignores_unrelated_documents() -> None:
     ranked = BM25(DOCS).rank("how does MVCC work")
     assert [doc_id for doc_id, _ in ranked] == ["mvcc"]
@@ -143,3 +166,22 @@ def test_one_shared_common_word_is_not_enough_to_be_kept() -> None:
         "thread offset partitions", DOCS, ["gil", "mvcc", "kafka"], Harsh(), min_rerank_score=0.0
     )
     assert ranked == ["kafka"]
+
+
+def test_two_term_query_needs_semantic_support_for_one_word_matches() -> None:
+    class LowScores:
+        name = "low"
+
+        def score(self, query: str, texts: list[str]) -> list[float]:
+            return [-1.0] * len(texts)
+
+    corpus = {"a": "bus route", "b": "bus timetable", "c": "bus ticket"}
+    ranked = hybrid_rank(
+        "bus route",
+        corpus,
+        list(corpus),
+        LowScores(),
+        min_rerank_score=0,
+        weak_match_ids={"b"},
+    )
+    assert set(ranked) == {"a", "b"}

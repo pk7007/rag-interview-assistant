@@ -16,6 +16,7 @@
     "ResNet", "ImageNet", "Xavier", "He", "Bayes", "Bayesian", "Gaussian", "Markov",
     "Euclidean", "Jaccard", "Pearson", "Spearman", "Huber", "Hessian", "Jacobian",
     "Anthropic", "OpenAI", "Hugging Face", "HuggingFace", "LangChain", "RAG", "MLOps", "ETL", "ELT",
-    "OLAP", "OLTP", "ACID", "CAP", "BASE", "CDC", "SCD", "CTE", "MRR", "AUC", "ROC", "F1"
+    "OLAP", "OLTP", "ACID", "CAP", "BASE", "CDC", "SCD", "CTE", "MRR", "AUC", "ROC", "F1",
+    "Tableau"
   ]
 }

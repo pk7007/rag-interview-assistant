@@ -20,6 +20,7 @@ from app.retrieval.embedder import SentenceTransformerEmbedder
 from app.retrieval.evaluation import RANK_DEPTH, TOP_K, EvalReport, Metrics, evaluate, load_golden
 from app.retrieval.hybrid import CrossEncoderReranker
 from app.retrieval.store import VectorStore
+from app.scoring.evaluation import fingerprint
 
 
 def _metrics_json(m: Metrics) -> dict[str, Any]:
@@ -75,6 +76,7 @@ def main() -> int:
         "bank_path": settings.bank_path.name,
         "bank_sha256": expected_hash,
         "golden_set": settings.golden_path.name,
+        "golden_sha256": fingerprint([item.model_dump(mode="json") for item in golden]),
         "store_records": info["count"],
         "top_k": TOP_K,
         "rank_depth": RANK_DEPTH,
