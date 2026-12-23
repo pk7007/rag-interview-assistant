@@ -23,9 +23,9 @@ Built as an AI/ML internship prototype ("Interview Beacon", Saksoft). Status:
 | Bank search, vector only: recall@1 / recall@5 / MRR | **0.933 / 1.000 / 0.967** (n = 60) | [`results/retrieval.json`](results/retrieval.json), produced by [`scripts/eval_retrieval.py`](scripts/eval_retrieval.py) |
 | Bank search, hybrid (BM25 + vector, RRF) | **0.933 / 1.000 / 0.955**: no better than vector alone | same file (`modes.hybrid`) |
 | Bank search, hybrid + cross-encoder rerank | **0.983 / 1.000 / 0.992**: 59 of 60 queries right at rank 1, vs 56 | same file (`modes.hybrid_rerank`) |
-| Grounding check, scoring run | **107 of 108** rubric items accepted; 1 flagged (quote not in the answer); 0 scoring failures (30 dummy answers, `qwen2.5:7b`) | [`results/scoring_run.json`](results/scoring_run.json), produced by [`scripts/eval_scoring_run.py`](scripts/eval_scoring_run.py) |
+| Grounding check, scoring run (re-run 23 December) | **99 of 108** rubric items accepted (0.917); 6 of 30 answers flagged for review; 0 scoring failures (30 dummy answers, `qwen2.5:7b`). The earlier run accepted 107 of 108 | [`results/scoring_run.json`](results/scoring_run.json), produced by [`scripts/eval_scoring_run.py`](scripts/eval_scoring_run.py) |
 | …of which a quote was actually checked | **47** accepted with quotes checked; **60** accepted as a score of 0, which needs no quote | [`results/scoring.json`](results/scoring.json) (`grounding_in_scoring_run`), produced by [`scripts/eval_scoring.py`](scripts/eval_scoring.py) |
-| Scoring time per answer (CPU only, no GPU) | median **29.49 s**, p90 **38.27 s**, max **42.21 s** (n = 30). Before Phase 4 the candidate waited this long on every submit | same file |
+| Scoring time per answer (CPU only, no GPU) | median **39.27 s**, p90 **50.86 s**, max **53.13 s** (n = 30, re-run 23 December). Before Phase 4 the candidate waited this long on every submit | [`results/scoring_run.json`](results/scoring_run.json) |
 | Submit an answer, as the candidate waits for it (scoring now runs in the background) | median **0.028 s**, max **0.032 s** (n = 5) | [`results/latency.json`](results/latency.json), produced by [`scripts/measure_latency.py`](scripts/measure_latency.py) |
 | Get the next question | median **0.013 s**, max **0.014 s** (n = 5) | same file |
 | **Scoring accuracy vs humans** | **not measured yet: 0 of 108 rows human-scored** | [`results/scoring.json`](results/scoring.json), produced by [`scripts/eval_scoring.py`](scripts/eval_scoring.py) |
@@ -205,8 +205,11 @@ make ui-dev           # terminal 2: http://127.0.0.1:5173 (proxies /api to the A
   ```bash
   python tasks.py panelist add panel.asha "Asha (dummy)"   # or: make panelist ARGS='add ...'
   python tasks.py panelist list | disable <username> | enable <username>
+  python tasks.py panelist assign panel.asha REQ-1001       # or unassign
   ```
+  A panelist sees only applications for positions assigned to them; with none, the panel is empty.
   Passwords are stored as salted scrypt hashes. Five wrong passwords lock an account for 15 minutes; `panelist enable <username>` clears a lock early. A sign-in lasts 8 hours and lives in browser memory only. The database stores only a SHA-256 of it.
+- **Deleting applications:** `python tasks.py purge --session <id>` or `--older-than <days>` shows counts of what would go; add `--yes` to delete the rows, the CV file and the answer vectors.
 - **Upgrading an older local database:** if the API stops with `database_outdated`, delete `artifacts/beacon.sqlite3` (dummy data only) and restart.
 - **Checks:** `make ui-test`, `make ui-build` (tsc + vite build) and `make ui-check` (impeccable's design scan plus a copy lint on every rendered screen).
 
@@ -216,7 +219,7 @@ make ui-dev           # terminal 2: http://127.0.0.1:5173 (proxies /api to the A
 |---|---|---|
 | `GET` | `/jobs` | Open positions (dummy), newest first |
 | `GET` | `/jobs/{req_id}` | One position's description plus topics to revise (from the question bank) |
-| `POST` | `/sessions` | Apply and start the interview. **Multipart:** an `application` field holding `{req_id, candidate: {first_name, last_name, email, phone, experience, message}}` as JSON, and a `cv` file (PDF or .docx, ≤ 2 MB, checked by content). Returns 404 for an unknown position, 409 for a closed one, 413 for a CV that is too big and 415 for one that is not a real PDF or .docx; a refused CV creates no session |
+| `POST` | `/sessions` | Apply and start the interview. **Multipart:** an `application` field holding `{req_id, candidate: {first_name, last_name, email, phone, experience, message}}` as JSON, and a `cv` file (PDF or .docx, ≤ 2 MB, checked by content). Returns `candidate_token` once. Returns 404 for an unknown position, 409 for a closed one, 413 for a CV that is too big, 415 for one that is not a real PDF or .docx and 429 above the server's applications-per-minute limit; a refused CV creates no session |
 | `GET` | `/sessions/{id}/next` | Get the current or next question |
 | `POST` | `/sessions/{id}/answers` | Submit an answer. The response has **no scores**, because it is candidate-facing |
 | `GET` | `/sessions/{id}` | Session info for resuming (role, size, status), no scores |
@@ -229,7 +232,7 @@ make ui-dev           # terminal 2: http://127.0.0.1:5173 (proxies /api to the A
 | `POST` | `/panel/logout` | End this sign-in |
 | `GET` | `/panel/me` | Who is signed in |
 
-Panel routes need `Authorization: Bearer <token>` from `/panel/login`.
+Panel routes need `Authorization: Bearer <token>` from `/panel/login`, and per-session panel routes answer 404 for positions not assigned to the panelist. The three candidate session routes need `Authorization: Bearer <candidate_token>` (valid 24 hours); without it they answer 404.
 
 ---
 
@@ -285,7 +288,7 @@ docs/HANDOVER.md how to pick the project up: run, layout, evaluation loop, open 
   - Obfuscated emails such as "name at gmail dot com" are not caught.
 - **A candidate can stuff the answer with text that matches the rubric.** Quotes are checked for presence, not for meaning, so the panel still reads every quote.
 - **A locked account says so (HTTP 423).** That tells a caller the username exists. It is accepted because panelists need to know why they cannot sign in and the API listens on 127.0.0.1 only. Anyone on the machine can also lock a known account by guessing wrong five times.
-- **Access control is basic.** Panelists sign in individually, but there are no roles, no password reset, no comprehensive access log and no per-IP rate limit (only the per-account lockout). Accounts are made from the command line. The candidate side is guarded only by the unguessable session id. That is fine for a local prototype, not for a shared deployment.
+- **Access control is basic.** Panelists sign in individually, but there are no roles, no password reset, no comprehensive access log and no per-IP rate limit (only the per-account lockout). Accounts and position assignments are made from the command line. The candidate side needs the token returned on applying; it lives in browser memory, so reloading the interview tab ends access from that tab (answers already sent are kept). Applications are limited per server, not per client. That is fine for a local prototype, not for a shared deployment.
 - **Adaptive difficulty lags by one question.** The next question is picked before the last answer is scored, so difficulty follows the last *finished* score.
 - **Recovery after an outage.** Open the full report to retry a failed score when all items are missing, a rubric snapshot exists and no panelist has scored the answer. Partial results require human review. Review history shows the last 50 scoring changes and retry requests. It does not log report views or CV downloads.
 - **Answer search has synthetic evidence only.** On [27 separate validation queries](results/answer_search_holdout.json), the expected answer ranked first for 16 of 19 positive queries. Seven of eight negative queries returned nothing. This measures retrieval after masking, without testing the HTTP layer. A real panel has yet to judge search relevance.
@@ -294,13 +297,13 @@ docs/HANDOVER.md how to pick the project up: run, layout, evaluation loop, open 
 - **One server process only.** The scoring queue is in memory. Answers still queued when the server stops are found and queued again at startup; with several server processes, two could score the same answer.
 - **Browsers:** request timeouts use `AbortSignal.timeout`, so the web app needs Chrome 103+, Firefox 100+ or Safari 16.4+.
 - **Edit the bank, then re-ingest.** If `data/question_bank.json` changes after `make ingest`, the API refuses with 503 `index_not_built` until the index is rebuilt, rather than serve old questions and rubrics.
-- **CVs are stored as files** in `artifacts/cvs/`, with no retention period and no delete path. Panel discovery extracts text locally on request. Masked excerpts are embedded for retrieval. The scoring LLM receives no CV text. A request larger than about 2 MB is refused from its Content-Length before the body is read, and a chunked body with no Content-Length is refused with 411. Through the Vite dev server the early 413 shows as a dropped connection (the proxy cuts it off); the form checks the size first, so only a hand-made request sees this. CVs are untrusted files: only their first bytes are checked.
+- **CVs are stored as files** in `artifacts/cvs/`. `make purge` deletes them with the rest of an application, but no retention period runs on its own. `BEACON_CV_PARSING=0` stops Compare reading CVs. Panel discovery extracts text locally on request. Masked excerpts are embedded for retrieval. The scoring LLM receives no CV text. A request larger than about 2 MB is refused from its Content-Length before the body is read, and a chunked body with no Content-Length is refused with 411. Through the Vite dev server the early 413 shows as a dropped connection (the proxy cuts it off); the form checks the size first, so only a hand-made request sees this. CVs are untrusted files: only their first bytes are checked.
 
 ## Roadmap
 
 - **Now:** panelists fill in `data/eval/human_scores.csv`, then run `make eval-scoring` to get the first agreement numbers.
 - **Next:** see [`docs/HANDOVER.md`](docs/HANDOVER.md#6-suggested-next-steps).
-  - retention and delete for application data
+  - an agreed retention period that runs the purge on a schedule
   - a larger bank
   - a second human rater
 

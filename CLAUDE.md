@@ -26,7 +26,8 @@ Commands
 make install: install pinned dependencies (requirements.txt)
 make ingest: build the ChromaDB knowledge base from data/question_bank.json
 make run: start the FastAPI backend on 127.0.0.1:8000 (scoring needs Ollama running)
-make panelist ARGS='add <username> "<Name>"' (or list / disable / enable): manage panel accounts; dummy names only
+make panelist ARGS='add <username> "<Name>"' (or list / disable / enable / assign <username> <REQ-id> / unassign <username> <REQ-id>): manage panel accounts and the positions each may review; dummy names only
+make purge ARGS='--session <id>' (or '--older-than <days>'): show what would be deleted for those applications; add --yes to delete rows, CV files and answer vectors
 make test, make lint: pytest and ruff (make test-all also runs the slow real-model test)
 make eval: retrieval evaluation (writes results/retrieval.json)
 make eval-scoring-run: score data/eval/scoring_answers.json with Ollama via the live path; writes results/scoring_run.json and the blind data/eval/human_scores.csv (never overwrites a filled human_score)
@@ -79,3 +80,4 @@ Update this after each phase.
 [x] Phase 2: Interview flow (2a backend 2026-12-09; 2b React front end, individual panel logins and per-panelist human scores 2026-12-09; candidate portal (positions, job description, application form, prep topics) 2026-12-10; awaiting your review)
 [x] Phase 3: Evaluate and hand over (2026-12-10: scoring run, blind human score sheet, agreement eval, docs/HANDOVER.md; agreement numbers wait for people to fill human_score; A-to-Z audit in 3 rounds with fixes and a fresh scoring run 2026-12-10; awaiting your review)
 [x] Phase 4: Speed and search (2026-12-11: background scoring, hybrid search + cross-encoder rerank measured on the bank, panel answer search by relevance with AI score as a note; reviewer fixes applied; awaiting your review)
+[x] Improvement plan P03-P07 (2026-12-23: candidate token, panel position assignments, application limit and CV-parsing switch, purge command; scoring run re-done; reviewer fixes applied; awaiting your review)

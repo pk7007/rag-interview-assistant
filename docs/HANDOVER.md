@@ -21,7 +21,11 @@ ollama pull qwen2.5:7b
 python tasks.py run              # API on 127.0.0.1:8000
 python tasks.py ui-install && python tasks.py ui-dev   # web app on 127.0.0.1:5173
 python tasks.py panelist add panel.demo "Demo (dummy)" # a panel account
+python tasks.py panelist assign panel.demo REQ-1001    # positions it may review
 ```
+
+A panelist sees only applications for positions assigned to them; with none, the panel lists
+nothing. `python tasks.py panelist list` shows each account's positions.
 
 - **Candidate flow:** `/`, then a position, then the form, then prepare, then the interview.
 - **Panel:** `/panel`.
@@ -45,6 +49,10 @@ python tasks.py panelist add panel.demo "Demo (dummy)" # a panel account
 | Candidate wait times | `scripts/measure_latency.py` (needs `make run`) | writes `results/latency.json` |
 | Candidate portal (jobs, form) | `app/jobs.py`, `app/api_jobs.py`, `data/jobs.json` | `tests/test_jobs.py`, `tests/test_api.py` |
 | Panel sign-in and scores | `app/auth.py`, `app/api_panel.py`, `app/interview/panel.py` | `tests/test_auth.py`, `tests/test_api.py` |
+| Candidate token (interview routes) | `app/candidate_auth.py`, `app/api_candidate.py` | `tests/test_candidate_token.py` |
+| Panel position assignments | `app/assignments.py`, `scripts/panelist.py` | `tests/test_assignments.py` |
+| Application limit, CV-parsing switch | `app/search_limit.py`, `app/config.py` | `tests/test_limits.py` |
+| Purge (delete an application) | `app/purge.py`, `scripts/purge.py` | `tests/test_purge.py` |
 | HTTP errors (the only place) | `app/api.py` (`_STATUS`) | `tests/test_api.py` |
 | Scoring evaluation | `app/scoring/{evaluation,sheet,agreement}.py`, `scripts/eval_scoring*.py` | `tests/test_scoring_eval.py` |
 | Web app | `frontend/src/` (see `DESIGN.md`, `PRODUCT.md`) | `frontend/src/**/*.test.tsx` |
@@ -114,13 +122,14 @@ Re-running `eval-scoring-run` never overwrites or drops a row someone has scored
 - **Scoring runs on the CPU** on the development laptop; see `results/scoring_run.json` for measured times. It runs in one background thread, so the candidate does not wait, but adaptive difficulty lags by one question.
 - **Answer search has only synthetic labels.** Run `python -m scripts.eval_answer_search` for the tuning set and add `--holdout` for the separate validation set. The API masks queries and removes placeholders before retrieval. Each panelist gets 30 searches per rolling minute per app instance. Restarting resets this limit. Masking can miss names. Stale vectors remain on disk and are excluded from ranking.
 - **Reranker gain is small:** 3 more queries right at rank 1, out of 60. Hybrid without the reranker is slightly worse than vector alone.
-- **`POST /sessions` is unauthenticated and not rate-limited.** Anyone on the machine can create sessions.
+- **Applying needs no sign-in.** Valid applications are limited per server process (`BEACON_APPLICATIONS_PER_MINUTE`, default 20), not per client, so a flood of valid-looking applications can still crowd out real ones; put a per-client limit on any reverse proxy.
+- **The candidate token lives in browser memory**, so reloading the interview tab ends access from that tab (answers already sent are kept). It expires 24 hours after applying, with no way to extend it. An Idempotency-Key replay issues a fresh token and replaces the old one. A rare failure between creating the session and storing its token leaves an extra session when the client sent no key (the web app always sends one).
 - **One server process only.** Startup queues model loading and unfinished turns ahead of new work. The in-memory queue drops waiting jobs at shutdown. A running job may finish after the API stops. Multiple processes could duplicate model calls even though the database guards against duplicate results.
-- **Contact details are stored as plain text** in SQLite (`candidateprofile`), with no retention period and no delete path. That's acceptable for dummy data only.
-- **CVs are stored as plain files** in `artifacts/cvs/` (named by session id), with no retention period, no delete path and no virus scan. Authenticated panel discovery parses verified files on request and retrieves masked excerpts. See [discovery](DISCOVERY.md). Requests over about 2 MB are refused from their Content-Length before the body is read, and a chunked body without a Content-Length gets 411; put a body-size limit on any reverse proxy too. **Treat CVs as untrusted files:** the type check is only on the first bytes, so open them with an up-to-date viewer. A crash between saving a file and the database commit can leave an orphan file in `artifacts/cvs/`.
+- **Contact details are stored as plain text** in SQLite (`candidateprofile`). `python tasks.py purge --session <id>` or `--older-than <days>` (add `--yes`) deletes an application's rows, CV file and answer vectors, but no retention period runs on its own, and purge does not reach backups or SQLite's free pages (run `VACUUM` for that). `--older-than` skips interviews the candidate can still continue and also clears files left by an earlier failed purge. That's acceptable for dummy data only.
+- **CVs are stored as plain files** in `artifacts/cvs/` (named by session id), with no virus scan. `BEACON_CV_PARSING=0` stops Compare reading them. Authenticated panel discovery parses verified files on request and retrieves masked excerpts. See [discovery](DISCOVERY.md). Requests over about 2 MB are refused from their Content-Length before the body is read, and a chunked body without a Content-Length gets 411; put a body-size limit on any reverse proxy too. **Treat CVs as untrusted files:** the type check is only on the first bytes, so open them with an up-to-date viewer. A crash between saving a file and the database commit can leave an orphan file in `artifacts/cvs/`.
 - **Prep topics are thin:** 2 topics per role, because the bank has only 2 topics per role.
-- **No test covers old sessions** created before the candidate form existed (no profile row).
-- **Access control is basic:** no roles, password reset or comprehensive access log, and no per-IP rate limit (only a per-account lockout).
+- **Old sessions** created before the candidate form existed (no profile row) are shown to no panelist and have no candidate token; purge is the way to remove them.
+- **Access control is basic:** per-position assignments and per-account lockout, but no roles, password reset or comprehensive access log, and no per-IP rate limit.
 - **Masking gaps:** a one-word name that is also a tech term ("Adam"), company names, and obfuscated emails.
 - **Retrieval metrics are optimistic:** 60 queries, written by the bank's author.
 
@@ -133,5 +142,5 @@ Re-running `eval-scoring-run` never overwrites or drops a row someone has scored
    - Off-topic answers should score 0. If they don't, tighten `app/prompts/score_system.txt`.
    - Re-run the scoring run and the evaluation after any prompt change, and compare the two `results/scoring.json` files.
 3. **Build a small golden set for answer search** (about 10 hand-labelled searches) so its cutoff can be measured, then add a per-panelist rate limit.
-4. **Add retention and delete** for `candidateprofile` before any real data is ever considered. Real data also needs a privacy review first.
+4. **Agree a retention period** and run `purge --older-than <days> --yes` on a schedule before any real data is ever considered. Real data also needs a privacy review first.
 5. **Grow the bank** past 2 topics per role, then extend the retrieval golden set and the answer set to match.

@@ -22,12 +22,12 @@
 | A6 | Missed personal details | Open | `app/masking.py` relies on recognizers and allow lists. Ambiguous names and disguised contact details remain a concern. | Evaluate missed personal details and over-masking on labeled dummy answers. |
 | A7 | Evidence relevance | Open | `app/scoring/grounding.py` checks literal evidence, not relevance. | Test fluent but incorrect answers and require human inspection. |
 | A8 | Account lockout | Open | `app/auth.py` and `app/api.py` expose a distinct account lock response. | Evaluate generic failures, throttling and lockout recovery together. |
-| A9 | Panel access and oversight | Open | `app/api_panel.py` authenticates panelists without job assignment checks. | Limit access by assignment and add recovery and access history. |
-| A10 | Candidate credentials | Open | `app/api_candidate.py` uses the session ID to resume and submit. | Bind access to a separate expiring credential. |
-| A11 | Application quotas | Open | `app/api_candidate.py` accepts public applications. The panel search limit does not apply. | Define admission quotas and storage budgets at the upload boundary. |
+| A9 | Panel access and oversight | Partial | P04: `app/assignments.py` limits every panel list, search and per-session route to positions assigned from the command line; others answer 404. `tests/test_assignments.py`. | Add an access history and an assignment audit trail. |
+| A10 | Candidate credentials | Fixed | P03: applying returns a token once; only its SHA-256 and a 24-hour expiry are stored. The interview routes need it; a missing, wrong, other-session or expired token answers 404. `tests/test_candidate_token.py`. | The browser keeps it in memory, so a reloaded tab cannot continue the interview. |
+| A11 | Application quotas | Partial | P05: `app/search_limit.py` `ApplicationBudget` allows 20 applications per rolling minute per server (`BEACON_APPLICATIONS_PER_MINUTE`), 429 above it. `tests/test_limits.py`. | Add a storage budget; the limit is per process and not per client. |
 | A12 | Delayed difficulty updates | Open | `app/interview/service.py` selects using the last completed grade. A backlog can span several turns. | Measure lag and define a deterministic fallback. |
 | A13 | Recovery from model outages | Fixed | The panel can retry a fully failed score with a stored rubric and no human marks. Version and concurrency checks run in `tests/test_review_workflow.py`. | Keep partial evidence disputes manual. |
-| A14 | Scoring latency | Open | `results/scoring_run.json` shows a historical 29.49 s median. One worker queues grades. | Measure current queue and inference times under load. |
+| A14 | Scoring latency | Open | `results/scoring_run.json` (re-run 23 December) shows a 39.27 s median and 50.86 s p90 per answer on this CPU; the earlier run had 29.49 s. One worker queues grades. | Measure queue and inference times under load on the target machine. |
 | A15 | Answer search relevance | Measured | `results/answer_search_holdout.json` has 16/19 first-place hits and 7/8 correctly empty searches. | Collect human relevance labels beyond synthetic queries. |
 | A16 | Search throttling and latency | Partial | `app/search_limit.py` limits each panelist to 30 searches per minute per instance. Cold startup can still delay search. | Measure first-request and large-index latency. |
 | A17 | Search query masking | Fixed | `app/api_panel.py` masks panel queries before retrieval. `tests/test_search_privacy.py` checks failure behavior. | Keep masking regression cases. A6 still applies. |
@@ -36,7 +36,7 @@
 | A20 | Retrieval quality and cost | Measured | `results/retrieval.json` shows 56/60 first hits with vectors, 59/60 with reranking. Hybrid alone reduced MRR. | Measure added cost and retest on independent queries. |
 | A21 | Browser request deadlines | Fixed | `frontend/src/api/client.test.ts` exercises the AbortController fallback without native timeout support. | Verify the complete app on each supported browser. |
 | A22 | Bank version changes | Partial | `app/deps.py` caches the checked store. `scripts/demo_preflight.py` verifies IDs and fingerprint separately. | Rebuild and restart after edits. Bind whole sessions to a version before live bank updates. |
-| A23 | Contact data retention | Open | `app/interview/models.py` stores contact fields in SQLite. | Define retention and verify deletion across storage and backups. |
+| A23 | Contact data retention | Partial | P07: `scripts/purge.py` deletes a session's rows, CV file and answer vectors by id or age (dry run unless `--yes`). `tests/test_purge.py` checks after reopening the database. | Agree a retention period and schedule it; backups and SQLite free pages are not covered. |
 | A24 | CV storage and scanning | Open | `app/cv.py` stores uploaded files. A digest detects changes, not malicious content. | Quarantine and scan uploads, reconcile orphans and remove expired files. |
 | A25 | Upload enforcement | Partial | `app/api.py` checks declared length and `app/cv.py` checks size and format markers. | Enforce streaming limits and test large uploads through the intended proxy. |
 | A26 | Practice coverage | Partial | `data/question_bank.json` has two topics per role. `PracticeTask.tsx` adds a separate unscored rehearsal. | Expand reviewed topics without giving away active answers. |
@@ -52,7 +52,7 @@
 | B4 | Partial word matches | Fixed | `app/scoring/grounding.py` uses Unicode word boundaries. `tests/test_scoring.py` covers partial words, adjacent non-ASCII letters and punctuation. | Maintain separate tests for semantic errors under A7. |
 | B5 | Stale answer vectors | Fixed | `app/interview/answer_search.py` keys vectors by session, turn and masked content. SQL-eligible IDs bound ranking. | Reclaim outdated vectors under the deletion policy. |
 | B6 | Rubric changes | Partial | `app/interview/service.py` snapshots each question's rubric. Tests reject inconsistent item and question IDs. | Legacy rows cannot detect changed criteria under unchanged wording. |
-| B7 | Session identifiers in URLs | Open | `frontend/src/routes.tsx` and `app/api_candidate.py` embed session identifiers in paths. | Separate public identifiers from credentials and redact request paths. |
+| B7 | Session identifiers in URLs | Partial | The session id is still in paths, but since P03 it no longer opens an interview without the candidate token. | Redact session ids from request logs. |
 | B8 | Trusted input policy | Partial | Panel input is masked. `app/kb/ingest.py`, `app/retrieval/evaluation.py` and `app/deps.py` also embed controlled input. | Check all imported records and reconcile the trusted-input policy with `CLAUDE.md`. |
 | B9 | Startup order | Fixed | `app/api.py` enqueues warm-up and recovery before accepting requests. `tests/test_startup_order.py` checks order. | Keep the single-worker assumption explicit. |
 | B10 | Shutdown behavior | Documented | `docs/HANDOVER.md` describes the non-waiting shutdown in `app/interview/scoring_worker.py`. | Exercise real process termination and recovery. |
@@ -87,15 +87,31 @@ Six reviewer passes (security, RAG pipeline, Python, FastAPI, React, TypeScript)
 | C3 | Retry route wiring | Fixed | Moved to `app/api_review.py`: worker injected, attempt number from the database, queue failure is 503 `scoring_unavailable`, unknown session history is 404. `tests/test_review_workflow.py`. | None. |
 | C4 | Silent CV extraction failures | Partial | `app/cv_extract.py` logs the error type and exit code (no content). The panel still sees "unreadable". | Show a distinct "could not read now" status for timeouts. |
 | C5 | Shortlist table registration | Fixed | `ShortlistEntry` moved to `app/interview/models.py`, created by every process. | None. |
-| C6 | Stale answer vectors | Open | `answer_search._doc_id` adds a vector per answer revision and the store has no delete; old masked text stays in Chroma and every search scans it. | Add `VectorStore.delete` and prune ids not in the current rows. |
+| C6 | Stale answer vectors | Partial | `VectorStore.delete` exists and the purge removes a session's vectors. Older revisions of a still-stored answer remain until that session is purged. | Prune ids not in the current rows during search sync. |
 | C7 | Compare request cost | Open | One `/search/candidates` page extracts and masks up to 10 CVs in the request thread (up to 4 s each, two at a time). | Cache masked CV text per session and CV hash, or lower the page size. |
 | C8 | Threshold tuning vs holdout | Open | Discovery (0.35/0.40/0.46) and answer-search (0.30/0.40) cutoffs were tuned on the sets they are reported on; holdout is 8/11 for discovery. `scripts/eval_discovery.py` now records provenance. | Quote holdout numbers only; freeze a holdout baseline before more tuning. |
 | C9 | CV passage cap | Open | `app/api_discovery.py` searches the first 100 passages; skill badges see the whole text. | Flag truncation, or pick passages by section. |
 | C10 | Front-end robustness | Fixed | Idempotency key works on plain http (`newRequestKey`), highlight regex is guarded for old Safari, position page resets on change, retry button cannot stay stuck, Score-first view no longer mentions AI notes. | Focus handling on Compare paging and live-region announcements remain small a11y items. |
 
+## D · P03–P07 reviewer follow-up (23 December)
+
+Security, FastAPI/Python and React reviewers read `cb574b1..817ea0e` (candidate token, assignments, limits, purge). None reported a critical or high finding.
+
+| ID | Topic | State | Evidence in this build | Next action or closure check |
+| --- | --- | --- | --- | --- |
+| D1 | Application limit spent by junk requests | Fixed | `start_session` counts an application only after the form, position and CV checks pass. `tests/test_limits.py::test_refused_applications_do_not_use_up_the_limit`. | The limit is still per server process, not per client: add a per-client limit at a reverse proxy. |
+| D2 | Purge orphans after a failed file step | Fixed | `--older-than` also sweeps CV files (over an hour old) and answer vectors with no session row (`app/purge.py` `orphan_ids`). `tests/test_purge.py::test_orphan_ids_finds_files_and_vectors_without_a_session`. | None. |
+| D3 | Purge racing a submit | Fixed | Purge skips sessions with an answer being scored and, for `--older-than`, interviews the candidate can still continue (active, token not expired). `tests/test_purge.py::test_interview_the_candidate_can_continue_is_skipped_until_its_token_expires`. | `--session` deletes a live interview on purpose; its next request gets 404. |
+| D4 | Token response cacheable | Fixed | `POST /sessions` sends `Cache-Control: no-store`. Same test as D1. | None. |
+| D5 | Token replaced on replay; 24-hour hard expiry | Open | An Idempotency-Key replay issues a fresh token; the token cannot be extended. Documented in HANDOVER. | Decide whether a replay after first use should still issue a token. |
+| D6 | Session and token in two commits | Partial | The token commit follows session creation; a keyless retry after a failure there leaves an extra session. The web app always sends a key. | Move the token into the session's own commit if keyless clients appear. |
+| D7 | Interview screen after a refused token | Fixed | A 401/403/404 shows the no-access screen (focused heading, link to positions) instead of "Try again"; `tokenFor` reads own keys only. `InterviewPage.test.tsx`. | Add the no-access screen to the render snapshots. |
+| D8 | Purge details | Fixed | Ids chunked by 500, dry-run uses `COUNT`, failed deletes logged by error type; `panelist assign` warns about an unknown position. | `app/interview/panel.py` is 311 lines, slightly over the 300-line guide. |
+
 ## Verification on 23 December
 
-- Backend suite passed 398 tests with 94% statement coverage. Ruff checks and formatting passed.
+- After P03–P07 and the D fixes: backend 432 passed (1 slow real-model test deselected), ruff checks and formatting passed; frontend 102 tests passed, the production build passed, and `make ui-check` reported 0 FAIL.
+- Earlier the same day: backend suite passed 398 tests with 94% statement coverage. Ruff checks and formatting passed.
 - Frontend passed 98 tests, type checking and the production build. Seven Fast Refresh warnings remain in modules that mix components and other exports.
 - Local Chrome exercised a 390-pixel application, private practice, a one-question dummy interview and two desktop reviewers. Both reviewers saved, signed in again, verified persistence and opened the full report and history. Both live Ollama and a simulated unavailable endpoint passed. These checks exercised workflow behavior. The model's numeric output received no expert assessment.
 - Additional scope limits include page-only filtering, voluntary score concealment, in-memory application retry keys, history limited to 50 displayed events, and no complete record of access or model versions. Concurrent starts with one key are tested. Reloading creates a fresh draft, so two different keys can still create separate applications.
