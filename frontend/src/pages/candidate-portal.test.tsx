@@ -31,6 +31,29 @@ async function fillForm() {
 }
 
 describe('candidate portal', () => {
+  it('reuses the application key after the first response is lost', async () => {
+    const keys: string[] = []
+    fakeBackend(call => {
+      const jobs = jobsRoute(call)
+      if (jobs) return jobs
+      if (call.url === '/api/sessions') {
+        keys.push(call.headers['Idempotency-Key']!)
+        return { status: 503, body: { error: 'unavailable', message: 'Try the upload again' } }
+      }
+      return { status: 404, body: {} }
+    })
+    renderAt('/apply/REQ-1003')
+    await screen.findByRole('heading', { name: 'Apply for Data Engineer' })
+    await fillForm()
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+    for (let i = 0; i < 2; i++) {
+      await userEvent.click(await screen.findByRole('button', { name: 'Start technical round' }))
+      await screen.findByText('Try the upload again')
+    }
+    expect(keys).toHaveLength(2)
+    expect(keys[0]).toMatch(/^[a-f0-9-]{36}$/)
+    expect(keys[1]).toBe(keys[0])
+  })
   it('goes from the list to the details, the form, the prep topics and the interview', async () => {
     const calls = portalBackend()
     renderAt('/')
@@ -66,8 +89,10 @@ describe('candidate portal', () => {
 
     expect(await screen.findByRole('heading', { name: Q1.question })).toBeInTheDocument()
     const post = calls.find((c) => c.url === '/api/sessions' && c.method === 'POST')
-    expect(post?.body).toMatchObject({ application: { req_id: 'REQ-1003', candidate: DUMMY_CANDIDATE } })
-    expect((post?.body as { cv: File }).cv.name).toBe('dummy-cv.pdf')
+    expect(post?.body).toMatchObject({
+      application: { req_id: 'REQ-1003', candidate: DUMMY_CANDIDATE },
+      cv: { name: 'dummy-cv.pdf' },
+    })
   })
 
   it('requires a CV and refuses a wrong type or a file over 2 MB before sending anything', async () => {
@@ -144,6 +169,31 @@ describe('candidate portal', () => {
     renderAt('/positions/REQ-9999')
     const alert = await screen.findByRole('alert')
     expect(within(alert).getByText(/not open any more/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+  })
+
+  it('retries a failed preparation load without losing the application or starting a session', async () => {
+    let loads = 0
+    const calls = fakeBackend((call) => {
+      if (call.url === '/api/jobs/REQ-1003' && ++loads === 2) {
+        return { status: 503, body: { error: 'unavailable', message: 'Temporary failure' } }
+      }
+      return jobsRoute(call) ?? { status: 404, body: null }
+    })
+    renderAt('/apply/REQ-1003')
+    await screen.findByRole('heading', { name: 'Apply for Data Engineer' })
+    await fillForm()
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+    const retry = await screen.findByRole('button', { name: 'Try again' })
+    const start = screen.getByRole('button', { name: 'Start technical round' })
+    expect(start).toBeDisabled()
+    await userEvent.click(retry)
+    await screen.findByRole('heading', { name: 'Topics to revise' })
+    expect(start).toBeEnabled()
+    await userEvent.click(screen.getByRole('link', { name: 'Previous' }))
+    expect(await screen.findByLabelText('First name')).toHaveValue('Dummyfirst')
+    expect(screen.getByText('dummy-cv.pdf')).toBeInTheDocument()
+    expect(calls.some(call => call.method === 'POST')).toBe(false)
   })
 
   it('does not open a position that the search has hidden', async () => {

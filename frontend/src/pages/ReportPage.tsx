@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { ApiError, getReport } from '@/api/client'
 import type { PanelScore, SessionReport } from '@/api/types'
 import { ErrorNotice } from '@/components/ErrorNotice'
@@ -8,6 +8,7 @@ import { CandidateDetails } from '@/panel/CandidateDetails'
 import { Skeleton } from '@/components/ui/skeleton'
 import { PanelUserBar, usePanel } from '@/panel/PanelAuth'
 import { QuestionAudit } from '@/panel/QuestionAudit'
+import { ReviewHistory } from '@/panel/ReviewHistory'
 
 export const PANEL_BANNER = 'AI notes are evidence-grounded suggestions. Human panel decides.'
 
@@ -35,6 +36,8 @@ function withMyScore(
 /** Panel report for one session: summary, then one audit card per question. */
 export function ReportPage() {
   const { sessionId = '' } = useParams()
+  const [params, setParams] = useSearchParams()
+  const independent = params.get('review') === 'first'
   const { token, panelist, handleAuthError } = usePanel()
   const [report, setReport] = useState<SessionReport | null>(null)
   const [error, setError] = useState<{ message: string; retrying: boolean } | null>(null)
@@ -73,6 +76,10 @@ export function ReportPage() {
     : ''
 
   const s = report?.summary
+  const available = report?.questions.flatMap(q => q.scoring ? [] :
+    q.items.filter(i => i.criterion !== null && i.status !== 'duplicate')) ?? []
+  const mine = new Set(report?.questions.flatMap(q =>
+    q.human_scores.filter(h => h.mine).map(h => h.rubric_id)))
   const stats: Array<[string, string]> = s
     ? [
         ['Answered', `${s.questions_answered} / ${s.questions_planned}`],
@@ -126,16 +133,33 @@ export function ReportPage() {
 
         {report !== null ? (
           <>
-            {report.candidate ? <CandidateDetails sessionId={sessionId} candidate={report.candidate} /> : null}
-            <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-hairline bg-hairline sm:grid-cols-5">
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-hairline bg-surface p-4">
+              <div>
+                <p className="font-medium">
+                  Your scores · {available.filter(i => mine.has(i.rubric_id)).length} of {available.length} available criteria
+                </p>
+                <p className="text-sm text-ink-muted">
+                  {independent
+                    ? 'Candidate details, AI feedback and other panel scores are hidden in this view.'
+                    : 'Choose Score first to review the masked answer and rubric on their own.'}
+                </p>
+              </div>
+              <button type="button" className="rounded-md border border-ink px-4 py-2 font-medium"
+                onClick={() => setParams(independent ? {} : { review: 'first' }, { replace: true })}>
+                {independent ? 'Reveal full report' : 'Score first'}
+              </button>
+            </div>
+            {!independent && report.candidate ? <CandidateDetails sessionId={sessionId} candidate={report.candidate} /> : null}
+            {!independent && <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-hairline bg-hairline sm:grid-cols-5">
               {stats.map(([label, value]) => (
                 <div key={label} className="space-y-1 bg-surface px-4 py-3">
                   <dt className="font-mono text-[0.7rem] tracking-[0.08em] text-ink-muted uppercase">{label}</dt>
                   <dd className="font-mono text-xl text-ink">{value}</dd>
                 </div>
               ))}
-            </dl>
-            <p className="max-w-[80ch] text-sm text-ink-muted">{report.notice}</p>
+            </dl>}
+            {!independent && <p className="max-w-[80ch] text-sm text-ink-muted">{report.notice}</p>}
+            {!independent && <ReviewHistory sessionId={sessionId} />}
             {report.questions.length === 0 ? (
               <p className="text-ink-muted">No questions were asked in this session yet.</p>
             ) : (
@@ -144,12 +168,14 @@ export function ReportPage() {
                   key={q.position}
                   sessionId={sessionId}
                   question={q}
+                  independent={independent}
+                  onRefresh={() => setRefreshTick(t => t + 1)}
                   onHumanScore={(rubricId, score) => {
                     setReport((current) =>
                       current ? withMyScore(current, rubricId, score, panelist.display_name) : current,
                     )
                     // A poll already on its way predates this score: fetch again so it cannot undo it.
-                    if (stillScoring) setRefreshTick((t) => t + 1)
+                    if (stillScoring || score === null) setRefreshTick((t) => t + 1)
                   }}
                 />
               ))

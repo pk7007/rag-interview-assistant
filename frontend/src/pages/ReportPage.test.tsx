@@ -81,10 +81,10 @@ const SCORING_REPORT: SessionReport = {
 }
 
 function panelBackend(
-  options: { expireAfterLogin?: boolean; cvMissing?: boolean; noCv?: boolean; scoringFirst?: boolean; failedPolls?: number } = {},
+  options: { expireAfterLogin?: boolean; cvMissing?: boolean; noCv?: boolean; scoringFirst?: boolean; failedPolls?: number; holdSave?: Promise<void>; retryable?: boolean } = {},
 ) {
   let reportCalls = 0
-  return fakeBackend((call) => {
+  return fakeBackend(async (call) => {
     if (call.url === '/api/panel/login') {
       const body = call.body as { username: string; password: string }
       if (body.password !== PASSWORD) {
@@ -102,8 +102,14 @@ function panelBackend(
       return { status: 401, body: { error: 'panel_auth_required', message: 'sign in first' } }
     }
     if (call.url === '/api/sessions' && call.method === 'GET') return { body: [] }
+    if (call.url === '/api/sessions/s1/turns/1/retry') return { status: 202, body: { attempt: 1 } }
     if (call.url === '/api/sessions/s1/report') {
       reportCalls += 1
+      if (options.retryable && reportCalls === 1) {
+        return { body: { ...REPORT, questions: REPORT.questions.map(q => ({
+          ...q, retry_version: 0, human_scores: [], review_reason: 'scoring unavailable',
+        })) } }
+      }
       if (options.scoringFirst && reportCalls === 1) return { body: SCORING_REPORT }
       if (reportCalls <= 1 + (options.failedPolls ?? 0) && options.scoringFirst) {
         return { status: 503, body: { error: 'busy', message: 'Server busy' } }
@@ -115,6 +121,7 @@ function panelBackend(
       return { raw: '%PDF-1.4 dummy' }
     }
     if (call.url === '/api/sessions/s1/human-scores') {
+      await options.holdSave
       const body = call.body as { scores: Array<{ rubric_id: string; score: number }> }
       const first = body.scores[0]!
       return { body: { human_scores: { [first.rubric_id]: first.score } } }
@@ -170,7 +177,31 @@ describe('Panel report', () => {
     expect([...marks].map((m) => m.textContent)).toEqual(['keeps all left rows'])
     expect(screen.getByText('<PERSON_1>')).toHaveClass('font-mono')
     expect(screen.getByText('Quote not found')).toBeInTheDocument()
+    const rejected = screen.getByText('AI score not accepted')
+    expect(rejected.closest('details')).not.toHaveAttribute('open')
+    expect(screen.queryByText('AI score: 3 / 5')).toBeNull()
+    fireEvent.click(rejected)
+    expect(rejected.closest('details')).toHaveAttribute('open')
+    expect(screen.getByText(/Model proposed 3/)).toBeVisible()
     expect(screen.getByText(/needs human review/i)).toBeInTheDocument()
+  })
+
+  it('lets a reviewer save independently before revealing AI and peer notes', async () => {
+    panelBackend()
+    renderAt('/panel/s1?review=first')
+    await signIn(PASSWORD)
+    const reveal = await screen.findByRole('button', { name: 'Reveal full report' })
+    expect(screen.getByText('Explains which rows are kept')).toBeInTheDocument()
+    expect(document.querySelector('mark')).toBeNull()
+    expect(screen.queryByText(/AI question score|AI note:|Other panelists|Flagged items|Quote not found/i)).toBeNull()
+    const first = screen.getAllByLabelText('Your score')[0]!
+    fireEvent.change(first, { target: { value: '0' } })
+    fireEvent.blur(first)
+    await screen.findByText(/Your scores · 1 of 2/)
+    fireEvent.click(reveal)
+    expect(screen.getByText('Other panelists')).toBeInTheDocument()
+    expect(screen.getByText('Quote not found')).toBeInTheDocument()
+    expect(screen.getAllByLabelText('Your score')[0]).toHaveValue(0)
   })
 
   it("saves the panel member's own score when the field loses focus", async () => {
@@ -188,6 +219,39 @@ describe('Panel report', () => {
     expect(put?.headers.Authorization).toBe(`Bearer ${TOKEN}`)
     const stats = screen.getByText('Items scored by the panel').closest('div')!
     expect(within(stats).getByText('1')).toBeInTheDocument()
+  })
+
+  it('offers a failed job retry only in full review and reloads its result', async () => {
+    const calls = panelBackend({ retryable: true })
+    renderAt('/panel/s1?review=first')
+    await signIn(PASSWORD)
+    const reveal = await screen.findByRole('button', { name: 'Reveal full report' })
+    expect(screen.queryByText('Retry AI scoring')).toBeNull()
+    await userEvent.click(reveal)
+    await userEvent.click(await screen.findByRole('button', { name: 'Retry AI scoring' }))
+    await screen.findByText('Other panelists')
+    const retry = calls.filter(c => c.url.endsWith('/retry'))
+    expect(retry).toHaveLength(1)
+    expect(retry[0]?.body).toEqual({ version: 0 })
+    expect(screen.queryByText('Retry AI scoring')).toBeNull()
+  })
+
+  it('does not show a stale save confirmation next to an unsaved edit', async () => {
+    let release!: () => void
+    panelBackend({ holdSave: new Promise<void>(resolve => { release = resolve }) })
+    renderAt('/panel/s1?review=first')
+    await signIn(PASSWORD)
+    const input = (await screen.findAllByLabelText('Your score'))[0]!
+    fireEvent.change(input, { target: { value: '2' } })
+    fireEvent.blur(input)
+    await screen.findByText(/Saving/)
+    fireEvent.change(input, { target: { value: '4' } })
+    release()
+    await screen.findByText(/Your scores · 1 of 2/)
+    expect(input).toHaveValue(4)
+    expect(screen.queryByText('Saved')).toBeNull()
+    fireEvent.blur(input)
+    await screen.findByText('Saved')
   })
 
   it('signing out waits for a score that is still saving, then ends the sign-in', async () => {

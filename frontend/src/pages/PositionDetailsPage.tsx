@@ -1,7 +1,7 @@
 import { Link, useParams } from 'react-router'
 import { Stepper } from '@/candidate/Stepper'
 import { useJob } from '@/candidate/useJob'
-import { ErrorNotice } from '@/components/ErrorNotice'
+import { PositionLoadError } from '@/candidate/PositionLoadError'
 import { CandidateLayout } from '@/components/Layout'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -10,14 +10,14 @@ import { formatDate } from '@/lib/dates'
 /** Step 2: the job description of one position. */
 export function PositionDetailsPage() {
   const reqId = useParams().reqId ?? ''
-  const { detail, error } = useJob(reqId)
+  const { detail, error, retry } = useJob(reqId)
   const job = detail?.job
 
   return (
     <CandidateLayout>
       <div className="space-y-10">
         <Stepper current={1} />
-        {error ? <ErrorNotice message={error} /> : null}
+        {error ? <PositionLoadError message={error} retry={retry} /> : null}
         {!job && !error ? <Skeleton className="h-80 w-full" /> : null}
 
         {job ? (

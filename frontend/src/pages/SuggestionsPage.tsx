@@ -2,6 +2,8 @@ import { useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { ApiError, startSession } from '@/api/client'
 import { useApplication } from '@/candidate/application'
+import { PracticeTask } from '@/candidate/PracticeTask'
+import { PositionLoadError } from '@/candidate/PositionLoadError'
 import { Stepper } from '@/candidate/Stepper'
 import { useJob } from '@/candidate/useJob'
 import { ErrorNotice } from '@/components/ErrorNotice'
@@ -29,7 +31,7 @@ export function SuggestionsPage() {
   const reqId = useParams().reqId ?? ''
   const navigate = useNavigate()
   const { draftFor, clearDrafts, startedFor, markStarted } = useApplication()
-  const { detail, error: loadError } = useJob(reqId)
+  const { detail, error: loadError, retry } = useJob(reqId)
   const [error, setError] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
   const inFlight = useRef(false) // blocks a double click before the re-render disables the button
@@ -47,12 +49,12 @@ export function SuggestionsPage() {
   }
 
   async function start() {
-    if (inFlight.current || !draft) return
+    if (inFlight.current || !draft || !detail) return
     inFlight.current = true
     setStarting(true)
     setError(null)
     try {
-      const session = await startSession(reqId, draft.candidate, draft.cv)
+      const session = await startSession(reqId, draft.candidate, draft.cv, draft.requestKey)
       setStarted(true) // same batch as clearDrafts below, so no redirect back to the form
       markStarted(reqId, session.session_id)
       // replace: Back from the interview must not return here and offer a second application.
@@ -83,7 +85,7 @@ export function SuggestionsPage() {
           </p>
         </div>
 
-        {loadError ? <ErrorNotice message={loadError} /> : null}
+        {loadError ? <PositionLoadError message={loadError} retry={retry} /> : null}
         {!detail && !loadError ? <Skeleton className="h-48 w-full" /> : null}
 
         {detail ? (
@@ -119,6 +121,8 @@ export function SuggestionsPage() {
           </ul>
         </section>
 
+        {job ? <PracticeTask key={job.req_id} role={job.role} /> : null}
+
         {error ? <ErrorNotice message={error} /> : null}
 
         <div className="flex justify-between gap-4">
@@ -135,7 +139,7 @@ export function SuggestionsPage() {
           <Button
             type="button"
             onClick={start}
-            disabled={starting || !!loadError}
+            disabled={starting || !detail}
             className="h-11 rounded-sm px-5 text-base"
           >
             {starting ? 'Starting…' : 'Start technical round'}

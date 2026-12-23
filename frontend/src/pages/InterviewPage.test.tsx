@@ -25,6 +25,19 @@ function interviewBackend(options: { holdAnswers?: Promise<void> } = {}) {
 }
 
 describe('InterviewPage', () => {
+  it('requests a reload warning only while an answer is unsaved', async () => {
+    interviewBackend()
+    renderAt('/interview/s1')
+    const field = await screen.findByLabelText('Your answer')
+    const canLeave = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+    expect(canLeave()).toBe(true)
+    fireEvent.change(field, { target: { value: 'My draft' } })
+    expect(canLeave()).toBe(false)
+    await userEvent.click(screen.getByRole('button', { name: 'Submit answer' }))
+    await screen.findByRole('heading', { name: Q2.question })
+    expect(canLeave()).toBe(true)
+  })
+
   it('shows the question and its position, with no score anywhere', async () => {
     interviewBackend()
     renderAt('/interview/s1')
@@ -91,11 +104,14 @@ describe('InterviewPage', () => {
 
   it('offers a retry, not a resubmit, when the answer saved but the next question failed', async () => {
     let nextCalls = 0
-    const calls = fakeBackend((call) => {
+    let release!: () => void
+    const pending = new Promise<void>((resolve) => { release = resolve })
+    const calls = fakeBackend(async (call) => {
       if (call.url === '/api/sessions/s1') return { body: SESSION }
       if (call.url === '/api/sessions/s1/next') {
         nextCalls += 1
         if (nextCalls === 2) return { status: 500, body: { error: 'internal_error', message: 'boom' } }
+        if (nextCalls > 2) await pending
         return { body: { done: false, question: nextCalls === 1 ? Q1 : Q2 } }
       }
       return { body: { received: true, position: 1, session_complete: false } }
@@ -105,7 +121,12 @@ describe('InterviewPage', () => {
     fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'An answer.' } })
     await userEvent.click(screen.getByRole('button', { name: 'Submit answer' }))
     expect(await screen.findByText(/answer was saved, but the next question/i)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Load the next question' }))
+    const retry = screen.getByRole('button', { name: 'Load the next question' })
+    await userEvent.dblClick(retry)
+    expect(retry).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByText(/Loading the next question/)).toBeInTheDocument()
+    expect(nextCalls).toBe(3)
+    release()
     expect(await screen.findByRole('heading', { name: Q2.question })).toBeInTheDocument()
     expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1)
   })

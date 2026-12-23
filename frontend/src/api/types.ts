@@ -111,6 +111,7 @@ export interface PanelScore {
 }
 
 export interface QuestionReport {
+  retry_version?: number | null
   position: number
   qid: string
   question: string
@@ -192,4 +193,20 @@ export interface AnswerHit {
   question_score: number | null
   scoring: boolean
   needs_human_review: boolean
+}
+
+export interface ApplicationEvidence {
+  session_id: string
+  candidate_name: string
+  experience: string
+  shortlisted: boolean
+  cv_status: 'ready' | 'unavailable' | 'unreadable'
+  skills: string[]
+  evidence: { source: string; quote: string; requirement: string }[]
+}
+
+export interface DiscoveryResults {
+  total: number
+  requirements: string[]
+  results: ApplicationEvidence[]
 }

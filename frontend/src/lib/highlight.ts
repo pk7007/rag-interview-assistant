@@ -1,5 +1,5 @@
 // Find evidence quotes inside a masked answer, the same way the backend's grounding check does:
-// whitespace and letter case are ignored, and a quote needs at least 3 words.
+// normalize for comparison but always return offsets in the original UTF-16 string.
 // The result is plain data (text pieces + a flag). React renders it as text nodes, so nothing
 // from an answer is ever interpreted as HTML.
 
@@ -14,15 +14,67 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
+// JavaScript has no casefold(). Fold one character at a time to avoid contextual
+// Greek final sigma. Preserve dotless i and expand both forms of sharp s.
+function foldCase(char: string): string {
+  if (char === 'ı') return char
+  if (char === 'ẞ') return 'ss'
+  return char.toUpperCase().toLowerCase()
+}
+
+const graphemes = typeof Intl.Segmenter === 'function'
+  ? new Intl.Segmenter('en', { granularity: 'grapheme' })
+  : undefined
+
+function* clusters(text: string) {
+  if (graphemes) yield* graphemes.segment(text)
+  else {
+    for (const match of text.matchAll(/\P{M}\p{M}*|\p{M}+/gu)) {
+      yield { segment: match[0], index: match.index }
+    }
+  }
+}
+
+function normalizeWithOffsets(text: string) {
+  const starts: number[] = []
+  const ends: number[] = []
+  let normalized = ''
+  // A composed accent may consume several code units, while a ligature expands.
+  for (const { segment, index } of clusters(text)) {
+    const plain = segment.normalize('NFKC').replace(/\p{Cf}/gu, '')
+      .replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-')
+    for (const char of plain) {
+      const space = /\p{White_Space}/u.test(char) || (char >= '\u001c' && char <= '\u001f')
+      if (space && (!normalized || normalized.endsWith(' '))) continue
+      const folded = space ? ' ' : foldCase(char)
+      normalized += folded
+      for (let i = 0; i < folded.length; i++) {
+        starts.push(index)
+        ends.push(index + segment.length)
+      }
+    }
+  }
+  return { normalized: normalized.trimEnd(), starts, ends }
+}
+
 /** [start, end) ranges where any quote occurs, sorted and merged. */
 export function findQuoteRanges(text: string, quotes: readonly string[]): Array<[number, number]> {
+  if (quotes.length === 0) return []
+  const { normalized, starts, ends } = normalizeWithOffsets(text)
   const ranges: Array<[number, number]> = []
   for (const quote of quotes) {
-    const words = quote.trim().split(/\s+/).filter(Boolean)
-    if (words.length < MIN_QUOTE_WORDS) continue
-    const pattern = new RegExp(words.map(escapeRegExp).join('\\s+'), 'giu')
-    for (const match of text.matchAll(pattern)) {
-      ranges.push([match.index, match.index + match[0].length])
+    const q = normalizeWithOffsets(quote).normalized
+    if (q.split(' ').length < MIN_QUOTE_WORDS) continue
+    // Python's Unicode \w matches letters, numbers and underscores.
+    const word = '[\\p{L}\\p{N}_]'
+    let pattern: RegExp
+    try { // lookbehind needs Safari 16.4+; an older engine shows the answer unhighlighted
+      pattern = new RegExp('(?<!' + word + ')' + escapeRegExp(q) + '(?!' + word + ')', 'gu')
+    } catch {
+      return []
+    }
+    for (const match of normalized.matchAll(pattern)) {
+      ranges.push([starts[match.index]!, ends[match.index + q.length - 1]!])
     }
   }
   ranges.sort((a, b) => a[0] - b[0])

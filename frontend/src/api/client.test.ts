@@ -3,6 +3,23 @@ import { DUMMY_CANDIDATE, dummyCv, fakeBackend } from '@/test/helpers'
 import { ApiError, downloadCv, getReport, logout, saveHumanScore, startSession, submitAnswer } from './client'
 
 describe('api client', () => {
+  it('enforces the deadline without native AbortSignal.timeout', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.stubGlobal('AbortSignal', {})
+      vi.stubGlobal('fetch', (_url: string, { signal }: { signal: AbortSignal }) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+        }))
+      const result = getReport('s1', 't').catch((err: unknown) => err)
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(await result).toMatchObject({ code: 'timeout' })
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('starts a session as a multipart upload: the application JSON plus the CV', async () => {
     const calls = fakeBackend(() => ({
       status: 201,
@@ -13,9 +30,11 @@ describe('api client', () => {
     expect(calls[0]).toMatchObject({
       url: '/api/sessions',
       method: 'POST',
-      body: { application: { req_id: 'REQ-1003', candidate: DUMMY_CANDIDATE } },
+      body: {
+        application: { req_id: 'REQ-1003', candidate: DUMMY_CANDIDATE },
+        cv: { name: 'dummy-cv.pdf' },
+      },
     })
-    expect((calls[0]?.body as { cv: File }).cv.name).toBe('dummy-cv.pdf')
     // The browser must set the multipart Content-Type (with its boundary), not us.
     expect(calls[0]?.headers['Content-Type']).toBeUndefined()
   })

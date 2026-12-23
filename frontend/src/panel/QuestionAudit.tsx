@@ -4,18 +4,25 @@ import { Eyebrow } from '@/components/Layout'
 import { MaskedAnswer } from '@/components/MaskedAnswer'
 import { HumanScoreInput } from '@/panel/HumanScoreInput'
 import { StatusBadge } from '@/panel/StatusBadge'
+import { RetryScore } from '@/panel/RetryScore'
 
 interface QuestionAuditProps {
+  onRefresh: () => void
+  independent?: boolean
   sessionId: string
   question: QuestionReport
   onHumanScore: (rubricId: string, score: number | null) => void
 }
 
 /** One question: the masked answer (left) next to its rubric items and evidence (right). */
-export function QuestionAudit({ sessionId, question, onHumanScore }: QuestionAuditProps) {
+export function QuestionAudit({ sessionId, question, onHumanScore, onRefresh, independent = false }: QuestionAuditProps) {
+  const items = independent
+    ? question.items.filter(i => i.criterion !== null && i.status !== 'duplicate')
+        .sort((a, b) => a.rubric_id.localeCompare(b.rubric_id, 'en', { numeric: true }))
+    : question.items
   // Hovering or focusing a rubric row highlights only that row's quotes in the answer.
   const [activeRubricId, setActiveRubricId] = useState<string | null>(null)
-  const accepted = question.items.filter((i) => i.accepted)
+  const accepted = independent ? [] : question.items.filter((i) => i.accepted)
   const quotes = (activeRubricId === null
     ? accepted
     : accepted.filter((i) => i.rubric_id === activeRubricId)
@@ -34,7 +41,7 @@ export function QuestionAudit({ sessionId, question, onHumanScore }: QuestionAud
         <h2 id={headingId} className="max-w-[65ch] text-[1.375rem] leading-[1.45] font-medium text-balance">
           {question.question}
         </h2>
-        <p className="font-mono text-sm text-ink">
+        {!independent && <p className="font-mono text-sm text-ink">
           AI question score:{' '}
           {question.scoring ? (
             <span className="text-ink-muted">being scored by the AI</span>
@@ -43,12 +50,16 @@ export function QuestionAudit({ sessionId, question, onHumanScore }: QuestionAud
           ) : (
             `${question.question_score} / 5`
           )}
-        </p>
-        {question.needs_human_review ? (
+        </p>}
+        {!independent && !question.scoring && question.needs_human_review ? (
           <p className="text-sm text-review">
             <span className="font-medium">Needs human review.</span> {question.review_reason}
           </p>
         ) : null}
+        {!independent && question.retry_version != null && question.human_scores.length === 0 && (
+          <RetryScore key={question.retry_version} sessionId={sessionId} position={question.position}
+            version={question.retry_version} onRefresh={onRefresh} />
+        )}
       </header>
 
       <div className="grid gap-0 md:grid-cols-[7fr_5fr]">
@@ -65,15 +76,17 @@ export function QuestionAudit({ sessionId, question, onHumanScore }: QuestionAud
           <Eyebrow>Rubric</Eyebrow>
           {question.scoring ? (
             <p className="mt-3 text-sm text-ink-muted">
-              The AI is still scoring this answer. Its notes appear here when it is done.
+              {independent
+                ? 'Scoring in progress. The criteria appear here when it is done.'
+                : 'The AI is still scoring this answer. Its notes appear here when it is done.'}
             </p>
-          ) : question.items.length === 0 ? (
+          ) : items.length === 0 ? (
             <p className="mt-3 text-sm text-ink-muted">No rubric items were recorded.</p>
           ) : (
             <ol className="mt-1 divide-y divide-hairline">
-              {question.items.map((item, index) => (
+              {items.map((item, index) => (
                 <li
-                  key={`${item.rubric_id}-${index}`}
+                  key={item.status === 'duplicate' ? `duplicate-${index}` : item.rubric_id}
                   className="space-y-2 py-4"
                   onMouseEnter={() => setActiveRubricId(item.rubric_id)}
                   onMouseLeave={() => setActiveRubricId(null)}
@@ -82,14 +95,21 @@ export function QuestionAudit({ sessionId, question, onHumanScore }: QuestionAud
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-mono text-xs text-ink-muted">{item.rubric_id}</span>
-                    <StatusBadge status={item.status} />
+                    {!independent && <StatusBadge status={item.status} />}
                   </div>
                   <p className="text-sm text-ink">
                     {item.criterion ?? <span className="text-ink-muted">Not a rubric item of this question.</span>}
                   </p>
-                  <p className="font-mono text-sm">
-                    AI score: {item.score === null ? <span className="text-ink-muted">none</span> : `${item.score} / 5`}
-                  </p>
+                  {!independent && <>{item.score === null ? (
+                    <p className="text-sm text-ink-muted">No AI score</p>
+                  ) : item.accepted ? (
+                    <p className="font-mono text-sm">AI score: {item.score} / 5</p>
+                  ) : (
+                    <details className="text-sm text-ink-muted">
+                      <summary className="cursor-pointer">AI score not accepted</summary>
+                      <p>Model proposed {item.score} / 5. Excluded from scoring.</p>
+                    </details>
+                  )}
                   {item.evidence_quotes.length > 0 ? (
                     <ul className="space-y-1">
                       {item.evidence_quotes.map((quote, qi) => (
@@ -100,6 +120,7 @@ export function QuestionAudit({ sessionId, question, onHumanScore }: QuestionAud
                     </ul>
                   ) : null}
                   {item.rationale ? <p className="text-xs text-ink-muted">AI note: {item.rationale}</p> : null}
+                  </>}
                   {item.criterion !== null && item.status !== 'duplicate' && question.answered ? (
                     <HumanScoreInput
                       sessionId={sessionId}
@@ -110,9 +131,9 @@ export function QuestionAudit({ sessionId, question, onHumanScore }: QuestionAud
                       onSaved={onHumanScore}
                     />
                   ) : null}
-                  <OtherPanelScores
+                  {!independent && <OtherPanelScores
                     scores={question.human_scores.filter((h) => !h.mine && h.rubric_id === item.rubric_id)}
-                  />
+                  />}
                 </li>
               ))}
             </ol>

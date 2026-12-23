@@ -96,7 +96,7 @@ export function PanelGate({ children }: { children: ReactNode }) {
     [session, signOut, handleAuthError, trackSave],
   )
 
-  if (value !== null) {
+  if (signedIn) {
     return <PanelContext.Provider value={value}>{children}</PanelContext.Provider>
   }
   return (

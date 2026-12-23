@@ -15,7 +15,7 @@ import {
   type FormErrors,
   type FormValues,
 } from '@/candidate/validate'
-import { ErrorNotice } from '@/components/ErrorNotice'
+import { PositionLoadError } from '@/candidate/PositionLoadError'
 import { CandidateLayout } from '@/components/Layout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -66,7 +66,7 @@ export function CandidateFormPage() {
   const navigate = useNavigate()
   const { draftFor, saveDraft, startedFor } = useApplication()
   const startedSession = startedFor(reqId)
-  const { detail, error: loadError } = useJob(reqId)
+  const { detail, error: loadError, retry } = useJob(reqId)
   const [values, setValues] = useState<FormValues>(() => ({ ...EMPTY_FORM, ...draftFor(reqId)?.candidate }))
   // A file input cannot be given a file back, so a CV kept from earlier is shown as text.
   const [cv, setCv] = useState<File | null>(() => draftFor(reqId)?.cv ?? null)
@@ -97,6 +97,7 @@ export function CandidateFormPage() {
 
   function onSubmit(event: FormEvent) {
     event.preventDefault()
+    if (!detail) return
     const candidate = toCandidate(values)
     const cvError = validateCv(cv)
     if (candidate === null || cvError || cv === null) {
@@ -158,7 +159,7 @@ export function CandidateFormPage() {
           </p>
         </div>
 
-        {loadError ? <ErrorNotice message={loadError} /> : null}
+        {loadError ? <PositionLoadError message={loadError} retry={retry} /> : null}
 
         <div className="grid gap-6 sm:grid-cols-2">
           <FormField id="first_name" label="First name" error={errors.first_name}>
@@ -217,7 +218,7 @@ export function CandidateFormPage() {
         <FormField
           id="cv"
           label="Upload your CV"
-          hint="PDF or Word (.docx), up to 2 MB. Use a made-up CV: this is a prototype."
+          hint="PDF or Word (.docx), up to 2 MB. Use a made-up CV only. Reviewers can search masked excerpts locally and download the original file."
           error={errors.cv}
           alert
         >
@@ -248,7 +249,7 @@ export function CandidateFormPage() {
           <Button asChild variant="outline" className="h-11 rounded-sm border-input-border px-5 text-base">
             <Link to={`/positions/${encodeURIComponent(reqId)}`}>Previous</Link>
           </Button>
-          <Button type="submit" disabled={!!loadError} className="h-11 rounded-sm px-5 text-base">
+          <Button type="submit" disabled={!detail} className="h-11 rounded-sm px-5 text-base">
             Next
           </Button>
         </div>

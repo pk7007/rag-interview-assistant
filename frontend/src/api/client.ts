@@ -6,6 +6,7 @@ import type {
   AnswerHit,
   AnswerOut,
   CandidateIn,
+  DiscoveryResults,
   HumanScoresOut,
   Job,
   JobDetailOut,
@@ -35,14 +36,24 @@ interface RequestOptions {
   token?: string // a panel sign-in token, sent as Authorization: Bearer
   /** Give up after this long, so a stalled server never leaves a screen loading for ever. */
   timeoutMs?: number
+  idempotencyKey?: string
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000
 // Starting the round uploads the CV (up to 2 MB); giving up too early invites a second application.
 const START_TIMEOUT_MS = 120_000
 
+function deadline(ms: number): AbortSignal {
+  if (typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms)
+  const controller = new AbortController()
+  // Keep the deadline active while the caller reads JSON or a CV.
+  setTimeout(() => controller.abort(new DOMException('Timed out', 'TimeoutError')), ms)
+  return controller.signal
+}
+
 function isTimeout(err: unknown): boolean {
-  return err instanceof DOMException && err.name === 'TimeoutError'
+  // This client only aborts on deadlines. Older engines ignore abort(reason).
+  return err instanceof DOMException && (err.name === 'TimeoutError' || err.name === 'AbortError')
 }
 
 function timedOut(): ApiError {
@@ -60,6 +71,7 @@ async function send(path: string, options: RequestOptions): Promise<Response> {
     body = JSON.stringify(options.body)
   }
   if (options.token) headers.Authorization = `Bearer ${options.token}`
+  if (options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey
 
   let response: Response
   try {
@@ -67,7 +79,7 @@ async function send(path: string, options: RequestOptions): Promise<Response> {
       method: options.method ?? 'GET',
       headers,
       body,
-      signal: AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS),
+      signal: deadline(options.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     })
   } catch (err) {
     throw isTimeout(err) ? timedOut() : unreachable()
@@ -116,16 +128,31 @@ export function listJobs(): Promise<Job[]> {
   return request('/jobs')
 }
 
+export function discoverApplications(token: string, reqId: string, query: string, savedOnly: boolean, offset: number) {
+  return request<DiscoveryResults>('/search/candidates', {
+    method: 'POST',
+    token,
+    timeoutMs: 120_000,
+    body: { req_id: reqId, q: query.trim(), shortlisted_only: savedOnly, offset },
+  })
+}
+
+export function setShortlisted(token: string, sessionId: string, selected: boolean) {
+  return request<{ selected: boolean }>(`/shortlist/${encodeURIComponent(sessionId)}`, {
+    method: 'PUT', token, body: { selected },
+  })
+}
+
 export function getJob(reqId: string): Promise<JobDetailOut> {
   return request(`/jobs/${encodeURIComponent(reqId)}`)
 }
 
 /** Apply for a position and start its technical round: the form as JSON plus the CV file. */
-export function startSession(reqId: string, candidate: CandidateIn, cv: File): Promise<SessionOut> {
+export function startSession(reqId: string, candidate: CandidateIn, cv: File, idempotencyKey?: string): Promise<SessionOut> {
   const form = new FormData()
   form.append('application', JSON.stringify({ req_id: reqId, candidate }))
   form.append('cv', cv, cv.name)
-  return request('/sessions', { method: 'POST', body: form, timeoutMs: START_TIMEOUT_MS })
+  return request('/sessions', { method: 'POST', body: form, timeoutMs: START_TIMEOUT_MS, idempotencyKey })
 }
 
 export function getSession(sessionId: string): Promise<SessionOut> {
@@ -155,8 +182,8 @@ export function logout(token: string): Promise<void> {
 
 // ---- panel (needs a sign-in token) ------------------------------------------------------------
 
-export function listSessions(token: string): Promise<SessionSummary[]> {
-  return request('/sessions', { token })
+export function listSessions(token: string, offset = 0): Promise<SessionSummary[]> {
+  return request(offset ? `/sessions?offset=${offset}` : '/sessions', { token })
 }
 
 export interface AnswerSearch {
@@ -209,4 +236,29 @@ export function saveHumanScore(
     body: { scores: [{ rubric_id: rubricId, score }] },
     token,
   })
+}
+
+export interface ReviewEvent {
+  id: number
+  panelist: string
+  position: number
+  rubric_id: string | null
+  previous: number | null
+  score: number | null
+  retry_attempt: number | null
+  created_at: string
+}
+
+export function getReviewHistory(sessionId: string, token: string): Promise<ReviewEvent[]> {
+  return request(`/sessions/${encodeURIComponent(sessionId)}/review-history`, { token })
+}
+
+export function retryScore(sessionId: string, position: number, version: number, token: string) {
+  return request<{ attempt: number }>(`/sessions/${encodeURIComponent(sessionId)}/turns/${position}/retry`, {
+    method: 'POST', body: { version }, token,
+  })
+}
+
+export function discoveryJobs(token: string) {
+  return request<Job[]>('/discovery/jobs', { token })
 }

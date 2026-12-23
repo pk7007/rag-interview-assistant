@@ -9,12 +9,13 @@ import type { CandidateIn } from '@/api/types'
 export interface Draft {
   candidate: CandidateIn
   cv: File
+  requestKey: string
 }
 
 interface ApplicationState {
   /** The application already filled in for this position, if any. */
   draftFor: (reqId: string) => Draft | undefined
-  saveDraft: (reqId: string, draft: Draft) => void
+  saveDraft: (reqId: string, draft: Omit<Draft, 'requestKey'>) => void
   clearDrafts: () => void
   /** The interview already started for this position in this tab, if any (its session id). */
   startedFor: (reqId: string) => string | undefined
@@ -23,6 +24,17 @@ interface ApplicationState {
 
 const ApplicationContext = createContext<ApplicationState | null>(null)
 
+/** A random UUIDv4. crypto.randomUUID exists only on HTTPS or localhost, so an intranet
+ * http:// host builds the same lowercase v4 form from crypto.getRandomValues. */
+export function newRequestKey(): string {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  const b = crypto.getRandomValues(new Uint8Array(16))
+  b[6] = (b[6]! & 0x0f) | 0x40 // version 4
+  b[8] = (b[8]! & 0x3f) | 0x80 // RFC 4122 variant
+  const hex = Array.from(b, x => x.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+
 export function ApplicationProvider({ children }: { children: ReactNode }) {
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   // Only session ids, no personal details: lets Back lead to "continue", not a second application.
@@ -30,7 +42,16 @@ export function ApplicationProvider({ children }: { children: ReactNode }) {
   const value = useMemo<ApplicationState>(
     () => ({
       draftFor: (reqId) => drafts[reqId],
-      saveDraft: (reqId, draft) => setDrafts((prev) => ({ ...prev, [reqId]: draft })),
+      saveDraft: (reqId, draft) => {
+        const requestKey = newRequestKey()
+        setDrafts(prev => {
+          const last = prev[reqId]
+          if (last?.cv === draft.cv && JSON.stringify(last.candidate) === JSON.stringify(draft.candidate)) {
+            return prev
+          }
+          return { ...prev, [reqId]: { ...draft, requestKey } }
+        })
+      },
       clearDrafts: () => setDrafts({}),
       startedFor: (reqId) => started[reqId],
       markStarted: (reqId, sessionId) => setStarted((prev) => ({ ...prev, [reqId]: sessionId })),

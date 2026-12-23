@@ -28,6 +28,7 @@ export function HumanScoreInput({ sessionId, rubricId, initial, onSaved }: Human
   const [state, setState] = useState<SaveState>({ kind: 'idle' })
   // Refs, not state: Enter followed by blur fires two saves before React re-renders.
   const saved = useRef(initial === undefined ? '' : String(initial))
+  const revision = useRef(0)
   const badInput = useRef(false) // the browser could not read the typed text as a number
   // Saves run one after another, so the server always ends with the last value typed.
   const queue = useRef<Promise<void>>(Promise.resolve())
@@ -45,17 +46,18 @@ export function HumanScoreInput({ sessionId, rubricId, initial, onSaved }: Human
       setState({ kind: 'error', message: 'Use a whole number from 0 to 5.' })
       return
     }
+    const submitted = revision.current
     queue.current = queue.current.then(async () => {
       if (value === saved.current) return
-      setState({ kind: 'saving' })
+      if (revision.current === submitted && mounted.current) setState({ kind: 'saving' })
       try {
         await saveHumanScore(sessionId, rubricId, score, token)
         saved.current = value
         if (!mounted.current) return
-        setState({ kind: 'saved' })
+        if (revision.current === submitted) setState({ kind: 'saved' })
         onSaved(rubricId, score)
       } catch (err) {
-        if (handleAuthError(err, token) || !mounted.current) return
+        if (handleAuthError(err, token) || !mounted.current || revision.current !== submitted) return
         setState({
           kind: 'error',
           message: err instanceof ApiError ? err.message : 'Not saved. Try again.',
@@ -79,6 +81,7 @@ export function HumanScoreInput({ sessionId, rubricId, initial, onSaved }: Human
         step={1}
         value={value}
         onChange={(e) => {
+          revision.current += 1
           badInput.current = e.target.validity.badInput
           setValue(e.target.value)
           setState({ kind: 'idle' }) // an old "Saved" or error no longer describes this value

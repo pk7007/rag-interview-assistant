@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router'
 import { ApiError, listJobs } from '@/api/client'
 import type { Job } from '@/api/types'
 import { Stepper } from '@/candidate/Stepper'
-import { ErrorNotice } from '@/components/ErrorNotice'
+import { PositionLoadError } from '@/candidate/PositionLoadError'
 import { CandidateLayout } from '@/components/Layout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -23,6 +23,7 @@ export function PositionsPage() {
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -36,7 +37,12 @@ export function PositionsPage() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [attempt])
+
+  function retry() {
+    setError(null)
+    setAttempt(n => n + 1)
+  }
 
   const visible = jobs?.filter((job) => matches(job, query)) ?? []
   // A position hidden by the search is not a choice any more: Next must not open it.
@@ -61,7 +67,7 @@ export function PositionsPage() {
           </p>
         </div>
 
-        {error ? <ErrorNotice message={error} /> : null}
+        {error ? <PositionLoadError message={error} retry={retry} /> : null}
         {jobs === null && error === null ? <Skeleton className="h-56 w-full" /> : null}
 
         {jobs !== null ? (

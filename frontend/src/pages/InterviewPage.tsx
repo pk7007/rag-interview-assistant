@@ -79,13 +79,33 @@ export function InterviewPage() {
     if (phase === 'question' || phase === 'done') headingRef.current?.focus()
   }, [phase, question?.qid])
 
+  // Keep raw drafts out of storage. Ask the browser to warn before a reload or tab close.
+  const unsaved = phase === 'question' && answer.trim() !== ''
+  useEffect(() => {
+    if (!unsaved) return
+    function warn(event: BeforeUnloadEvent) {
+      event.preventDefault()
+      event.returnValue = true
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [unsaved])
+
   async function retryNext() {
+    if (inFlight.current) return
+    inFlight.current = true
+    setSubmitting(true)
+    setNotice('Loading the next question…')
     setError(null)
     try {
       await loadNext()
       setNextFailed(false)
     } catch {
-      setError('Your answer was saved, but the next question could not be loaded. Try again.')
+      setError('The next question could not be loaded. Try again.')
+    } finally {
+      setNotice(null)
+      inFlight.current = false
+      setSubmitting(false)
     }
   }
 
@@ -118,7 +138,7 @@ export function InterviewPage() {
       else if (err instanceof ApiError && err.code === 'answer_mismatch') {
         // Already answered (e.g. in another tab): move on to the current question.
         setAnswer('')
-        setNotice('That question was already answered. Here is the current one.')
+        setNotice('That question was already answered.')
         await loadNext().catch(() => {
           // Offer the retry button; resubmitting would only get the same 409 again.
           setNextFailed(true)
@@ -234,7 +254,12 @@ export function InterviewPage() {
         {error ? <ErrorNotice message={error} /> : null}
 
         {nextFailed ? (
-          <Button type="button" onClick={() => void retryNext()} className="h-11 rounded-sm px-5 text-base">
+          <Button
+            type="button"
+            aria-disabled={submitting || undefined}
+            onClick={() => void retryNext()}
+            className="h-11 rounded-sm px-5 text-base aria-disabled:opacity-50"
+          >
             Load the next question
           </Button>
         ) : (

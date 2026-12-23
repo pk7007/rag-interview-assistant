@@ -4,6 +4,17 @@ import { findQuoteRanges, segmentText, splitPlaceholders } from './highlight'
 const ANSWER = 'INNER JOIN keeps only matching rows.\nLEFT  JOIN keeps all left rows.'
 
 describe('findQuoteRanges', () => {
+  it('requires boundaries beside non-ASCII letters', () => {
+    const text = 'évalid for clients, valid for clientsβ, valid for clients'
+    expect(findQuoteRanges(text, ['valid for clients'])).toEqual([[text.lastIndexOf('valid'), text.length]])
+  })
+
+  it('preserves source offsets through composition, expansion and punctuation', () => {
+    const source = 'Cafe\u0301—Straße   oﬃce “hours”'
+    const text = '🎯 ' + source + '!'
+    expect(findQuoteRanges(text, ['CAFÉ-STRASSE office "hours"'])).toEqual([[3, text.length - 1]])
+  })
+
   it('ignores case and whitespace, like the backend grounding check', () => {
     const [range] = findQuoteRanges(ANSWER, ['left join keeps all'])
     expect(range).toBeDefined()
