@@ -1,0 +1,114 @@
+{
+  "scope": "Author-written synthetic CV passages. Zero means no matching passage.",
+  "embedder": "sentence-transformers/all-MiniLM-L6-v2",
+  "reranker": "cross-encoder/ms-marco-MiniLM-L6-v2",
+  "seconds_including_model_load": 1.42,
+  "correct_hits": 7,
+  "positive_queries": 13,
+  "correct_empty": 5,
+  "negative_queries": 5,
+  "lines": [
+    "Implemented Flask REST APIs in Python for an order tracking application.",
+    "Optimised SQL queries with composite indexes and execution plans in PostgreSQL.",
+    "Built streaming ETL pipelines using Kafka and Spark.",
+    "Reduced read latency with Redis caches and expiry policies.",
+    "Packaged services using Docker and deployed to a Kubernetes cluster.",
+    "Trained a neural network for image classification using PyTorch.",
+    "Evaluated fraud detection models using precision and recall.",
+    "Wrote automated regression tests with pytest and reviewed pull requests.",
+    "Created interactive dashboards in Tableau for sales analysts.",
+    "Maintained Java Spring Boot applications."
+  ],
+  "cases": [
+    {
+      "query": "Python REST APIs",
+      "expected": 1,
+      "returned": 1
+    },
+    {
+      "query": "Write and tune SQL for reporting and analytics",
+      "expected": 2,
+      "returned": 0
+    },
+    {
+      "query": "Kafka",
+      "expected": 3,
+      "returned": 3
+    },
+    {
+      "query": "database query optimization",
+      "expected": 2,
+      "returned": 2
+    },
+    {
+      "query": "stream processing",
+      "expected": 3,
+      "returned": 0
+    },
+    {
+      "query": "caching with Redis",
+      "expected": 4,
+      "returned": 4
+    },
+    {
+      "query": "container orchestration",
+      "expected": 5,
+      "returned": 0
+    },
+    {
+      "query": "Kubernetes deployment",
+      "expected": 5,
+      "returned": 5
+    },
+    {
+      "query": "deep learning for computer vision",
+      "expected": 6,
+      "returned": 0
+    },
+    {
+      "query": "precision and recall",
+      "expected": 7,
+      "returned": 7
+    },
+    {
+      "query": "Write automated tests and take part in code reviews",
+      "expected": 8,
+      "returned": 0
+    },
+    {
+      "query": "",
+      "expected": 9,
+      "returned": 0
+    },
+    {
+      "query": "Java",
+      "expected": 10,
+      "returned": 10
+    },
+    {
+      "query": "JavaScript",
+      "expected": 0,
+      "returned": 0
+    },
+    {
+      "query": "C++",
+      "expected": 0,
+      "returned": 0
+    },
+    {
+      "query": "Android development",
+      "expected": 0,
+      "returned": 0
+    },
+    {
+      "query": "payroll administration",
+      "expected": 0,
+      "returned": 0
+    },
+    {
+      "query": "network routing protocols",
+      "expected": 0,
+      "returned": 0
+    }
+  ]
+}

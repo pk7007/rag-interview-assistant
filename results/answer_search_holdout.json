@@ -1,0 +1,275 @@
+{
+  "script": "scripts/eval_answer_search.py",
+  "generated_at": "2026-12-22T05:27:17.465782+00:00",
+  "git_commit": "e0cd6c6",
+  "working_tree_sha256": {
+    "scripts/eval_answer_search.py": "33cccef8838fa37ade3819faca73154d471d6442f02ce636d5571013670a4af2",
+    "app/interview/answer_search.py": "12b9f6609b9224d863ce0916d4f4f297bce11763cc78a1f725d9110fb48e2de6",
+    "app/retrieval/hybrid.py": "e2d38386cd0b037bd8f1faaeabc809032c85844eb4f14f233f90f613fb629187"
+  },
+  "fixture": "answer_search_holdout.json",
+  "fixture_sha256": "7dd87d83532b6741abca8cc21bb017efb78ab519cb26c44b0218b8870bd6c1d5",
+  "answers": 15,
+  "embedder": "sentence-transformers/all-MiniLM-L6-v2",
+  "reranker": "cross-encoder/ms-marco-MiniLM-L6-v2",
+  "limitations": [
+    "Separate synthetic validation set. Keep it out of threshold tuning.",
+    "Small synthetic set with author-assigned relevance, one answer per session.",
+    "Repeated filter queries are correlated. No independent panel labels.",
+    "Measures search_answers only. Excludes HTTP, masking, scoring and production load."
+  ],
+  "summary": {
+    "queries": 27,
+    "positive_queries": 19,
+    "top1_hits": 16,
+    "macro_recall_at_5": 0.8421052631578947,
+    "micro_precision_all_results": 0.9444444444444444,
+    "no_match_queries": 8,
+    "correctly_empty": 7,
+    "filtered_queries": 5,
+    "filter_violations": 0
+  },
+  "cases": [
+    {
+      "query": "cursor pagination",
+      "expected": [
+        "pagination"
+      ],
+      "found": [
+        "pagination"
+      ],
+      "outside_filters": []
+    },
+    {
+      "query": "Parquet columnar format",
+      "expected": [
+        "compress"
+      ],
+      "found": [
+        "compress"
+      ],
+      "outside_filters": []
+    },
+    {
+      "query": "circuit breaker",
+      "expected": [
+        "breaker"
+      ],
+      "found": [
+        "breaker"
+      ],
+      "outside_filters": []
+    },
+    {
+      "query": "feature drift",
+      "expected": [
+        "drift"
+      ],
+      "found": [
+        "drift"
+      ],
+      "outside_filters": []
+    },
+    {
+      "query": "L1 regularization",
+      "expected": [
+        "regularization"
+      ],
+      "found": [
+        "regularization"
+      ],
+      "outside_filters": []
+    },
+    {
+      "query": "connection pool",
+      "expected": [
+        "pool",
+        "pooldata"
+      ],
+      "found": [
+        "pool",
+        "pooldata"
+      ],
+      "outside_filters": []
+    },
+    {
+      "query": "random forests",
+      "expected": [
+        "trees"
+      ],
+      "found": [
+        "trees"
+      ],
+      "outside_filters": []
+    },
+    {
+      "query": "watermark",
+      "expected": [
+        "events"
+      ],
+      "found": [
+        "events"
+      ],
+      "outside_filters": []
+    },
+    {
+      "query": "deadlock prevention",
+      "expected": [
+        "transactions"
+      ],
+      "found": [
+        "transactions"
+      ],
+      "outside_filters": []
+    },
+    {
+      "query": "handling stale cached items",
+      "expected": [
+        "cache"
+      ],
+      "found": [
+        "cache"
+      ],
+      "outside_filters": []
+    },
+    {
+      "query": "keeping a record of previous customer addresses",
+      "expected": [
+        "hist"
+      ],
+      "found": [
+        "hist"
+      ],
+      "outside_filters": []
+    },
+    {
+      "query": "highest paid people in each division",
+      "expected": [
+        "window"
+      ],
+      "found": [],
+      "outside_filters": []
+    },
+    {
+      "query": "how to split longitudinal health records safely",
+      "expected": [
+        "leak"
+      ],
+      "found": [
+        "leak"
+      ],
+      "outside_filters": []
+    },
+    {
+      "query": "do likelihood estimates match reality",
+      "expected": [
+        "calibration"
+      ],
+      "found": [],
+      "outside_filters": []
+    },
+    {
+      "query": "preventing duplicate items while scrolling through a changing timeline",
+      "expected": [
+        "pagination"
+      ],
+      "found": [],
+      "outside_filters": []
+    },
+    {
+      "query": "aggregating many decision tree outputs",
+      "expected": [
+        "trees"
+      ],
+      "found": [
+        "trees"
+      ],
+      "outside_filters": []
+    },
+    {
+      "query": "connection pool",
+      "expected": [
+        "pool"
+      ],
+      "role": "backend",
+      "found": [
+        "pool"
+      ],
+      "outside_filters": []
+    },
+    {
+      "query": "connection pool",
+      "expected": [
+        "pooldata"
+      ],
+      "review": true,
+      "found": [
+        "pooldata"
+      ],
+      "outside_filters": []
+    },
+    {
+      "query": "connection pool",
+      "expected": [
+        "pooldata"
+      ],
+      "req_id": "REQ-1003",
+      "found": [
+        "pooldata"
+      ],
+      "outside_filters": []
+    },
+    {
+      "query": "connection pool",
+      "expected": [],
+      "role": "ml",
+      "found": [],
+      "outside_filters": []
+    },
+    {
+      "query": "feature drift",
+      "expected": [],
+      "review": true,
+      "found": [],
+      "outside_filters": []
+    },
+    {
+      "query": "PostgreSQL backup and restore",
+      "expected": [],
+      "found": [
+        "pool"
+      ],
+      "outside_filters": []
+    },
+    {
+      "query": "binary search",
+      "expected": [],
+      "found": [],
+      "outside_filters": []
+    },
+    {
+      "query": "image segmentation",
+      "expected": [],
+      "found": [],
+      "outside_filters": []
+    },
+    {
+      "query": "data warehouse cost forecasting",
+      "expected": [],
+      "found": [],
+      "outside_filters": []
+    },
+    {
+      "query": "memory profiling",
+      "expected": [],
+      "found": [],
+      "outside_filters": []
+    },
+    {
+      "query": "container orchestration",
+      "expected": [],
+      "found": [],
+      "outside_filters": []
+    }
+  ]
+}

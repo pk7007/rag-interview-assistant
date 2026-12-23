@@ -1,0 +1,40 @@
+{
+  "answers": [
+    {"id":"retry","role":"backend","req_id":"BE-1","text":"I attach an idempotency key to each payment request. A retry returns the stored result instead of charging the card twice."},
+    {"id":"backoff","role":"backend","req_id":"BE-2","text":"For HTTP 429 I retry with exponential backoff and random jitter, then fail after three attempts."},
+    {"id":"partition","role":"backend","req_id":"BE-1","review":true,"text":"Kafka orders records within each partition. I use the account ID as the key so related messages stay together."},
+    {"id":"offset","role":"data","req_id":"DE-1","text":"Our Kafka consumer commits its offset after writing a batch. A crash before commit can cause duplicate deliveries."},
+    {"id":"cache","role":"backend","req_id":"BE-1","text":"When a product changes I delete its Redis cache entry. A short TTL limits how long stale prices can survive."},
+    {"id":"index","role":"backend","req_id":"BE-2","text":"I checked the query plan. A composite database index on customer and date avoided scanning the entire orders table."},
+    {"id":"join","role":"data","req_id":"DE-1","text":"A left outer join keeps customers with no orders. Their order columns are null."},
+    {"id":"window","role":"data","req_id":"DE-1","review":true,"text":"I use row_number over a window partitioned by customer, ordering by timestamp descending. Keeping row one gives each customer's latest order."},
+    {"id":"quality","role":"data","req_id":"DE-2","text":"I quarantine rows with missing account numbers and alert if the null rate spikes during ingestion."},
+    {"id":"leak","role":"ml","req_id":"ML-1","text":"To avoid data leakage I split first, fit the scaler on training rows only, then transform validation data."},
+    {"id":"metrics","role":"ml","req_id":"ML-1","review":true,"text":"With rare fraud cases accuracy is misleading. I compare precision and recall at several decision thresholds."},
+    {"id":"drift","role":"ml","req_id":"ML-2","text":"We track feature drift by comparing production histograms to the training distribution and checking for shifts over time."}
+  ],
+  "queries": [
+    {"query":"idempotency key","expected":["retry"]},
+    {"query":"preventing double billing after a timeout","expected":["retry"]},
+    {"query":"rate limit retries","expected":["backoff"]},
+    {"query":"Kafka","expected":["partition","offset"]},
+    {"query":"cache invalidation","expected":["cache"]},
+    {"query":"speeding up SQL lookups","expected":["index"]},
+    {"query":"retain unmatched rows from the first table","expected":["join"]},
+    {"query":"latest record per customer","expected":["window"]},
+    {"query":"detect missing values in a pipeline","expected":["quality"]},
+    {"query":"data leakage","expected":["leak"]},
+    {"query":"choosing metrics for imbalanced classes","expected":["metrics"]},
+    {"query":"feature drift","expected":["drift"]},
+    {"query":"Kafka","role":"data","expected":["offset"]},
+    {"query":"Kafka","review":true,"expected":["partition"]},
+    {"query":"Kafka","review":false,"expected":["offset"]},
+    {"query":"retry","req_id":"BE-2","expected":["backoff"]},
+    {"query":"Kafka","role":"backend","review":false,"expected":[]},
+    {"query":"Kafka","req_id":"ML-1","expected":[]},
+    {"query":"Kubernetes pod autoscaling","expected":[]},
+    {"query":"browser accessibility","expected":[]},
+    {"query":"database replication","expected":[]},
+    {"query":"training neural networks with dropout","expected":[]}
+  ]
+}

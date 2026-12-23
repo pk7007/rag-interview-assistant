@@ -1,0 +1,102 @@
+{
+  "scope": "Author-written synthetic CV passages. Zero means no matching passage.",
+  "embedder": "sentence-transformers/all-MiniLM-L6-v2",
+  "reranker": "cross-encoder/ms-marco-MiniLM-L6-v2",
+  "seconds_including_model_load": 0.92,
+  "correct_hits": 8,
+  "positive_queries": 11,
+  "correct_empty": 5,
+  "negative_queries": 5,
+  "lines": [
+    "Scheduled nightly data workflows with Apache Airflow.",
+    "Provisioned AWS cloud infrastructure with Terraform modules.",
+    "Implemented API request throttling with a token bucket algorithm.",
+    "Monitored service health using Prometheus metrics and Grafana dashboards.",
+    "Developed a React web interface with TypeScript.",
+    "Designed relational schemas and normalised tables in MySQL.",
+    "Created continuous integration pipelines with Jenkins.",
+    "Deployed a trained classifier for real-time predictions."
+  ],
+  "cases": [
+    {
+      "query": "Airflow",
+      "expected": 1,
+      "returned": 1
+    },
+    {
+      "query": "batch workflow scheduling",
+      "expected": 1,
+      "returned": 1
+    },
+    {
+      "query": "Terraform on AWS",
+      "expected": 2,
+      "returned": 2
+    },
+    {
+      "query": "infrastructure as code",
+      "expected": 2,
+      "returned": 0
+    },
+    {
+      "query": "API rate limiting",
+      "expected": 3,
+      "returned": 3
+    },
+    {
+      "query": "observability and monitoring",
+      "expected": 4,
+      "returned": 0
+    },
+    {
+      "query": "dashboards",
+      "expected": 4,
+      "returned": 4
+    },
+    {
+      "query": "React frontend development",
+      "expected": 5,
+      "returned": 5
+    },
+    {
+      "query": "relational database design",
+      "expected": 6,
+      "returned": 6
+    },
+    {
+      "query": "continuous integration",
+      "expected": 7,
+      "returned": 7
+    },
+    {
+      "query": "Deploy machine learning models",
+      "expected": 8,
+      "returned": 0
+    },
+    {
+      "query": "",
+      "expected": 0,
+      "returned": 0
+    },
+    {
+      "query": "iOS applications",
+      "expected": 0,
+      "returned": 0
+    },
+    {
+      "query": "legal contracts",
+      "expected": 0,
+      "returned": 0
+    },
+    {
+      "query": "C#",
+      "expected": 0,
+      "returned": 0
+    },
+    {
+      "query": "cryptocurrency trading",
+      "expected": 0,
+      "returned": 0
+    }
+  ]
+}

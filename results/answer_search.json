@@ -1,0 +1,231 @@
+{
+  "script": "scripts/eval_answer_search.py",
+  "generated_at": "2026-12-22T05:27:10.387157+00:00",
+  "git_commit": "e0cd6c6",
+  "working_tree_sha256": {
+    "scripts/eval_answer_search.py": "33cccef8838fa37ade3819faca73154d471d6442f02ce636d5571013670a4af2",
+    "app/interview/answer_search.py": "12b9f6609b9224d863ce0916d4f4f297bce11763cc78a1f725d9110fb48e2de6",
+    "app/retrieval/hybrid.py": "e2d38386cd0b037bd8f1faaeabc809032c85844eb4f14f233f90f613fb629187"
+  },
+  "fixture": "answer_search.json",
+  "fixture_sha256": "b24a1fa16ef936efe4734034d426ed831ab0c1d44e8d122e90880b676146a81c",
+  "answers": 12,
+  "embedder": "sentence-transformers/all-MiniLM-L6-v2",
+  "reranker": "cross-encoder/ms-marco-MiniLM-L6-v2",
+  "limitations": [
+    "Tuning set for answer-search thresholds. Improvements need held-out validation.",
+    "Small synthetic set with author-assigned relevance, one answer per session.",
+    "Repeated filter queries are correlated. No independent panel labels.",
+    "Measures search_answers only. Excludes HTTP, masking, scoring and production load."
+  ],
+  "summary": {
+    "queries": 22,
+    "positive_queries": 16,
+    "top1_hits": 12,
+    "macro_recall_at_5": 0.75,
+    "micro_precision_all_results": 1.0,
+    "no_match_queries": 6,
+    "correctly_empty": 6,
+    "filtered_queries": 6,
+    "filter_violations": 0
+  },
+  "cases": [
+    {
+      "query": "idempotency key",
+      "expected": [
+        "retry"
+      ],
+      "found": [
+        "retry"
+      ],
+      "outside_filters": []
+    },
+    {
+      "query": "preventing double billing after a timeout",
+      "expected": [
+        "retry"
+      ],
+      "found": [
+        "retry"
+      ],
+      "outside_filters": []
+    },
+    {
+      "query": "rate limit retries",
+      "expected": [
+        "backoff"
+      ],
+      "found": [],
+      "outside_filters": []
+    },
+    {
+      "query": "Kafka",
+      "expected": [
+        "partition",
+        "offset"
+      ],
+      "found": [
+        "partition",
+        "offset"
+      ],
+      "outside_filters": []
+    },
+    {
+      "query": "cache invalidation",
+      "expected": [
+        "cache"
+      ],
+      "found": [
+        "cache"
+      ],
+      "outside_filters": []
+    },
+    {
+      "query": "speeding up SQL lookups",
+      "expected": [
+        "index"
+      ],
+      "found": [
+        "index"
+      ],
+      "outside_filters": []
+    },
+    {
+      "query": "retain unmatched rows from the first table",
+      "expected": [
+        "join"
+      ],
+      "found": [],
+      "outside_filters": []
+    },
+    {
+      "query": "latest record per customer",
+      "expected": [
+        "window"
+      ],
+      "found": [
+        "window"
+      ],
+      "outside_filters": []
+    },
+    {
+      "query": "detect missing values in a pipeline",
+      "expected": [
+        "quality"
+      ],
+      "found": [],
+      "outside_filters": []
+    },
+    {
+      "query": "data leakage",
+      "expected": [
+        "leak"
+      ],
+      "found": [
+        "leak"
+      ],
+      "outside_filters": []
+    },
+    {
+      "query": "choosing metrics for imbalanced classes",
+      "expected": [
+        "metrics"
+      ],
+      "found": [],
+      "outside_filters": []
+    },
+    {
+      "query": "feature drift",
+      "expected": [
+        "drift"
+      ],
+      "found": [
+        "drift"
+      ],
+      "outside_filters": []
+    },
+    {
+      "query": "Kafka",
+      "expected": [
+        "offset"
+      ],
+      "role": "data",
+      "found": [
+        "offset"
+      ],
+      "outside_filters": []
+    },
+    {
+      "query": "Kafka",
+      "expected": [
+        "partition"
+      ],
+      "review": true,
+      "found": [
+        "partition"
+      ],
+      "outside_filters": []
+    },
+    {
+      "query": "Kafka",
+      "expected": [
+        "offset"
+      ],
+      "review": false,
+      "found": [
+        "offset"
+      ],
+      "outside_filters": []
+    },
+    {
+      "query": "retry",
+      "expected": [
+        "backoff"
+      ],
+      "req_id": "BE-2",
+      "found": [
+        "backoff"
+      ],
+      "outside_filters": []
+    },
+    {
+      "query": "Kafka",
+      "expected": [],
+      "role": "backend",
+      "review": false,
+      "found": [],
+      "outside_filters": []
+    },
+    {
+      "query": "Kafka",
+      "expected": [],
+      "req_id": "ML-1",
+      "found": [],
+      "outside_filters": []
+    },
+    {
+      "query": "Kubernetes pod autoscaling",
+      "expected": [],
+      "found": [],
+      "outside_filters": []
+    },
+    {
+      "query": "browser accessibility",
+      "expected": [],
+      "found": [],
+      "outside_filters": []
+    },
+    {
+      "query": "database replication",
+      "expected": [],
+      "found": [],
+      "outside_filters": []
+    },
+    {
+      "query": "training neural networks with dropout",
+      "expected": [],
+      "found": [],
+      "outside_filters": []
+    }
+  ]
+}

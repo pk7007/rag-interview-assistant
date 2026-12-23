@@ -1,0 +1,263 @@
+{
+  "answers": [
+    {
+      "id": "cache",
+      "role": "backend",
+      "req_id": "REQ-1001",
+      "review": true,
+      "text": "The cache uses a short TTL and evicts entries when a product changes. I add a small random delay to each expiry to prevent all keys expiring together."
+    },
+    {
+      "id": "pool",
+      "role": "backend",
+      "req_id": "REQ-1001",
+      "review": false,
+      "text": "A connection pool reuses open connections to PostgreSQL. I cap the pool size across all app instances and set a timeout for waiting callers."
+    },
+    {
+      "id": "pagination",
+      "role": "backend",
+      "req_id": "REQ-1001",
+      "review": false,
+      "text": "I use cursor pagination with a stable order on created_at and id. Inserts at the beginning of the feed should not shift the next page."
+    },
+    {
+      "id": "breaker",
+      "role": "backend",
+      "req_id": "REQ-1001",
+      "review": true,
+      "text": "My circuit breaker stops requests to a failing service. After a cooling period a few trial calls determine whether normal traffic can resume."
+    },
+    {
+      "id": "transactions",
+      "role": "backend",
+      "req_id": "REQ-1001",
+      "review": false,
+      "text": "A deadlock can occur when two transactions acquire row locks in opposite orders. I sort account IDs before locking to make the order consistent."
+    },
+    {
+      "id": "hist",
+      "role": "data",
+      "req_id": "REQ-1003",
+      "review": false,
+      "text": "With a type 2 slowly changing dimension I expire the old row and create a new row with an effective date. This preserves address history."
+    },
+    {
+      "id": "events",
+      "role": "data",
+      "req_id": "REQ-1003",
+      "review": true,
+      "text": "I use event time and a watermark to handle late arrivals in a stream. Events beyond the allowed lateness go to a separate reconciliation job."
+    },
+    {
+      "id": "compress",
+      "role": "data",
+      "req_id": "REQ-1003",
+      "review": false,
+      "text": "Parquet is a columnar format. Selecting only three columns from a very wide table reduces the amount of data read from storage."
+    },
+    {
+      "id": "window",
+      "role": "data",
+      "req_id": "REQ-1003",
+      "review": false,
+      "text": "I use row_number over each department ordered by salary descending and keep the first three results. Employee ID breaks ties."
+    },
+    {
+      "id": "pooldata",
+      "role": "data",
+      "req_id": "REQ-1003",
+      "review": true,
+      "text": "Our ETL workers share a small connection pool to access the source database. The queue gets longer if the extract runs too slowly."
+    },
+    {
+      "id": "leak",
+      "role": "ml",
+      "req_id": "REQ-1005",
+      "review": false,
+      "text": "I split by patient before fitting the scaler. Repeated visits from one patient must stay together to avoid leaking information into evaluation."
+    },
+    {
+      "id": "calibration",
+      "role": "ml",
+      "req_id": "REQ-1005",
+      "review": false,
+      "text": "Calibration checks whether predicted probabilities agree with observed frequencies. If the score is 0.8, about eight out of ten examples in that bin should be positive."
+    },
+    {
+      "id": "regularization",
+      "role": "ml",
+      "req_id": "REQ-1005",
+      "review": true,
+      "text": "L1 regularization can drive coefficients to zero, so it helps with feature selection. L2 tends to shrink weights without eliminating them."
+    },
+    {
+      "id": "drift",
+      "role": "ml",
+      "req_id": "REQ-1005",
+      "review": false,
+      "text": "I monitor feature drift by comparing production distributions against the training data. I also compare prediction quality once delayed labels arrive."
+    },
+    {
+      "id": "trees",
+      "role": "ml",
+      "req_id": "REQ-1005",
+      "review": false,
+      "text": "Random forests average the predictions of many trees trained on bootstrap samples with a random subset of features at each split."
+    }
+  ],
+  "queries": [
+    {
+      "query": "cursor pagination",
+      "expected": [
+        "pagination"
+      ]
+    },
+    {
+      "query": "Parquet columnar format",
+      "expected": [
+        "compress"
+      ]
+    },
+    {
+      "query": "circuit breaker",
+      "expected": [
+        "breaker"
+      ]
+    },
+    {
+      "query": "feature drift",
+      "expected": [
+        "drift"
+      ]
+    },
+    {
+      "query": "L1 regularization",
+      "expected": [
+        "regularization"
+      ]
+    },
+    {
+      "query": "connection pool",
+      "expected": [
+        "pool",
+        "pooldata"
+      ]
+    },
+    {
+      "query": "random forests",
+      "expected": [
+        "trees"
+      ]
+    },
+    {
+      "query": "watermark",
+      "expected": [
+        "events"
+      ]
+    },
+    {
+      "query": "deadlock prevention",
+      "expected": [
+        "transactions"
+      ]
+    },
+    {
+      "query": "handling stale cached items",
+      "expected": [
+        "cache"
+      ]
+    },
+    {
+      "query": "keeping a record of previous customer addresses",
+      "expected": [
+        "hist"
+      ]
+    },
+    {
+      "query": "highest paid people in each division",
+      "expected": [
+        "window"
+      ]
+    },
+    {
+      "query": "how to split longitudinal health records safely",
+      "expected": [
+        "leak"
+      ]
+    },
+    {
+      "query": "do likelihood estimates match reality",
+      "expected": [
+        "calibration"
+      ]
+    },
+    {
+      "query": "preventing duplicate items while scrolling through a changing timeline",
+      "expected": [
+        "pagination"
+      ]
+    },
+    {
+      "query": "aggregating many decision tree outputs",
+      "expected": [
+        "trees"
+      ]
+    },
+    {
+      "query": "connection pool",
+      "expected": [
+        "pool"
+      ],
+      "role": "backend"
+    },
+    {
+      "query": "connection pool",
+      "expected": [
+        "pooldata"
+      ],
+      "review": true
+    },
+    {
+      "query": "connection pool",
+      "expected": [
+        "pooldata"
+      ],
+      "req_id": "REQ-1003"
+    },
+    {
+      "query": "connection pool",
+      "expected": [],
+      "role": "ml"
+    },
+    {
+      "query": "feature drift",
+      "expected": [],
+      "review": true
+    },
+    {
+      "query": "PostgreSQL backup and restore",
+      "expected": []
+    },
+    {
+      "query": "binary search",
+      "expected": []
+    },
+    {
+      "query": "image segmentation",
+      "expected": []
+    },
+    {
+      "query": "data warehouse cost forecasting",
+      "expected": []
+    },
+    {
+      "query": "memory profiling",
+      "expected": []
+    },
+    {
+      "query": "container orchestration",
+      "expected": []
+    }
+  ]
+}
