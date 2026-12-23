@@ -34,6 +34,7 @@ from app.errors import (
     AccountLockedError,
     AnswerMismatchError,
     ApplicationConflictError,
+    ApplicationLimitError,
     BeaconError,
     ConfigError,
     CvIntegrityError,
@@ -59,7 +60,7 @@ from app.errors import (
 )
 from app.interview.scoring_worker import pending_attempts
 from app.interview.service import release_interrupted_turns
-from app.search_limit import SearchBudget
+from app.search_limit import ApplicationBudget, SearchBudget
 from app.shortlist import router as shortlist_router
 
 __all__ = ["app", "create_app", "get_db", "get_llm", "get_masker_dep", "get_store"]
@@ -91,6 +92,7 @@ _STATUS: list[tuple[type[BeaconError], int, str]] = [
     (OutdatedDatabaseError, 503, "database_outdated"),
     (PanelAuthError, 401, "panel_auth_required"),
     (SearchLimitError, 429, "search_limit"),
+    (ApplicationLimitError, 429, "application_limit"),
     (LoginFailedError, 401, "login_failed"),
     (AccountLockedError, 423, "account_locked"),
     (InvalidHumanScoreError, 422, "invalid_human_score"),
@@ -174,10 +176,21 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         get_scoring_worker.cache_clear()
 
 
+def _applications_per_minute() -> int:
+    """The application limit from settings; the default if the settings cannot be read (every
+    request then reports the config error itself)."""
+    try:
+        return get_settings().applications_per_minute
+    except (ConfigError, ValueError) as exc:
+        log.error("settings unreadable, default application limit: %s", type(exc).__name__)
+        return ApplicationBudget().limit
+
+
 def create_app() -> FastAPI:
     load_dotenv()  # reads .env if present (the app may; Claude never opens it)
     app = FastAPI(title="Interview Beacon API", version="0.3.0", lifespan=_lifespan)
     app.state.search_budget = SearchBudget()
+    app.state.application_budget = ApplicationBudget(_applications_per_minute())
 
     # Catches anything unexpected INSIDE the CORS layer (added below, so it wraps this one).
     # Without it, a crash is answered outside CORS and the browser only sees a CORS error.

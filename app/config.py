@@ -35,6 +35,35 @@ class Settings:
         default=("http://localhost:5173", "http://127.0.0.1:5173")
     )
     collection_name: str = "question_bank"
+    # New applications per rolling minute for the whole server (BEACON_APPLICATIONS_PER_MINUTE).
+    applications_per_minute: int = 20
+    # Compare reads text out of stored CVs (BEACON_CV_PARSING=0 turns it off; CVs are skipped).
+    cv_parsing: bool = True
+
+
+def _positive_int(env_var: str, default: int) -> int:
+    raw = os.getenv(env_var)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        value = 0
+    if value < 1:
+        raise ConfigError(f"{env_var} must be a whole number of at least 1")
+    return value
+
+
+def _flag(env_var: str, default: bool) -> bool:
+    raw = os.getenv(env_var)
+    if raw is None or not raw.strip():
+        return default
+    value = raw.strip().lower()
+    if value in ("1", "true", "yes", "on"):
+        return True
+    if value in ("0", "false", "no", "off"):
+        return False
+    raise ConfigError(f"{env_var} must be 1 or 0")
 
 
 def _project_path(env_var: str, default: Path) -> Path:
@@ -77,4 +106,6 @@ def get_settings() -> Settings:
         db_path=_project_path("BEACON_DB_PATH", PROJECT_ROOT / "artifacts" / "beacon.sqlite3"),
         ollama_host=_local_llm_host(os.getenv("OLLAMA_HOST", "http://127.0.0.1:11434")),
         ollama_model=os.getenv("OLLAMA_MODEL", "qwen2.5:7b"),
+        applications_per_minute=_positive_int("BEACON_APPLICATIONS_PER_MINUTE", 20),
+        cv_parsing=_flag("BEACON_CV_PARSING", True),
     )

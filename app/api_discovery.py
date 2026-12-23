@@ -12,7 +12,7 @@ from app.api_jobs import JobsDep
 from app.api_panel import CvDirDep, DbDep, PanelistDep, _id, _no_store
 from app.assignments import allowed_req_ids
 from app.cv_extract import extract_cv
-from app.deps import get_masker_dep, get_reranker, get_store
+from app.deps import get_cv_parsing, get_masker_dep, get_reranker, get_store
 from app.errors import CvIntegrityError, CvNotFoundError, JobNotFoundError
 from app.interview.discovery import (
     Evidence,
@@ -104,6 +104,7 @@ def discover(
     masker: Annotated[Masker, Depends(get_masker_dep)],
     store: Annotated[VectorStore, Depends(get_store)],
     reranker: Annotated[Reranker, Depends(get_reranker)],
+    cv_parsing: Annotated[bool, Depends(get_cv_parsing)],
 ) -> DiscoveryPage:
     viewer = _id(panelist)
     request.app.state.search_budget.consume(viewer)
@@ -136,7 +137,8 @@ def discover(
             experience=profile.experience,
             shortlisted=profile.session_id in selected,
         )
-        items.extend(_cv_passages(db, folder, profile, result, masker))
+        if cv_parsing:  # BEACON_CV_PARSING=0: CVs are skipped (cv_status stays "unavailable")
+            items.extend(_cv_passages(db, folder, profile, result, masker))
         page.results.append(result)
     turns = db.exec(
         select(Turn)

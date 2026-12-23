@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal, cast
 
-from fastapi import APIRouter, Depends, File, Form, Header, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
@@ -177,12 +177,14 @@ router = APIRouter(tags=["candidate"])
     responses={
         404: {"description": "No such position"},
         409: {"description": "The position is closed"},
+        429: {"description": "Too many applications this minute; try again shortly"},
         413: {"description": "The CV is over 2 MB"},
         415: {"description": "The CV is not a real PDF or Word (.docx) file"},
         422: {"description": "The application is missing or invalid"},
     },
 )
 def start_session(
+    request: Request,
     application: Annotated[
         str,
         Form(
@@ -206,8 +208,10 @@ def start_session(
 ) -> StartOut:
     """Multipart: `application` is the StartSessionRequest JSON, `cv` the CV file.
     Everything is checked before anything is stored, so a bad CV creates no session.
+    Over the server's applications-per-minute limit, nothing is read or stored (429).
     A replay with the same Idempotency-Key returns the same session with a fresh token, which
     replaces the earlier one (that response never reached the browser)."""
+    request.app.state.application_budget.consume()  # 429 when the server is flooded
     body = _parse_application(application)
     job = jobs.get_open(body.req_id, on)  # unknown -> 404, past apply_before -> 409
     # Read one byte past the limit, so "too big" can be told apart from "exactly 2 MB".

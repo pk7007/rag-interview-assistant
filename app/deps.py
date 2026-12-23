@@ -64,6 +64,11 @@ def get_cv_dir() -> Path:
     return get_settings().cv_dir
 
 
+def get_cv_parsing() -> bool:
+    """Whether Compare may read text out of stored CVs (BEACON_CV_PARSING)."""
+    return get_settings().cv_parsing
+
+
 @lru_cache(maxsize=1)
 def get_llm() -> LLMClient:
     s = get_settings()

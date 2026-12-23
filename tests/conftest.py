@@ -19,6 +19,7 @@ import pytest
 from sqlmodel import Session, SQLModel, create_engine
 from sqlmodel.pool import StaticPool
 
+from app.api import app
 from app.config import get_settings
 from app.kb.ingest import ingest
 from app.kb.loader import load_bank
@@ -26,6 +27,13 @@ from app.kb.schema import QuestionBank
 from app.masking import Masker, bank_words, load_colleges, load_tech_terms
 from app.retrieval.embedder import FakeEmbedder
 from app.retrieval.store import VectorStore
+from app.search_limit import ApplicationBudget
+
+
+@pytest.fixture(autouse=True)
+def _fresh_application_budget() -> None:
+    """The application limit counts per server process; give every test a fresh minute."""
+    app.state.application_budget = ApplicationBudget()
 
 
 def make_question(**overrides: Any) -> dict[str, Any]:

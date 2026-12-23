@@ -1,10 +1,34 @@
-"""Single-process budget for expensive panel searches. No query text is retained."""
+"""Single-process rolling budgets: expensive panel searches (per panelist) and new
+applications (per server). Only timestamps are kept, never query text or applicant data."""
 
 from collections import deque
 from threading import Lock
 from time import monotonic
 
-from app.errors import SearchLimitError
+from app.errors import ApplicationLimitError, SearchLimitError
+
+
+class ApplicationBudget:
+    """At most `limit` applications per rolling minute for the whole server process.
+
+    Each application stores a CV and starts an interview, so a flood of them would fill the
+    disk. A per-server limit needs no client identity (no IP addresses are kept)."""
+
+    def __init__(self, limit: int = 20) -> None:
+        self.limit = limit
+        self._lock = Lock()
+        self._recent: deque[float] = deque()
+
+    def consume(self) -> None:
+        with self._lock:
+            now = monotonic()
+            while self._recent and self._recent[0] <= now - 60:
+                self._recent.popleft()
+            if len(self._recent) >= self.limit:
+                raise ApplicationLimitError(
+                    "Many applications are arriving right now. Try again in a minute."
+                )
+            self._recent.append(now)
 
 
 class SearchBudget:

@@ -9,6 +9,10 @@ class SearchLimitError(BeaconError):
     """The panelist exhausted the rolling search budget."""
 
 
+class ApplicationLimitError(BeaconError):
+    """The server accepted its rolling limit of applications for this minute."""
+
+
 class ReviewConflictError(BeaconError):
     """Review data changed or this answer is not eligible for another attempt."""
 
