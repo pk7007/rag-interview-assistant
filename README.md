@@ -11,8 +11,34 @@ A retrieval-augmented assistant for the **first technical interview round**. It 
 Built as an AI/ML internship prototype ("Interview Beacon", Saksoft). Status:
 - **Phase 1 (retrieval) and Phase 2 (backend + React web app) are done.**
 - **Phase 3 (evaluation and handover) is built.** Scoring accuracy waits for people to fill in the human score sheet.
-- **Phase 4 (speed and search) is built:** answers are scored in the background, so the candidate gets the next question at once; bank search can use hybrid search with reranking; the panel can search candidates' answers.
+- **Phase 4 (speed and search) is built:** answers are scored in the background, so the candidate gets the next question at once; bank search can use hybrid search with reranking.
+- **Candidate list sorted by the job description is built (24 December):** it replaces the free-text answer search. More requirements scored comes first, flagged answers are not counted, and nobody is hidden.
 - Taking over the project? Start with [`docs/HANDOVER.md`](docs/HANDOVER.md).
+
+---
+
+## Screenshots
+
+All screens show dummy data.
+
+**Candidate portal: open positions and a position's details.** Closed positions are hidden; applying needs a form and a PDF or Word CV.
+
+<p>
+  <img src="docs/screenshots/01-open-positions.png" alt="Open positions page listing dummy job postings" width="49%">
+  <img src="docs/screenshots/02-position-details.png" alt="Position details page for a dummy backend engineer role" width="49%">
+</p>
+
+**Panel evidence view.** The masked answer on the left; each rubric item with the AI's 0–5 score, the quote it relied on, a short note and the panelist's own score on the right.
+
+<img src="docs/screenshots/03-evidence-audit.png" alt="Evidence view: masked answer beside rubric items with AI score, quote and the panelist's own score" width="80%">
+
+**No quote, no score.** When a quote is not in the answer, the grounding check drops that score and the question goes to a person.
+
+<img src="docs/screenshots/04-quote-not-found.png" alt="Report where one rubric item shows QUOTE NOT FOUND and its AI score is excluded" width="80%">
+
+**Candidates sorted by the job description.** Each JD bullet is a requirement. More requirements scored comes first, and unfinished or flagged candidates are listed after with the reason.
+
+<img src="docs/screenshots/05-candidates-by-jd.png" alt="Candidates page for a dummy role with JD performance, coverage and a per-requirement breakdown" width="100%">
 
 ---
 
@@ -29,8 +55,8 @@ Built as an AI/ML internship prototype ("Interview Beacon", Saksoft). Status:
 | Submit an answer, as the candidate waits for it (scoring now runs in the background) | median **0.028 s**, max **0.032 s** (n = 5) | [`results/latency.json`](results/latency.json), produced by [`scripts/measure_latency.py`](scripts/measure_latency.py) |
 | Get the next question | median **0.013 s**, max **0.014 s** (n = 5) | same file |
 | **Scoring accuracy vs humans** | **not measured yet: 0 of 108 rows human-scored** | [`results/scoring.json`](results/scoring.json), produced by [`scripts/eval_scoring.py`](scripts/eval_scoring.py) |
-| Backend tests | **335 passing** (fast suite; 1 more slow test loads the real model) | `python tasks.py test` |
-| Front-end tests | **73 passing** (Vitest + Testing Library) | `python tasks.py ui-test` |
+| Backend tests | **460 passing** (fast suite, run 24 December; 1 more slow test loads the real model) | `python tasks.py test` |
+| Front-end tests | **108 passing** (Vitest + Testing Library, run 24 December) | `python tasks.py ui-test` |
 
 Per role, vector only (recall@1 / MRR): backend 1.000 / 1.000, data 0.900 / 0.950, ml 0.900 / 0.950.
 
