@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Annotated
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, Query, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from sqlmodel import Session
@@ -21,15 +21,8 @@ from app.assignments import allowed_req_ids, require_session_access
 from app.auth import MAX_PASSWORD_LEN, current_panelist, login, logout
 from app.cv import MEDIA_TYPES
 from app.db import get_db
-from app.deps import (
-    get_answer_index,
-    get_cv_dir,
-    get_masker_dep,
-    get_reranker,
-)
+from app.deps import get_cv_dir
 from app.errors import PanelAuthError
-from app.interview.answer_search import AnswerHit, search_answers
-from app.interview.discovery import remove_placeholders
 from app.interview.models import Panelist
 from app.interview.panel import (
     SessionSummary,
@@ -38,11 +31,7 @@ from app.interview.panel import (
     session_report,
     stored_cv,
 )
-from app.kb.schema import Role
-from app.masking import Masker
 from app.report import SessionReport
-from app.retrieval.hybrid import Reranker
-from app.retrieval.store import VectorStore
 
 DbDep = Annotated[Session, Depends(get_db)]
 CvDirDep = Annotated[Path, Depends(get_cv_dir)]
@@ -161,50 +150,6 @@ def sessions(
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[SessionSummary]:
     return list_sessions(db, limit=limit, offset=offset, req_ids=allowed_req_ids(db, _id(panelist)))
-
-
-class AnswerSearchRequest(BaseModel):
-    """A panel search. Sent as a POST body, not a query string, so what a panelist types (it
-    may be a candidate's name) never lands in the server's access log."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    q: str = Field(min_length=1, max_length=200, pattern=r"\S")  # not only spaces
-    role: Role | None = None
-    req_id: str | None = Field(default=None, max_length=20)
-    needs_review: bool | None = None
-
-
-@router.post("/search/answers")
-def search_answers_route(
-    request: Request,
-    body: AnswerSearchRequest,
-    db: DbDep,
-    panelist: PanelistDep,
-    index: Annotated[VectorStore, Depends(get_answer_index)],
-    reranker: Annotated[Reranker, Depends(get_reranker)],
-    masker: Annotated[Masker, Depends(get_masker_dep)],
-    response: Response,
-) -> list[AnswerHit]:
-    """Answers relevant to `q` (hybrid search + rerank), most relevant first. Ordered by
-    relevance to the search, never by AI score: the panel decides, not the app."""
-    response.headers["Cache-Control"] = "no-store"  # names and answers: keep out of caches
-    request.app.state.search_budget.consume(_id(panelist))
-    # A placeholder like PERSON_1 would itself match unrelated masked answers. Same helper as
-    # the Compare search, so the two never drift apart if the placeholder format changes.
-    query = remove_placeholders(masker.mask(body.q).text)
-    if not any(c.isalnum() for c in query):
-        return []
-    return search_answers(
-        db,
-        index,
-        query,
-        reranker,
-        role=body.role.value if body.role else None,
-        req_id=body.req_id,
-        needs_review=body.needs_review,
-        req_ids=allowed_req_ids(db, _id(panelist)),
-    )
 
 
 @router.get("/sessions/{session_id}/report")

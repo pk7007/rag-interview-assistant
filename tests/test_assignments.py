@@ -80,14 +80,18 @@ def test_assignment_opens_only_that_position(
     assert client.get(f"/sessions/{mine}/report", headers=cara).status_code == 404
 
 
-def test_answer_search_is_limited_to_assigned_positions(
+def test_candidate_list_is_limited_to_assigned_positions(
     client: TestClient,  # noqa: F811
+    db: Session,
     cara: dict[str, str],
 ) -> None:
     sid = _start(client, n=1)
     _answer_one(client, sid)
-    r = client.post("/search/answers", json={"q": "rows"}, headers=cara)
-    assert r.status_code == 200 and r.json() == []
+    params = {"req_id": "REQ-0001"}
+    assert client.get("/candidates", params=params, headers=cara).status_code == 404
+    assign(db, "panel.cara", "REQ-0001")
+    r = client.get("/candidates", params=params, headers=cara)
+    assert [row["session_id"] for row in r.json()["rows"]] == [sid]
 
 
 def test_assign_helpers_and_cli(

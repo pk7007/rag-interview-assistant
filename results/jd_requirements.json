@@ -1,0 +1,498 @@
+{
+  "script": "scripts/jd_requirements.py",
+  "generated_at": "2026-12-24T05:27:11+00:00",
+  "git_commit": "cde39be",
+  "embedder": "sentence-transformers/all-MiniLM-L6-v2",
+  "bank_path": "question_bank.json",
+  "bank_sha256": "719d7e4f0da96f8f",
+  "jobs_path": "jobs.json",
+  "threshold": 0.3,
+  "threshold_note": "provisional, set by reading these matches; not measured against labels",
+  "positions": [
+    {
+      "req_id": "REQ-1001",
+      "title": "Backend Engineer (Python)",
+      "role": "backend",
+      "requirements": [
+        {
+          "requirement": "Design and build REST APIs in Python for internal business platforms",
+          "matched": [
+            {
+              "qid": "backend-api_design-005",
+              "question": "How would you version a public API without breaking existing clients?",
+              "similarity": 0.3275
+            },
+            {
+              "qid": "backend-api_design-004",
+              "question": "What are the trade-offs between REST and GraphQL?",
+              "similarity": 0.3237
+            }
+          ],
+          "near_misses": [
+            {
+              "qid": "backend-api_design-010",
+              "question": "What should a good API error response contain?",
+              "similarity": 0.2899
+            }
+          ]
+        },
+        {
+          "requirement": "Model data in relational databases and write efficient queries",
+          "matched": [],
+          "near_misses": [
+            {
+              "qid": "backend-api_design-004",
+              "question": "What are the trade-offs between REST and GraphQL?",
+              "similarity": 0.2274
+            },
+            {
+              "qid": "backend-python-002",
+              "question": "What is the difference between a list and a tuple in Python?",
+              "similarity": 0.1712
+            },
+            {
+              "qid": "backend-api_design-002",
+              "question": "How would you design pagination for an API that returns a large, frequently changing list?",
+              "similarity": 0.1451
+            }
+          ]
+        },
+        {
+          "requirement": "Add caching, background jobs and observability to running services",
+          "matched": [
+            {
+              "qid": "backend-api_design-009",
+              "question": "How would you handle a long-running operation, such as generating a large report, in an HTTP API?",
+              "similarity": 0.4408
+            }
+          ],
+          "near_misses": [
+            {
+              "qid": "backend-api_design-005",
+              "question": "How would you version a public API without breaking existing clients?",
+              "similarity": 0.26
+            },
+            {
+              "qid": "backend-api_design-007",
+              "question": "How would you implement rate limiting for an API running on many servers?",
+              "similarity": 0.2126
+            }
+          ]
+        },
+        {
+          "requirement": "Write automated tests and take part in code reviews",
+          "matched": [],
+          "near_misses": [
+            {
+              "qid": "backend-python-010",
+              "question": "How do type hints help in a large Python codebase if they are not enforced at runtime?",
+              "similarity": 0.2526
+            },
+            {
+              "qid": "backend-api_design-010",
+              "question": "What should a good API error response contain?",
+              "similarity": 0.1076
+            },
+            {
+              "qid": "backend-api_design-009",
+              "question": "How would you handle a long-running operation, such as generating a large report, in an HTTP API?",
+              "similarity": 0.1063
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "req_id": "REQ-1002",
+      "title": "API Platform Developer",
+      "role": "backend",
+      "requirements": [
+        {
+          "requirement": "Own shared API services used by several product teams",
+          "matched": [
+            {
+              "qid": "backend-api_design-005",
+              "question": "How would you version a public API without breaking existing clients?",
+              "similarity": 0.3847
+            },
+            {
+              "qid": "backend-api_design-007",
+              "question": "How would you implement rate limiting for an API running on many servers?",
+              "similarity": 0.3186
+            }
+          ],
+          "near_misses": [
+            {
+              "qid": "backend-api_design-009",
+              "question": "How would you handle a long-running operation, such as generating a large report, in an HTTP API?",
+              "similarity": 0.1947
+            }
+          ]
+        },
+        {
+          "requirement": "Handle concurrency, rate limiting and safe retries",
+          "matched": [
+            {
+              "qid": "backend-api_design-007",
+              "question": "How would you implement rate limiting for an API running on many servers?",
+              "similarity": 0.571
+            },
+            {
+              "qid": "backend-api_design-003",
+              "question": "How do you make a payment-creating POST endpoint safe to retry?",
+              "similarity": 0.4433
+            },
+            {
+              "qid": "backend-python-001",
+              "question": "What is the Global Interpreter Lock in CPython and how does it affect concurrency?",
+              "similarity": 0.3803
+            },
+            {
+              "qid": "backend-python-005",
+              "question": "How does asyncio work, and when is it a better choice than threads?",
+              "similarity": 0.3255
+            },
+            {
+              "qid": "backend-api_design-009",
+              "question": "How would you handle a long-running operation, such as generating a large report, in an HTTP API?",
+              "similarity": 0.3238
+            }
+          ],
+          "near_misses": []
+        },
+        {
+          "requirement": "Improve service reliability, latency and on-call tooling",
+          "matched": [],
+          "near_misses": [
+            {
+              "qid": "backend-api_design-009",
+              "question": "How would you handle a long-running operation, such as generating a large report, in an HTTP API?",
+              "similarity": 0.2747
+            },
+            {
+              "qid": "backend-api_design-010",
+              "question": "What should a good API error response contain?",
+              "similarity": 0.2557
+            },
+            {
+              "qid": "backend-api_design-007",
+              "question": "How would you implement rate limiting for an API running on many servers?",
+              "similarity": 0.2541
+            }
+          ]
+        },
+        {
+          "requirement": "Mentor junior developers through reviews and pairing",
+          "matched": [],
+          "near_misses": [
+            {
+              "qid": "backend-python-010",
+              "question": "How do type hints help in a large Python codebase if they are not enforced at runtime?",
+              "similarity": 0.104
+            },
+            {
+              "qid": "backend-api_design-005",
+              "question": "How would you version a public API without breaking existing clients?",
+              "similarity": 0.0922
+            },
+            {
+              "qid": "backend-api_design-010",
+              "question": "What should a good API error response contain?",
+              "similarity": 0.0506
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "req_id": "REQ-1003",
+      "title": "Data Engineer",
+      "role": "data",
+      "requirements": [
+        {
+          "requirement": "Build batch and streaming pipelines that load company and market data",
+          "matched": [
+            {
+              "qid": "data-pipelines-007",
+              "question": "How do you handle late-arriving data in an event pipeline?",
+              "similarity": 0.4768
+            },
+            {
+              "qid": "data-pipelines-002",
+              "question": "Why should data pipeline jobs be idempotent, and how do you make them so?",
+              "similarity": 0.4744
+            },
+            {
+              "qid": "data-pipelines-004",
+              "question": "What is the difference between batch and stream processing?",
+              "similarity": 0.4388
+            },
+            {
+              "qid": "data-pipelines-009",
+              "question": "What does an orchestrator like Airflow do in a data platform?",
+              "similarity": 0.4251
+            },
+            {
+              "qid": "data-pipelines-005",
+              "question": "How would you check data quality in a pipeline?",
+              "similarity": 0.4197
+            }
+          ],
+          "near_misses": []
+        },
+        {
+          "requirement": "Write and tune SQL for reporting and analytics",
+          "matched": [
+            {
+              "qid": "data-sql-009",
+              "question": "How would you diagnose and fix a slow SQL query?",
+              "similarity": 0.3935
+            }
+          ],
+          "near_misses": [
+            {
+              "qid": "data-pipelines-006",
+              "question": "What is the difference between a star schema and a snowflake schema?",
+              "similarity": 0.2647
+            },
+            {
+              "qid": "data-pipelines-005",
+              "question": "How would you check data quality in a pipeline?",
+              "similarity": 0.2595
+            }
+          ]
+        },
+        {
+          "requirement": "Design data models and keep data quality checks running",
+          "matched": [
+            {
+              "qid": "data-pipelines-005",
+              "question": "How would you check data quality in a pipeline?",
+              "similarity": 0.6416
+            },
+            {
+              "qid": "data-pipelines-002",
+              "question": "Why should data pipeline jobs be idempotent, and how do you make them so?",
+              "similarity": 0.3211
+            }
+          ],
+          "near_misses": [
+            {
+              "qid": "data-pipelines-007",
+              "question": "How do you handle late-arriving data in an event pipeline?",
+              "similarity": 0.2732
+            }
+          ]
+        },
+        {
+          "requirement": "Work with analysts to turn business questions into datasets",
+          "matched": [],
+          "near_misses": [
+            {
+              "qid": "data-sql-009",
+              "question": "How would you diagnose and fix a slow SQL query?",
+              "similarity": 0.1879
+            },
+            {
+              "qid": "data-pipelines-009",
+              "question": "What does an orchestrator like Airflow do in a data platform?",
+              "similarity": 0.1759
+            },
+            {
+              "qid": "data-pipelines-005",
+              "question": "How would you check data quality in a pipeline?",
+              "similarity": 0.1672
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "req_id": "REQ-1004",
+      "title": "Data Science Analyst",
+      "role": "ml",
+      "requirements": [
+        {
+          "requirement": "Collect, clean and analyse business data",
+          "matched": [],
+          "near_misses": [
+            {
+              "qid": "ml-deep_learning-008",
+              "question": "What is retrieval-augmented generation and why use it with large language models?",
+              "similarity": 0.1364
+            },
+            {
+              "qid": "ml-fundamentals-005",
+              "question": "How do you handle a heavily imbalanced classification dataset?",
+              "similarity": 0.1333
+            },
+            {
+              "qid": "ml-deep_learning-005",
+              "question": "What is transfer learning and when is fine-tuning useful?",
+              "similarity": 0.128
+            }
+          ]
+        },
+        {
+          "requirement": "Build models for problems such as anomaly detection and forecasting",
+          "matched": [
+            {
+              "qid": "ml-fundamentals-010",
+              "question": "How would you monitor a machine learning model after deployment?",
+              "similarity": 0.3899
+            }
+          ],
+          "near_misses": [
+            {
+              "qid": "ml-fundamentals-006",
+              "question": "What is data leakage and how do you prevent it?",
+              "similarity": 0.2805
+            },
+            {
+              "qid": "ml-fundamentals-002",
+              "question": "How do you detect and reduce overfitting?",
+              "similarity": 0.1906
+            }
+          ]
+        },
+        {
+          "requirement": "Evaluate models with the right metrics and explain the results",
+          "matched": [
+            {
+              "qid": "ml-fundamentals-010",
+              "question": "How would you monitor a machine learning model after deployment?",
+              "similarity": 0.302
+            }
+          ],
+          "near_misses": [
+            {
+              "qid": "ml-fundamentals-002",
+              "question": "How do you detect and reduce overfitting?",
+              "similarity": 0.2082
+            },
+            {
+              "qid": "ml-deep_learning-005",
+              "question": "What is transfer learning and when is fine-tuning useful?",
+              "similarity": 0.1833
+            }
+          ]
+        },
+        {
+          "requirement": "Work with delivery teams to take proofs of concept to production",
+          "matched": [],
+          "near_misses": [
+            {
+              "qid": "ml-fundamentals-010",
+              "question": "How would you monitor a machine learning model after deployment?",
+              "similarity": 0.2678
+            },
+            {
+              "qid": "ml-fundamentals-006",
+              "question": "What is data leakage and how do you prevent it?",
+              "similarity": 0.167
+            },
+            {
+              "qid": "ml-deep_learning-005",
+              "question": "What is transfer learning and when is fine-tuning useful?",
+              "similarity": 0.1163
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "req_id": "REQ-1005",
+      "title": "Machine Learning Engineer",
+      "role": "ml",
+      "requirements": [
+        {
+          "requirement": "Train, evaluate and deploy machine learning models",
+          "matched": [
+            {
+              "qid": "ml-fundamentals-010",
+              "question": "How would you monitor a machine learning model after deployment?",
+              "similarity": 0.6081
+            },
+            {
+              "qid": "ml-deep_learning-005",
+              "question": "What is transfer learning and when is fine-tuning useful?",
+              "similarity": 0.4054
+            },
+            {
+              "qid": "ml-fundamentals-002",
+              "question": "How do you detect and reduce overfitting?",
+              "similarity": 0.3597
+            }
+          ],
+          "near_misses": []
+        },
+        {
+          "requirement": "Build feature pipelines and monitor models in production",
+          "matched": [
+            {
+              "qid": "ml-fundamentals-010",
+              "question": "How would you monitor a machine learning model after deployment?",
+              "similarity": 0.5415
+            }
+          ],
+          "near_misses": [
+            {
+              "qid": "ml-fundamentals-009",
+              "question": "Why do you scale features, and which models need it?",
+              "similarity": 0.2312
+            },
+            {
+              "qid": "ml-deep_learning-005",
+              "question": "What is transfer learning and when is fine-tuning useful?",
+              "similarity": 0.1988
+            }
+          ]
+        },
+        {
+          "requirement": "Choose between classical ML and deep learning for each problem",
+          "matched": [
+            {
+              "qid": "ml-deep_learning-007",
+              "question": "Why are convolutional neural networks effective for images?",
+              "similarity": 0.3585
+            },
+            {
+              "qid": "ml-deep_learning-009",
+              "question": "What is the difference between SGD with momentum and Adam?",
+              "similarity": 0.307
+            }
+          ],
+          "near_misses": [
+            {
+              "qid": "ml-fundamentals-003",
+              "question": "What is the difference between L1 and L2 regularization?",
+              "similarity": 0.2796
+            }
+          ]
+        },
+        {
+          "requirement": "Document experiments so results can be reproduced",
+          "matched": [
+            {
+              "qid": "ml-deep_learning-008",
+              "question": "What is retrieval-augmented generation and why use it with large language models?",
+              "similarity": 0.357
+            }
+          ],
+          "near_misses": [
+            {
+              "qid": "ml-deep_learning-010",
+              "question": "What are embeddings and how are they used?",
+              "similarity": 0.1944
+            },
+            {
+              "qid": "ml-fundamentals-006",
+              "question": "What is data leakage and how do you prevent it?",
+              "similarity": 0.162
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

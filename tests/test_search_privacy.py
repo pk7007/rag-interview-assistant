@@ -1,43 +1,39 @@
-"""Panel search must remove private terms before any retrieval path runs."""
+"""Panel free-text search (Compare, POST /search/candidates) masks before any retrieval and is
+rate limited per panelist. Query masking itself is covered in tests/test_discovery.py."""
 
 from unittest.mock import Mock
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app import api_panel, search_limit
+from app import search_limit
 from app.api import app
+from app.deps import get_reranker
 from app.errors import MaskingError, SearchLimitError
 from app.masking import Masker
-from tests.test_answer_search import index, search_client  # noqa: F401
-from tests.test_api import client, panel  # noqa: F401
+from app.retrieval.hybrid import FakeReranker
+from app.retrieval.store import VectorStore
+from tests.test_api import client, cv_dir, panel  # noqa: F401  (pytest fixtures)
+
+URL = "/search/candidates"
+REQ = {"req_id": "REQ-0001", "q": "Kafka"}
 
 
-def test_query_is_masked_before_retrieval(
-    search_client: TestClient,  # noqa: F811
-    panel: dict[str, str],  # noqa: F811
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    search = Mock(return_value=[])
-    monkeypatch.setattr(api_panel, "search_answers", search)
-    for query in ("Kafka dummy@example.com", "dummy@example.com"):
-        response = search_client.post("/search/answers", json={"q": query}, headers=panel)
-        assert response.status_code == 200 and response.json() == []
-    search.assert_called_once()
-    assert search.call_args.args[2] == "Kafka"
+@pytest.fixture
+def signed(client: TestClient, panel: dict[str, str]) -> TestClient:  # noqa: F811
+    app.dependency_overrides[get_reranker] = FakeReranker
+    client.headers.update(panel)
+    return client
 
 
 def test_masking_failure_skips_retrieval(
-    search_client: TestClient,  # noqa: F811
-    panel: dict[str, str],  # noqa: F811
-    monkeypatch: pytest.MonkeyPatch,
+    signed: TestClient, fake_store: VectorStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    search = Mock(return_value=[])
-    monkeypatch.setattr(api_panel, "search_answers", search)
+    embed = Mock()
+    monkeypatch.setattr(fake_store.embedder, "embed", embed)
     monkeypatch.setattr(Masker, "mask", Mock(side_effect=MaskingError("offline")))
-    response = search_client.post("/search/answers", json={"q": "Kafka"}, headers=panel)
-    assert response.status_code == 503
-    search.assert_not_called()
+    assert signed.post(URL, json=REQ).status_code == 503
+    embed.assert_not_called()
 
 
 def test_search_limit_is_per_panelist_and_expires(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -51,12 +47,12 @@ def test_search_limit_is_per_panelist_and_expires(monkeypatch: pytest.MonkeyPatc
     budget.consume(1)
 
 
-def test_search_budget_returns_429(
-    search_client: TestClient,  # noqa: F811
-    panel: dict[str, str],  # noqa: F811
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(app.state, "search_budget", search_limit.SearchBudget(limit=1))
-    for status in (200, 429):
-        response = search_client.post("/search/answers", json={"q": "Kafka"}, headers=panel)
-        assert response.status_code == status
+def test_search_budget_returns_429(signed: TestClient) -> None:
+    # Swapped by hand: monkeypatch's undo deletes attributes on Starlette's State object.
+    original = app.state.search_budget
+    app.state.search_budget = search_limit.SearchBudget(limit=1)
+    try:
+        for status in (200, 429):
+            assert signed.post(URL, json=REQ).status_code == status
+    finally:
+        app.state.search_budget = original

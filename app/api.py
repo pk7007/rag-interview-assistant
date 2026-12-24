@@ -19,6 +19,7 @@ from sqlalchemy.engine import Engine
 from sqlmodel import Session
 
 from app.api_candidate import router as candidate_router
+from app.api_candidates import router as candidates_router
 from app.api_discovery import router as discovery_router
 from app.api_jobs import router as jobs_router
 from app.api_panel import auth_router
@@ -237,6 +238,7 @@ def create_app() -> FastAPI:
     app.include_router(panel_router)  # /sessions (list), /report, /human-scores: signed in
     app.include_router(review_router)  # review history and score retry: signed in
     app.include_router(shortlist_router)
+    app.include_router(candidates_router)  # /candidates: one position, sorted by JD performance
     app.include_router(discovery_router)
 
     return app

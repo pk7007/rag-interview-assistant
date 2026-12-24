@@ -3,7 +3,7 @@
 PY ?= .venv/Scripts/python
 LINT_PATHS = app tests scripts tasks.py
 
-.PHONY: install ingest run test test-all lint eval eval-scoring-run eval-scoring panelist purge ui-install ui-dev ui-test ui-build ui-check
+.PHONY: install ingest run test test-all lint eval eval-scoring-run eval-scoring jd-requirements panelist purge ui-install ui-dev ui-test ui-build ui-check
 
 install:
 	python -m venv .venv
@@ -38,6 +38,10 @@ eval-scoring-run:
 
 eval-scoring:
 	$(PY) scripts/eval_scoring.py
+
+# Which bank questions test each job-description bullet (for the panel's candidate list).
+jd-requirements:
+	$(PY) scripts/jd_requirements.py
 
 # Panel accounts, e.g. make panelist ARGS='add panel.asha "Asha (dummy)"'
 # or make panelist ARGS='assign panel.asha REQ-1001' (a panelist sees only assigned positions)

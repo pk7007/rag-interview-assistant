@@ -3,7 +3,6 @@ signed-in route. FakeEmbedder, FakeReranker and FakeLLMClient only."""
 
 from __future__ import annotations
 
-from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import patch
 
@@ -11,8 +10,6 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
-from app.api import app
-from app.deps import get_answer_index, get_reranker
 from app.interview.answer_search import search_answers
 from app.interview.models import CandidateProfile, Turn
 from app.interview.service import InterviewService
@@ -131,59 +128,14 @@ def test_blank_query_or_no_answers_finds_nothing(db: Session, index: VectorStore
     assert search_answers(db, index, "kafka", None) == []
 
 
-@pytest.fixture
-def search_client(client: TestClient, index: VectorStore) -> Iterator[TestClient]:  # noqa: F811
-    app.dependency_overrides[get_answer_index] = lambda: index
-    app.dependency_overrides[get_reranker] = FakeReranker
-    yield client
-
-
-def test_search_route_needs_a_sign_in(search_client: TestClient) -> None:
-    assert search_client.post("/search/answers", json={"q": "kafka"}).status_code == 401
-
-
-def test_search_route_returns_relevant_answers(
-    search_client: TestClient,
+def test_the_old_answer_search_route_is_gone(
+    client: TestClient,  # noqa: F811
     panel: dict[str, str],  # noqa: F811
 ) -> None:
-    sid = search_client.post(
-        "/sessions",
-        data={
-            "application": (
-                '{"req_id": "REQ-0002", "candidate": {"first_name": "Dummyfirst", '
-                '"last_name": "Dummylast", "email": "dummy@example.com", '
-                '"phone": "+91 90000 00000", "experience": "1-3 years", "message": "x"}}'
-            )
-        },
-        files={"cv": ("cv.pdf", b"%PDF-1.4\n%%EOF\n", "application/pdf")},
-    ).json()["session_id"]
-    qid = search_client.get(f"/sessions/{sid}/next").json()["question"]["qid"]
-    search_client.post(f"/sessions/{sid}/answers", json={"qid": qid, "answer": JOINS})
-
-    r = search_client.post("/search/answers", json={"q": "left join null"}, headers=panel)
-    assert r.status_code == 200, r.text
-    assert r.headers["cache-control"] == "no-store"
-    hits = r.json()
-    assert hits[0]["session_id"] == sid and hits[0]["candidate_name"] == "Dummyfirst Dummylast"
-    assert set(hits[0]) >= {"question_score", "scoring", "needs_human_review", "snippet"}
-
-
-@pytest.mark.parametrize(
-    "params",
-    [
-        {"q": ""},
-        {"q": "   "},
-        {"q": "x" * 201},
-        {"q": "kafka", "role": "chef"},
-        {"q": "kafka", "sort": "score"},
-    ],
-)
-def test_search_route_rejects_bad_input(
-    search_client: TestClient,
-    panel: dict[str, str],  # noqa: F811
-    params: dict[str, str],
-) -> None:
-    assert search_client.post("/search/answers", json=params, headers=panel).status_code == 422
+    # Replaced on 2026-12-24 by GET /candidates (sorted by JD performance); the module stays
+    # for scripts/eval_answer_search.py.
+    r = client.post("/search/answers", json={"q": "kafka"}, headers=panel)
+    assert r.status_code in (404, 405)
 
 
 def test_does_not_need_review_leaves_out_answers_still_being_scored(
