@@ -1,10 +1,10 @@
 import type { ComponentType } from 'react'
-import { Outlet, useParams, type RouteObject } from 'react-router'
+import { Navigate, Outlet, useParams, type RouteObject } from 'react-router'
 import { ApplicationProvider } from '@/candidate/application'
 import { CandidateFormPage } from '@/pages/CandidateFormPage'
 import { InterviewPage } from '@/pages/InterviewPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
-import { PanelSearchPage } from '@/pages/PanelSearchPage'
+import { PanelCandidatesPage } from '@/pages/PanelCandidatesPage'
 import { DiscoveryPage } from '@/pages/DiscoveryPage'
 import { PanelSessionsPage } from '@/pages/PanelSessionsPage'
 import { PositionDetailsPage } from '@/pages/PositionDetailsPage'
@@ -68,7 +68,9 @@ export const routes: RouteObject[] = [
         ),
         children: [
           { index: true, element: <PanelSessionsPage /> },
-          { path: 'search', element: <PanelSearchPage /> },
+          { path: 'candidates', element: <PanelCandidatesPage /> },
+          // The old answer search (replaced 2026-12-24): bookmarks land on the candidate list.
+          { path: 'search', element: <Navigate to="/panel/candidates" replace /> },
           { path: 'discover', element: <DiscoveryPage /> },
           { path: ':sessionId', element: <ReportRoute /> },
         ],

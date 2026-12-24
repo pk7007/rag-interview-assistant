@@ -64,8 +64,8 @@ function Sessions({ page }: { page: number }) {
           <Link to="/panel/discover" className="text-sm font-medium text-ink underline underline-offset-4">
             Compare applications
           </Link>
-          <Link to="/panel/search" className="text-sm font-medium text-ink underline underline-offset-4">
-            Search answers
+          <Link to="/panel/candidates" className="text-sm font-medium text-ink underline underline-offset-4">
+            Sort candidates
           </Link>
         </PanelUserBar>
       }

@@ -5,7 +5,7 @@ import { writeFileSync } from 'node:fs'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { it } from 'vitest'
-import { DUMMY_CANDIDATE, dummyCv, fakeBackend, jobsRoute, renderAt, renderInterview } from '@/test/helpers'
+import { DUMMY_CANDIDATE, DUMMY_JOBS, dummyCv, fakeBackend, jobsRoute, renderAt, renderInterview } from '@/test/helpers'
 
 const OUT = process.env.SNAPSHOT_DIR
 const CSS = process.env.SNAPSHOT_CSS ?? ''
@@ -36,6 +36,28 @@ const REPORT = {
   }],
 }
 
+const REQS = [
+  { requirement: 'Write and tune SQL for reporting and analytics', state: 'scored', question: Q.question, score: 3.5 },
+  { requirement: 'Work with analysts to turn business questions into datasets', state: 'not_tested', question: null, score: null },
+]
+const CANDIDATE_ROW = {
+  session_id: 'ed9db3115f2d', candidate_name: 'Dummyfirst Dummylast', experience: '1-3 years', status: 'completed',
+  created_at: '2026-12-09T10:00:00Z', num_questions: 2, questions_answered: 2, questions_scoring: 0,
+  questions_needing_review: 0, shortlisted: false, jd_score: 3.5, jd_scored: 1, jd_total: 2, jd_complete: true,
+  jd_note: null, requirements: REQS, panel_score: 3, panel_items: 2, panelists: 1, listed_after: false,
+}
+const CANDIDATES = {
+  req_id: 'REQ-1003', job_title: 'Data Engineer', requirements: REQS.map((r) => r.requirement),
+  sort: 'jd_performance', direction: 'desc', total: 2, page: 1, page_size: 25, sorted_count: 1,
+  rows: [
+    CANDIDATE_ROW,
+    { ...CANDIDATE_ROW, session_id: 'a1b2c3', candidate_name: 'Dummysecond Dummylast', jd_score: null, jd_scored: 0,
+      jd_complete: false, jd_note: '1 needs human review', questions_needing_review: 1, panel_score: null,
+      panel_items: 0, panelists: 0, listed_after: true,
+      requirements: [{ ...REQS[0], state: 'flagged', score: null }, REQS[1]] },
+  ],
+}
+
 it('writes HTML snapshots of every screen', async () => {
   fakeBackend((call) => {
     const jobs = jobsRoute(call)
@@ -45,7 +67,8 @@ it('writes HTML snapshots of every screen', async () => {
     if (call.url === '/api/sessions/s1/next') return { body: { done: false, question: Q } }
     if (call.url === '/api/sessions' && call.method === 'GET') return { body: [{ session_id: 'ed9db3115f2d', role: 'data', status: 'completed', created_at: '2026-12-09T10:00:00Z', num_questions: 2, questions_answered: 1, questions_scoring: 0, questions_needing_review: 1 }] }
     if (call.url.endsWith('/report')) return { body: REPORT }
-    if (call.url === '/api/search/answers') return { body: [{ session_id: 'ed9db3115f2d', candidate_name: 'Dummyfirst Dummylast', job_title: 'Data Engineer', role: 'data', position: 1, question: Q.question, topic: 'sql', snippet: 'I am <PERSON_1>. A window function keeps every row.', question_score: 3.5, scoring: false, needs_human_review: true }] }
+    if (call.url === '/api/discovery/jobs') return { body: DUMMY_JOBS }
+    if (call.url.startsWith('/api/candidates?')) return { body: CANDIDATES }
     return { status: 404, body: { error: 'x', message: 'x' } }
   })
   // Candidate portal: list -> details -> form -> prepare, in one render (the form lives in memory)
@@ -86,12 +109,10 @@ it('writes HTML snapshots of every screen', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
   await screen.findByText(/Human panel decides/)
   save('report'); view.unmount()
-  view = renderAt('/panel/search')
+  view = renderAt('/panel/candidates')
   await userEvent.type(screen.getByLabelText('Username'), 'panel.asha')
   await userEvent.type(screen.getByLabelText('Password'), 'dummy-password-123')
   await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-  await userEvent.type(await screen.findByLabelText("Search candidates' answers"), 'window function')
-  await userEvent.click(screen.getByRole('button', { name: 'Search' }))
-  await screen.findByText('1 answer found')
-  save('panel-search'); view.unmount()
+  await screen.findByText('2 candidates · page 1 of 1')
+  save('panel-candidates'); view.unmount()
 })

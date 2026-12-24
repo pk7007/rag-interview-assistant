@@ -186,18 +186,51 @@ export interface LoginOut {
 }
 
 /** One answer found by the panel's answer search (ordered by relevance, never by AI score). */
-export interface AnswerHit {
+/** GET /candidates: one position's candidates, sortable by performance on its job description. */
+export type CandidateSort = 'jd_performance' | 'panel_score' | 'applied' | 'name' | 'needs_review'
+export type SortDirection = 'asc' | 'desc'
+
+export interface RequirementResult {
+  requirement: string // one bullet of the job description
+  state: 'scored' | 'pending' | 'flagged' | 'not_tested'
+  question: string | null // the asked question used for this requirement
+  score: number | null // its accepted AI question score, only when scored
+}
+
+export interface CandidateRow {
   session_id: string
-  candidate_name: string | null
-  job_title: string | null
-  role: Role
-  position: number
-  question: string
-  topic: string
-  snippet: string // start of the masked answer
-  question_score: number | null
-  scoring: boolean
-  needs_human_review: boolean
+  candidate_name: string
+  experience: string
+  status: SessionStatus
+  created_at: string
+  num_questions: number
+  questions_answered: number
+  questions_scoring: number
+  questions_needing_review: number
+  shortlisted: boolean // the signed-in panelist's own mark
+  jd_score: number | null
+  jd_scored: number
+  jd_total: number
+  jd_complete: boolean
+  jd_note: string | null // why JD performance is incomplete
+  requirements: RequirementResult[]
+  panel_score: number | null // mean of every panelist's 0-5 scores
+  panel_items: number
+  panelists: number
+  listed_after: boolean // outside the sorted group for the chosen sort
+}
+
+export interface CandidatePage {
+  req_id: string
+  job_title: string
+  requirements: string[]
+  sort: CandidateSort
+  direction: SortDirection
+  total: number
+  page: number
+  page_size: number
+  sorted_count: number
+  rows: CandidateRow[]
 }
 
 export interface ApplicationEvidence {

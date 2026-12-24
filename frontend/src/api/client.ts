@@ -3,9 +3,10 @@
 // {error, message} shape, so screens can show one consistent message.
 
 import type {
-  AnswerHit,
   AnswerOut,
   CandidateIn,
+  CandidatePage,
+  CandidateSort,
   DiscoveryResults,
   HumanScoresOut,
   Job,
@@ -16,6 +17,7 @@ import type {
   StartOut,
   SessionReport,
   SessionSummary,
+  SortDirection,
 } from './types'
 
 export class ApiError extends Error {
@@ -189,26 +191,24 @@ export function listSessions(token: string, offset = 0): Promise<SessionSummary[
   return request(offset ? `/sessions?offset=${offset}` : '/sessions', { token })
 }
 
-export interface AnswerSearch {
-  q: string
-  role?: string
-  reqId?: string
-  needsReview?: boolean
+export interface CandidateQuery {
+  reqId: string
+  sort: CandidateSort
+  direction: SortDirection
+  page: number
+  needsReview: boolean
 }
 
-/** The panel's answer search: hybrid search + rerank over masked answers, by relevance.
- *  POST, not a query string, so what the panelist types stays out of server access logs. */
-export function searchAnswers(token: string, search: AnswerSearch): Promise<AnswerHit[]> {
-  return request('/search/answers', {
-    method: 'POST',
-    token,
-    body: {
-      q: search.q,
-      role: search.role ?? null,
-      req_id: search.reqId ?? null,
-      needs_review: search.needsReview ?? null,
-    },
+/** One position's candidates in the chosen order. No free text is sent, so a GET is fine. */
+export function listCandidates(token: string, query: CandidateQuery): Promise<CandidatePage> {
+  const params = new URLSearchParams({
+    req_id: query.reqId,
+    sort: query.sort,
+    direction: query.direction,
+    page: String(query.page),
   })
+  if (query.needsReview) params.set('needs_review', 'true')
+  return request(`/candidates?${params.toString()}`, { token })
 }
 
 export function getReport(sessionId: string, token: string): Promise<SessionReport> {
