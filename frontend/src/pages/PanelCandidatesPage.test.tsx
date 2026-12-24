@@ -94,7 +94,7 @@ describe('Panel candidate list', () => {
     await userEvent.click(within(after).getByText('Requirement breakdown'))
     expect(after).toHaveTextContent('Write and tune SQL · needs human review, not counted')
     expect(after).toHaveTextContent('Matched question: How do NULLs behave?')
-    expect(after).toHaveTextContent('Work with analysts · not tested by any question asked')
+    expect(after).toHaveTextContent('Work with analysts · not tested by a question of its own')
   })
 
   it('sends the chosen sort, order and review filter, and resets the order for a new sort', async () => {
@@ -116,10 +116,15 @@ describe('Panel candidate list', () => {
     const calls = backend()
     renderAt('/panel/candidates')
     await signIn()
-    const button = (await screen.findAllByRole('button', { name: 'Add to my shortlist' }))[0]!
+    const button = await screen.findByRole('button', { name: 'Shortlist Dummy One' })
     expect(button).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.queryByText('On your shortlist')).not.toBeInTheDocument()
     await userEvent.click(button)
-    expect(await screen.findByRole('button', { name: 'On my shortlist' })).toHaveAttribute('aria-pressed', 'true')
+    expect(await screen.findByText('On your shortlist')).toBeInTheDocument()
+    // The same button keeps its name and focus; only the pressed state changes.
+    expect(button).toHaveAttribute('aria-pressed', 'true')
+    expect(button).toHaveAccessibleName('Shortlist Dummy One')
+    expect(button).toHaveFocus()
     const put = calls.find((c) => c.url === '/api/shortlist/s1')
     expect(put?.method).toBe('PUT')
     expect(put?.body).toEqual({ selected: true })
@@ -130,9 +135,66 @@ describe('Panel candidate list', () => {
     renderAt('/panel/candidates')
     await signIn()
     const sorted = await screen.findByRole('list', { name: 'Candidates in sorted order' })
+    const after = screen.getByRole('list', { name: 'JD performance incomplete' })
     const top = within(sorted).getAllByRole('listitem')[0]!
+    const last = within(after).getAllByRole('listitem')[0]!
+    expect(top.className).toBe(last.className) // the top row is styled exactly like any other
     expect(top.className).not.toMatch(/accepted|review|error/)
     expect(top).not.toHaveTextContent(/#1|\brank|\btop\b|recommend/i)
+  })
+
+  it('pages through candidates, keeps focus on the page and resets to page 1 for a new sort', async () => {
+    const calls = backend({ ...PAGE, total: 30 })
+    renderAt('/panel/candidates')
+    await signIn()
+    await screen.findByText('30 candidates · page 1 of 2')
+    const previous = screen.getByRole('button', { name: 'Previous page' })
+    expect(previous).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(previous) // inactive on page 1: nothing is asked for
+    expect(lastQuery(calls).get('page')).toBe('1')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    expect(lastQuery(calls).get('page')).toBe('2')
+    expect(screen.getByRole('status')).toHaveFocus()
+    await userEvent.selectOptions(screen.getByLabelText('Sort by'), 'applied')
+    expect(Object.fromEntries(lastQuery(calls))).toMatchObject({ sort: 'applied', page: '1' })
+  })
+
+  it('shows an error instead of stale rows when the list cannot be loaded', async () => {
+    fakeBackend((call) => {
+      const jobs = jobsRoute(call)
+      if (jobs) return jobs
+      if (call.url === '/api/panel/login') {
+        return { body: { token: TOKEN, expires_at: '2026-12-09T18:00:00Z', panelist: { username: 'panel.asha', display_name: 'Asha (dummy)' } } }
+      }
+      if (call.url === '/api/discovery/jobs') return { body: DUMMY_JOBS }
+      return { status: 503, body: { error: 'index_not_built', message: 'The question index is not ready.' } }
+    })
+    renderAt('/panel/candidates')
+    await signIn()
+    expect(await screen.findByText('The question index is not ready.')).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Candidates in sorted order' })).not.toBeInTheDocument()
+  })
+
+  it('offers a retry when positions fail to load, and says when none are assigned', async () => {
+    let attempts = 0
+    fakeBackend((call) => {
+      const jobs = jobsRoute(call)
+      if (jobs) return jobs
+      if (call.url === '/api/panel/login') {
+        return { body: { token: TOKEN, expires_at: '2026-12-09T18:00:00Z', panelist: { username: 'panel.asha', display_name: 'Asha (dummy)' } } }
+      }
+      if (call.url === '/api/discovery/jobs') {
+        attempts += 1
+        return attempts === 1 ? { status: 500, body: { error: 'internal_error', message: 'x' } } : { body: [] }
+      }
+      return { status: 404, body: { error: 'not_found', message: 'nope' } }
+    })
+    renderAt('/panel/candidates')
+    await signIn()
+    expect(await screen.findByText('Positions could not be loaded.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText(/No positions are assigned to you/)).toBeInTheDocument()
   })
 
   it('redirects the old answer search address here', async () => {

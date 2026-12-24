@@ -185,7 +185,6 @@ export interface LoginOut {
   panelist: PanelistOut
 }
 
-/** One answer found by the panel's answer search (ordered by relevance, never by AI score). */
 /** GET /candidates: one position's candidates, sortable by performance on its job description. */
 export type CandidateSort = 'jd_performance' | 'panel_score' | 'applied' | 'name' | 'needs_review'
 export type SortDirection = 'asc' | 'desc'

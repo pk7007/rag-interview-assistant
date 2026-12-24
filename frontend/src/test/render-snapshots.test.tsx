@@ -5,6 +5,7 @@ import { writeFileSync } from 'node:fs'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { it } from 'vitest'
+import type { CandidatePage, CandidateRow, RequirementResult } from '@/api/types'
 import { DUMMY_CANDIDATE, DUMMY_JOBS, dummyCv, fakeBackend, jobsRoute, renderAt, renderInterview } from '@/test/helpers'
 
 const OUT = process.env.SNAPSHOT_DIR
@@ -36,17 +37,20 @@ const REPORT = {
   }],
 }
 
-const REQS = [
-  { requirement: 'Write and tune SQL for reporting and analytics', state: 'scored', question: Q.question, score: 3.5 },
-  { requirement: 'Work with analysts to turn business questions into datasets', state: 'not_tested', question: null, score: null },
-]
-const CANDIDATE_ROW = {
+const REQ_SQL: RequirementResult = {
+  requirement: 'Write and tune SQL for reporting and analytics', state: 'scored', question: Q.question, score: 3.5,
+}
+const REQ_ANALYSTS: RequirementResult = {
+  requirement: 'Work with analysts to turn business questions into datasets', state: 'not_tested', question: null, score: null,
+}
+const REQS = [REQ_SQL, REQ_ANALYSTS]
+const CANDIDATE_ROW: CandidateRow = {
   session_id: 'ed9db3115f2d', candidate_name: 'Dummyfirst Dummylast', experience: '1-3 years', status: 'completed',
   created_at: '2026-12-09T10:00:00Z', num_questions: 2, questions_answered: 2, questions_scoring: 0,
   questions_needing_review: 0, shortlisted: false, jd_score: 3.5, jd_scored: 1, jd_total: 2, jd_complete: true,
   jd_note: null, requirements: REQS, panel_score: 3, panel_items: 2, panelists: 1, listed_after: false,
 }
-const CANDIDATES = {
+const CANDIDATES: CandidatePage = {
   req_id: 'REQ-1003', job_title: 'Data Engineer', requirements: REQS.map((r) => r.requirement),
   sort: 'jd_performance', direction: 'desc', total: 2, page: 1, page_size: 25, sorted_count: 1,
   rows: [
@@ -54,7 +58,7 @@ const CANDIDATES = {
     { ...CANDIDATE_ROW, session_id: 'a1b2c3', candidate_name: 'Dummysecond Dummylast', jd_score: null, jd_scored: 0,
       jd_complete: false, jd_note: '1 needs human review', questions_needing_review: 1, panel_score: null,
       panel_items: 0, panelists: 0, listed_after: true,
-      requirements: [{ ...REQS[0], state: 'flagged', score: null }, REQS[1]] },
+      requirements: [{ ...REQ_SQL, state: 'flagged', score: null }, REQ_ANALYSTS] },
   ],
 }
 
