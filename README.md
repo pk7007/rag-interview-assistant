@@ -112,7 +112,7 @@ Where each stage is checked:
 
 8. **Hybrid search with reranking; candidates sorted by the job description only with guards.**
    - BM25 (keywords) and vectors (meaning) are fused with Reciprocal Rank Fusion, then a cross-encoder (`ms-marco-MiniLM-L6-v2`) re-orders the top results. All plain Python, no new framework.
-   - Since 2026-12-24 the panel's candidate list can be sorted by the AI's suggested performance on each job-description requirement (this replaced the free-text answer search). Coverage is shown next to every score, flagged answers are never counted, and incomplete candidates are listed after with the reason, never hidden. The panel decides.
+   - Since 2026-12-24 the panel's candidate list can be sorted by the AI's suggested performance on each job-description requirement (this replaced the free-text answer search). Coverage is shown next to every score and comes first in the order (more requirements scored before a higher score on fewer), each answer counts for one requirement only, flagged answers are never counted, and incomplete candidates are listed after with the reason, never hidden. The panel decides.
    - Each requirement is matched to bank questions at a provisional similarity of 0.30; `make jd-requirements` writes every match to `results/jd_requirements.json` so people can check them.
 
 9. **Plain Python RAG, no framework.**

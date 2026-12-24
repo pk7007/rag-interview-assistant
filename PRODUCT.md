@@ -47,7 +47,7 @@ This is an internal, document-grade evaluation tool, not an "AI hiring" product.
 
 ## Product Principles
 1. **Evidence before verdict.** Every AI score sits next to the exact quote that supports it.
-2. **The human decides.** The UI never selects or rejects candidates. Since 2026-12-24 the panel may sort one position's candidates by the AI's suggested performance on the job description, but only with its guards: coverage is shown next to every score, flagged answers are never counted, incomplete candidates are listed after (never hidden), and there are no rank numbers, "top" badges or score colours.
+2. **The human decides.** The UI never selects or rejects candidates. Since 2026-12-24 the panel may sort one position's candidates by the AI's suggested performance on the job description, but only with its guards: coverage is shown next to every score and comes first in the order, flagged answers are never counted, incomplete candidates are listed after (never hidden), and there are no rank numbers, "top" badges or score colours.
 3. **Calm for the candidate, dense for the panel.**
 4. **Privacy by default.** Show placeholders such as `<PERSON_1>`, never personal data.
 
