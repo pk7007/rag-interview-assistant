@@ -5,7 +5,8 @@ For the next person working on this repo. The README covers what the project is 
 **Status:** prototype, dummy data only, single machine.
 - **Phases 1 and 2** (retrieval, interview flow, React app, candidate portal, panel sign-in) are done.
 - **Phase 3:** the scoring evaluation pipeline is built and run. Agreement with human scores is **not measured yet**, because no person has filled in the score sheet.
-- **Phase 4** includes background scoring and hybrid search. Bank retrieval and panel answer search have separate benchmarks. Run `python -m scripts.demo_preflight` to check the index, built UI, servers and Ollama inventory before presenting.
+- **Phase 4** includes background scoring and hybrid search. Bank retrieval and answer search have separate benchmarks.
+- **2026-12-24:** the panel's "Search answers" page was replaced by a candidate list sorted by JD performance (with guards; see the SPEC section of that name). Run `python -m scripts.demo_preflight` to check the index, built UI, servers and Ollama inventory before presenting.
 
 ## 1. Run it from zero
 
@@ -45,7 +46,8 @@ nothing. `python tasks.py panelist list` shows each account's positions.
 | Interview flow and storage | `app/interview/` | `tests/test_interview.py` |
 | Background scoring (one worker thread, re-queue at startup) | `app/interview/scoring_worker.py`, lifespan in `app/api.py` | `tests/test_background_scoring.py` |
 | Hybrid search: BM25, RRF, cross-encoder rerank | `app/retrieval/hybrid.py` | `tests/test_hybrid.py` |
-| Panel answer search (masked answers only) | `app/interview/answer_search.py`, `POST /search/answers` | `tests/test_answer_search.py` |
+| Candidate list sorted by JD performance | `app/interview/jd_match.py`, `app/interview/candidate_sort.py`, `GET /candidates`, `scripts/jd_requirements.py` | `tests/test_jd_match.py`, `tests/test_candidate_sort.py` |
+| Answer search over masked answers (evaluation only; route removed 2026-12-24) | `app/interview/answer_search.py`, `scripts/eval_answer_search.py` | `tests/test_answer_search.py` |
 | Candidate wait times | `scripts/measure_latency.py` (needs `make run`) | writes `results/latency.json` |
 | Candidate portal (jobs, form) | `app/jobs.py`, `app/api_jobs.py`, `data/jobs.json` | `tests/test_jobs.py`, `tests/test_api.py` |
 | Panel sign-in and scores | `app/auth.py`, `app/api_panel.py`, `app/interview/panel.py` | `tests/test_auth.py`, `tests/test_api.py` |
@@ -120,7 +122,11 @@ Re-running `eval-scoring-run` never overwrites or drops a row someone has scored
   - No acceptance threshold for scoring quality has been agreed.
 - **Recovery after an outage.** Open the full report to retry a failed score when all items are missing, a rubric snapshot exists and no panelist has scored the answer. Partial results require human review. Review history shows the last 50 scoring changes and retry requests. It does not log report views or CV downloads.
 - **Scoring runs on the CPU** on the development laptop; see `results/scoring_run.json` for measured times. It runs in one background thread, so the candidate does not wait, but adaptive difficulty lags by one question.
-- **Answer search has only synthetic labels.** Run `python -m scripts.eval_answer_search` for the tuning set and add `--holdout` for the separate validation set. The API masks queries and removes placeholders before retrieval. Each panelist gets 30 searches per rolling minute per app instance. Restarting resets this limit. Masking can miss names. Stale vectors remain on disk and are excluded from ranking.
+- **The JD-performance sort rests on a provisional match.** Each requirement is matched to bank questions at cosine similarity 0.30, set by reading the matches, not measured. Some matches are loose (for example "Handle concurrency, rate limiting and safe retries" -> the CPython GIL question). Check `results/jd_requirements.json` (`make jd-requirements`) after editing jobs or the bank.
+  - With 2 topics per role many requirements are "not tested", so most scores cover 1 or 2 of 4 requirements. Candidates answer different questions, so two scores can cover different requirements. Coverage is always shown; read every score with it.
+  - A flagged answer to a question that matches no requirement does not stop a candidate being sorted; the row still shows "answers to review".
+  - The sort runs in Python over one position's sessions on every request. Fine for a prototype; move it into SQL or cache it for hundreds of applications.
+- **Answer search has only synthetic labels** and is no longer served (its route was replaced by the candidate list); the module and `python -m scripts.eval_answer_search` (`--holdout`) remain for evaluation. Compare (`POST /search/candidates`) still masks free text and keeps the 30-searches-per-minute limit.
 - **Reranker gain is small:** 3 more queries right at rank 1, out of 60. Hybrid without the reranker is slightly worse than vector alone.
 - **Applying needs no sign-in.** Valid applications are limited per server process (`BEACON_APPLICATIONS_PER_MINUTE`, default 20), not per client, so a flood of valid-looking applications can still crowd out real ones; put a per-client limit on any reverse proxy.
 - **The candidate token lives in browser memory**, so reloading the interview tab ends access from that tab (answers already sent are kept). It expires 24 hours after applying, with no way to extend it. An Idempotency-Key replay issues a fresh token and replaces the old one. The digest and original application commit together. Retries preserve the original deadline and return 409 once it expires.
@@ -141,6 +147,6 @@ Re-running `eval-scoring-run` never overwrites or drops a row someone has scored
 2. **If agreement is low, look at the per-quality breakdown first.**
    - Off-topic answers should score 0. If they don't, tighten `app/prompts/score_system.txt`.
    - Re-run the scoring run and the evaluation after any prompt change, and compare the two `results/scoring.json` files.
-3. **Build a small golden set for answer search** (about 10 hand-labelled searches) so its cutoff can be measured, then add a per-panelist rate limit.
+3. **Label the JD requirement matches**: have a person mark each pair in `results/jd_requirements.json` as relevant or not, then choose the threshold on those labels instead of by reading.
 4. **Agree a retention period** and run `purge --older-than <days> --yes` on a schedule before any real data is ever considered. Real data also needs a privacy review first.
 5. **Grow the bank** past 2 topics per role, then extend the retrieval golden set and the answer set to match.

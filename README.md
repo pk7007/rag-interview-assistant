@@ -110,10 +110,10 @@ Where each stage is checked:
    - One worker thread scores queued answers in order (a second would only compete for the same CPU). Any error ends as "needs human review", never as a stuck answer; answers still queued when the server stops are queued again at startup.
    - Cost: adaptive difficulty uses the last *finished* score, so it lags by one question.
 
-8. **Hybrid search with reranking, shown but never ranked by score.**
+8. **Hybrid search with reranking; candidates sorted by the job description only with guards.**
    - BM25 (keywords) and vectors (meaning) are fused with Reciprocal Rank Fusion, then a cross-encoder (`ms-marco-MiniLM-L6-v2`) re-orders the top results. All plain Python, no new framework.
-   - The panel's answer search orders results by how well they match the search. The AI score is shown as a note; there is no sort-by-score, because the app never ranks candidates.
-   - Only masked answers are indexed. The search is sent in a POST body, so what a panelist types stays out of the server's access log.
+   - Since 2026-12-24 the panel's candidate list can be sorted by the AI's suggested performance on each job-description requirement (this replaced the free-text answer search). Coverage is shown next to every score, flagged answers are never counted, and incomplete candidates are listed after with the reason, never hidden. The panel decides.
+   - Each requirement is matched to bank questions at a provisional similarity of 0.30; `make jd-requirements` writes every match to `results/jd_requirements.json` so people can check them.
 
 9. **Plain Python RAG, no framework.**
    - ChromaDB is used directly, with embeddings computed by the app.
@@ -199,7 +199,7 @@ make ui-dev           # terminal 2: http://127.0.0.1:5173 (proxies /api to the A
 
   Then `/interview/<id>` asks one question at a time. The role and the number of questions come from the position. Candidate screens never show a score, a rubric or a flag.
 - **Application details** are stored for the panel only, in the `candidateprofile` table. They never reach the masker, the LLM, the embeddings or the logs, and a test checks that the scoring prompt never contains them.
-- **Answer search:** `/panel/search` searches every candidate's masked answers, with role, position and "needs review" filters. Results are in order of relevance to the search, never by AI score.
+- **Candidates:** `/panel/candidates` lists one assigned position's candidates. Sort by JD performance (AI suggested, with coverage), panel score, date applied, name or answers to review. Each row has a per-requirement breakdown showing the matched question, the panelist's own shortlist toggle and a report link. `/panel/search` redirects here.
 - **Panel:** `/panel` asks each panelist to sign in, then lists sessions. A report shows the masked answer with accepted evidence quotes highlighted, each rubric item's AI score and grounding verdict, a 0–5 input for **your own** score, and other panelists' scores read-only.
 - **Panel accounts:** there is no sign-up page. Create dummy accounts from the command line; the password is typed in hidden and must be at least 12 characters:
   ```bash
@@ -227,7 +227,7 @@ make ui-dev           # terminal 2: http://127.0.0.1:5173 (proxies /api to the A
 | `GET` | `/sessions/{id}/report` | **Panel.** The application form, per-item AI scores, quotes, flags, and the panel's own scores |
 | `GET` | `/sessions/{id}/cv` | **Panel.** Download the candidate's CV as an attachment (`nosniff`, `no-store`) |
 | `PUT` | `/sessions/{id}/human-scores` | **Panel.** Save or clear (`null`) the panel's 0–5 score for rubric items |
-| `POST` | `/search/answers` | **Panel.** Search masked answers. JSON body `{q, role?, req_id?, needs_review?}`; results by relevance, with the AI score as a note |
+| `GET` | `/candidates` | **Panel.** One assigned position's candidates (`req_id`, `sort` = `jd_performance` \| `panel_score` \| `applied` \| `name` \| `needs_review`, `direction`, `page`, `needs_review`), 25 per page. Incomplete candidates are listed after the sorted ones |
 | `POST` | `/panel/login` | Sign in with username and password; returns a token valid for 8 hours |
 | `POST` | `/panel/logout` | End this sign-in |
 | `GET` | `/panel/me` | Who is signed in |
@@ -252,7 +252,9 @@ app/
   provenance.py  git commit recorded in every results/*.json
   interview/     selector, SQLModel tables, InterviewService
   interview/scoring_worker.py  background scoring (one thread; errors end in human review)
-  interview/answer_search.py   panel answer search over masked answers
+  interview/jd_match.py        JD bullet -> bank questions (provisional similarity 0.30)
+  interview/candidate_sort.py  candidate list sorted by JD performance, with its guards
+  interview/answer_search.py   answer search over masked answers (evaluation only since 2026-12-24)
   interview/panel.py  session list, report, panel's human scores
   report.py      panel report
   api.py         FastAPI app (the only place errors become HTTP codes)

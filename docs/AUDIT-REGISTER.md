@@ -108,6 +108,18 @@ Security, FastAPI/Python and React reviewers read `cb574b1..817ea0e` (candidate 
 | D7 | Interview screen after a refused token | Fixed | A 401/403/404 shows the no-access screen (focused heading, link to positions) instead of "Try again"; `tokenFor` reads own keys only. `InterviewPage.test.tsx`. | Add the no-access screen to the render snapshots. |
 | D8 | Purge details | Fixed | The purge command previews deletions by default and now exits with code 1 after partial file or vector deletion. A regression test covers the exit status. | Monitor failure counts and retry incomplete purges. |
 
+## E · Candidate list sorted by JD performance (24 December)
+
+The user chose on 24 December to replace the free-text answer search with a candidate list sortable by the AI's suggested performance on the job description ("Add AI score with guards"). This changes the 11 December decision "show scores, don't rank" and PRODUCT.md principle 2.
+
+| ID | Topic | State | Evidence in this build | Next action or closure check |
+| --- | --- | --- | --- | --- |
+| E1 | Decision change: AI-suggested sort | Decided | `app/interview/candidate_sort.py` sorts only finished candidates with no pending or flagged matched requirement; flagged answers never count; the rest are listed after with the reason. `frontend/src/pages/PanelCandidatesPage.tsx` shows coverage and a fixed notice, with no rank numbers or score colours. `tests/test_candidate_sort.py`, `PanelCandidatesPage.test.tsx`. | Review with the panel whether the sort changes how people read candidates. |
+| E2 | Requirement matching threshold | Open | `app/interview/jd_match.py` uses cosine 0.30, set by reading `results/jd_requirements.json`; some matches are loose. | Label the pairs and choose the threshold on the labels. |
+| E3 | Coverage differs between candidates | Documented | Adaptive selection asks different questions, so JD scores can cover different requirements; with 2 topics per role most cover 1–2 of 4. Coverage is shown on every row. | Grow the bank so every requirement is testable. |
+| E4 | Unmatched flagged answers | Documented | A flagged answer to a question matching no requirement does not block sorting; the row shows its review count. | Decide whether any flagged answer should list the candidate after. |
+| E5 | Answer search route removed | Fixed | `POST /search/answers` removed from `app/api_panel.py`; `tests/test_answer_search.py` checks it is gone. Query masking and the search limit are tested on `POST /search/candidates` in `tests/test_search_privacy.py`. A15, A17, B16 and B24 now concern the evaluation-only module. | None. |
+
 ## Verification on 23 December
 
 - Independent review of commit 1532d46 and subsequent working-tree fixes passed 437 backend tests with 94% statement coverage and 102 frontend tests. Python lint and formatting, frontend type checking and production build passed. Eight React Fast Refresh warnings remain.

@@ -33,6 +33,7 @@ make eval: retrieval evaluation (writes results/retrieval.json)
 make eval-scoring-run: score data/eval/scoring_answers.json with Ollama via the live path; writes results/scoring_run.json and the blind data/eval/human_scores.csv (never overwrites a filled human_score)
 python scripts/measure_latency.py: with make run going, time apply / next question / submit over HTTP (dummy data); writes results/latency.json
 make eval-scoring: AI vs human agreement over rows people have scored only (writes results/scoring.json; reports no numbers when none are filled)
+make jd-requirements: which bank questions test each job-description bullet (writes results/jd_requirements.json, with near misses; the 0.30 threshold is provisional)
 make ui-install: npm ci in frontend/
 make ui-dev: Vite dev server on 127.0.0.1:5173, proxying /api to make run (run both side by side)
 make ui-test: Vitest; make ui-build: tsc --noEmit plus vite build
@@ -81,3 +82,4 @@ Update this after each phase.
 [x] Phase 3: Evaluate and hand over (2026-12-10: scoring run, blind human score sheet, agreement eval, docs/HANDOVER.md; agreement numbers wait for people to fill human_score; A-to-Z audit in 3 rounds with fixes and a fresh scoring run 2026-12-10; awaiting your review)
 [x] Phase 4: Speed and search (2026-12-11: background scoring, hybrid search + cross-encoder rerank measured on the bank, panel answer search by relevance with AI score as a note; reviewer fixes applied; awaiting your review)
 [x] Improvement plan P03-P07 (2026-12-23: candidate token, panel position assignments, application limit and CV-parsing switch, purge command; scoring run re-done; reviewer fixes applied; awaiting your review)
+[x] Sort candidates by JD performance (2026-12-24: replaces "Search answers"; GET /candidates and /panel/candidates, per-requirement AI scores with coverage, flagged never counted, incomplete listed after; changes the 2026-12-11 "show scores, don't rank" decision by your choice; awaiting your review)
