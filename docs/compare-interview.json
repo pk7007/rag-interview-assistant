@@ -1,0 +1,317 @@
+[
+  {
+    "name": "Hireflix",
+    "category": "Employer video interviews",
+    "feature": "Offers position creation and candidate invitations through AI assistants.",
+    "url": "https://docs.hireflix.com/ai/overview",
+    "decision": "Defer chat control. Beacon first needs invitation permissions and a log of who sent each invitation."
+  },
+  {
+    "name": "Spark Hire",
+    "category": "Employer video interviews",
+    "feature": "Offers AI-assisted video screening and prioritization.",
+    "url": "https://www.sparkhire.com/pricing/",
+    "decision": "Defer automated prioritization. Beacon orders answers by relevance and leaves candidate decisions to people."
+  },
+  {
+    "name": "HireVue",
+    "category": "Employer video interviews",
+    "feature": "Generates searchable interview transcripts and highlights job-related moments.",
+    "url": "https://www.hirevue.com/solutions/video-interviewing",
+    "decision": "Adopt links from search results to the exact supporting passage in Beacon’s masked text."
+  },
+  {
+    "name": "myInterview",
+    "category": "Employer video interviews",
+    "feature": "Allows interview review and shortlisting inside Workable.",
+    "url": "https://workable.myinterview.com/",
+    "decision": "Defer ATS integration until Beacon can limit report access by position."
+  },
+  {
+    "name": "VidCruiter",
+    "category": "Employer video interviews",
+    "feature": "Runs structured live two-way video interviews.",
+    "url": "https://vidcruiter.com/video-interviewing/live/",
+    "decision": "Adopt a shared question guide for Beacon reviewers. Defer live media infrastructure."
+  },
+  {
+    "name": "interviewstream",
+    "category": "Employer video interviews",
+    "feature": "Supports both on-demand and live interviews.",
+    "url": "https://interviewstream.com/",
+    "decision": "Defer live rounds. Beacon’s asynchronous submissions already serve the initial screen."
+  },
+  {
+    "name": "Jobma",
+    "category": "Employer video interviews",
+    "feature": "Combines live panel interviews with scheduling, notes and transcripts.",
+    "url": "https://www.jobma.com/live-video-interviewing",
+    "decision": "Adopt per-reviewer notes next to Beacon’s manual scores to document disagreements."
+  },
+  {
+    "name": "Talview",
+    "category": "Employer video interviews",
+    "feature": "HCL used its asynchronous video interviews for initial screening.",
+    "url": "https://www.talview.com/resources/case-studies/ai-video-interviewing-with-hcl",
+    "decision": "Defer storing video. Beacon already collects asynchronous answers with a smaller personal-data footprint."
+  },
+  {
+    "name": "Recright",
+    "category": "Employer video interviews",
+    "feature": "Jula used video responses early in its selection process.",
+    "url": "https://get.recright.com/customers/jula",
+    "decision": "Defer video-based impressions. Beacon needs evidence about technical criteria."
+  },
+  {
+    "name": "Shine Interview",
+    "category": "Employer video interviews",
+    "feature": "Provides preparation resources for people taking video interviews.",
+    "url": "https://www.shineinterview.com/candidates/",
+    "decision": "Adopt a walkthrough of submission and recovery alongside Beacon’s existing preparation topics."
+  },
+  {
+    "name": "Hirevire",
+    "category": "Employer video interviews",
+    "feature": "Can invite a candidate when an application email is forwarded.",
+    "url": "https://hirevire.com/blog/hireflix-competitors-alternatives",
+    "decision": "Defer email ingestion. Beacon’s application form already collects sensitive contact details."
+  },
+  {
+    "name": "VideoAsk",
+    "category": "Employer video interviews",
+    "feature": "Accepts audio, video and text replies to recorded questions.",
+    "url": "https://www.videoask.com/help/how-it-works/9737550816788-what-is-videoask",
+    "decision": "Defer recordings. Preserve Beacon’s text option when testing accessible response formats."
+  },
+  {
+    "name": "Oleeo Recruit",
+    "category": "Employer video interviews",
+    "feature": "Combines video-based recruitment with virtual job fairs.",
+    "url": "https://www.oleeo.com/solutions/virtual-recruiting/",
+    "decision": "Defer event management. Beacon currently handles one specific technical round."
+  },
+  {
+    "name": "Canditech",
+    "category": "Employer video interviews",
+    "feature": "Offers video interview questions for soft-skill evaluation.",
+    "url": "https://www.canditech.io/use-cases/soft-skills-hiring/",
+    "decision": "Defer soft-skill inference. Beacon’s technical question bank lacks validated communication criteria."
+  },
+  {
+    "name": "BarRaiser",
+    "category": "Employer video interviews",
+    "feature": "Offers a video platform for conducting candidate interviews.",
+    "url": "https://www.barraiser.com/best-video-interview-platform",
+    "decision": "Defer a separate video room. Beacon’s panel needs reliable review of submitted text first."
+  },
+  {
+    "name": "Mercer Mettl",
+    "category": "Employer video interviews",
+    "feature": "Maps weighted interview competencies to specific roles.",
+    "url": "https://mettl.com/virtual-video-interview-platform/",
+    "decision": "Adopt explicit role-to-competency coverage in Beacon. Validate weights separately before using them."
+  },
+  {
+    "name": "InterviewVector",
+    "category": "Employer video interviews",
+    "feature": "Allows candidates to complete on-demand video interviews.",
+    "url": "https://interviewvector.com/",
+    "decision": "Defer recording. Preserve Beacon’s independent, one-question-at-a-time flow."
+  },
+  {
+    "name": "InterviewDesk",
+    "category": "Structured interviews",
+    "feature": "Provides interviews as a service for employers.",
+    "url": "https://interviewdesk.ai/about-interviewdesk/",
+    "decision": "Defer outside interviewers until Beacon supports restricted reviewer assignments."
+  },
+  {
+    "name": "EasyHire.me",
+    "category": "Employer video interviews",
+    "feature": "Supports live interviews with multiple panelists.",
+    "url": "https://blog.easyhire.me/posts/now-launched-live-video-panel-interviews/",
+    "decision": "Adopt named panel assignments for Beacon’s existing reviewers before adding live sessions."
+  },
+  {
+    "name": "Ashby",
+    "category": "Structured interviews",
+    "feature": "Offers a generator for competency feedback forms built from job and interview context.",
+    "url": "https://docs.ashbyhq.com/ashby-agents-use-case-library",
+    "decision": "Defer generated criteria. Beacon should preserve an approved rubric for the whole interview."
+  },
+  {
+    "name": "Workable",
+    "category": "Structured interviews",
+    "feature": "Organizes an interview kit into sections for structured evaluation.",
+    "url": "https://help.workable.com/hc/en-us/articles/115012304987-Creating-and-using-an-interview-kit-scorecard",
+    "decision": "Adopt topic sections in Beacon’s report so reviewers can inspect coverage without losing turn order."
+  },
+  {
+    "name": "Teamtailor",
+    "category": "Structured interviews",
+    "feature": "Combines reusable interview kits with a consolidated view of reviewer feedback.",
+    "url": "https://www.teamtailor.com/en/glossary/interview-kit/",
+    "decision": "Adopt a post-submission view showing where Beacon reviewers disagree on each item."
+  },
+  {
+    "name": "Breezy HR",
+    "category": "Structured interviews",
+    "feature": "Allows reviewers to read comments attached to individual scorecard items.",
+    "url": "https://help.breezy.hr/en/articles/9736871-working-with-candidate-scorecards",
+    "decision": "Adopt optional criterion-level justifications in Beacon alongside each manual mark."
+  },
+  {
+    "name": "Recruitee",
+    "category": "Structured interviews",
+    "feature": "Offers anonymous reviews within structured candidate evaluations.",
+    "url": "https://recruitee.com/interviewing",
+    "decision": "Adopt independent first-pass scoring in Beacon while preserving named reviewer history for audit."
+  },
+  {
+    "name": "Jobvite AI Interview Companion",
+    "category": "Structured interviews",
+    "feature": "Automates feedback collection during structured interviews.",
+    "url": "https://www.jobvite.com/jobvite-ai-interview-companion/",
+    "decision": "Adopt a pending-feedback list for Beacon’s panelists. Keep manual score entry under reviewer control."
+  },
+  {
+    "name": "SmartRecruiters",
+    "category": "Structured interviews",
+    "feature": "Describes configurable hiring processes with interview templates and scorecards.",
+    "url": "https://www.smartrecruiters.com/resources/article/structured-hiring-workflows/",
+    "decision": "Adopt a versioned question-plan template per Beacon position to complement its role filters."
+  },
+  {
+    "name": "Rippling Recruiting",
+    "category": "Structured interviews",
+    "feature": "Provides interviewer-specific feedback forms with configurable rating scales.",
+    "url": "https://www.rippling.com/blog/introducing-rippling-recruiting",
+    "decision": "Defer multiple scales. Beacon needs a common interpretation of its zero-to-five rubric."
+  },
+  {
+    "name": "Zoho Recruit",
+    "category": "Structured interviews",
+    "feature": "Consolidates competency ratings from multiple interviewers.",
+    "url": "https://help.zoho.com/portal/en/kb/recruit/talent-sourcing/assessments/articles/interviewer-assessments",
+    "decision": "Adopt a criterion-level panel summary that keeps individual Beacon scores visible."
+  },
+  {
+    "name": "Comeet",
+    "category": "Structured interviews",
+    "feature": "Its assistant drafts scorecards and interview questions.",
+    "url": "https://www.comeet.com/",
+    "decision": "Defer automatically drafted live questions. Beacon uses a vetted bank."
+  },
+  {
+    "name": "BrightHire",
+    "category": "Interview intelligence",
+    "feature": "Combines interview quality indicators into a customizable process score.",
+    "url": "https://brighthire.com/product/insights",
+    "decision": "Adopt separate Beacon process metrics such as rubric coverage and reviewer turnaround before combining them."
+  },
+  {
+    "name": "Metaview",
+    "category": "Interview intelligence",
+    "feature": "Lets recruiters ask questions about past interviews and retrieve details or summaries.",
+    "url": "https://www.metaview.ai/assistant",
+    "decision": "Defer generated summaries until Beacon can benchmark masked answer search against human judgments."
+  },
+  {
+    "name": "Screenloop",
+    "category": "Interview intelligence",
+    "feature": "Offers interview transcription and sharing of interview insights.",
+    "url": "https://www.screenloop.com/product/interview-intelligence",
+    "decision": "Adopt restricted deep links to Beacon’s existing masked evidence for assigned panelists."
+  },
+  {
+    "name": "HireLogic",
+    "category": "Interview intelligence",
+    "feature": "Highlights topics within interview transcripts across phone, video and in-person sessions.",
+    "url": "https://hirelogic.com/features/instant-interview-insights/",
+    "decision": "Adopt topic navigation from Beacon’s panel report to relevant masked answers."
+  },
+  {
+    "name": "Humanly",
+    "category": "AI interview screening",
+    "feature": "Conducts structured AI screening through chat, voice and video.",
+    "url": "https://www.humanly.io/products/ai-interviews",
+    "decision": "Defer voice and video. Beacon can validate its current text scoring with less sensitive data."
+  },
+  {
+    "name": "Mercor",
+    "category": "AI interview screening",
+    "feature": "Uses automated on-camera interviews to assess domain knowledge and communication.",
+    "url": "https://talent.docs.mercor.com/support/glossary",
+    "decision": "Defer webcam requirements. Beacon can assess technical explanations through text."
+  },
+  {
+    "name": "Apriora Alex",
+    "category": "AI interview screening",
+    "feature": "Conducts autonomous interviews based on employer-defined question sets and scores responses.",
+    "url": "https://media.apriora.ai/storage/v1/object/public/documents/2024-Apriora-AI-Recruiting-Agent.pdf#page=6",
+    "decision": "Adopt explicit question-set approval for Beacon jobs while preserving human decisions."
+  },
+  {
+    "name": "micro1",
+    "category": "AI interview screening",
+    "feature": "Its published recruiting experiment produced skill-specific reports from AI interviews.",
+    "url": "https://www.micro1.ai/research/quantifying-the-benefits-of-ai-assisted-recruitment",
+    "decision": "Adopt a competency breakdown in Beacon that distinguishes untested topics from low scores."
+  },
+  {
+    "name": "Skillora",
+    "category": "AI interview screening",
+    "feature": "Combines resume screening with AI candidate interviews.",
+    "url": "https://skillora.ai/",
+    "decision": "Defer resume-based selection. Beacon stores CVs separately from the masked scoring path."
+  },
+  {
+    "name": "Ribbon",
+    "category": "AI interview screening",
+    "feature": "Its Randall Reilly case describes candidates invited to conversational AI interviews.",
+    "url": "https://www.ribbon.ai/blog/randall-reilly-case-study",
+    "decision": "Adopt plain-language interview invitations explaining Beacon’s AI role and human review."
+  },
+  {
+    "name": "Senseloaf",
+    "category": "Interview intelligence",
+    "feature": "Suggests interviews from a job description and coordinates interviewer feedback.",
+    "url": "https://www.senseloaf.ai/coordination",
+    "decision": "Defer automatic planning until Beacon validates the mapping between advertised requirements and bank topics."
+  },
+  {
+    "name": "Interviewer.AI",
+    "category": "AI interview screening",
+    "feature": "Offers interview response scoring alongside optional resume and skill assessments.",
+    "url": "https://interviewer.ai/help/articles/help-article/",
+    "decision": "Defer a blended candidate score. Beacon’s evidence is specific to individual answers."
+  },
+  {
+    "name": "Greenhouse",
+    "category": "Structured interviews",
+    "feature": "Allows hiring teams to assign a scorecard without scheduling another interview.",
+    "url": "https://support.greenhouse.io/hc/en-us/articles/4414777492891-Scorecard-overview",
+    "decision": "Adopt second-review assignments for flagged answers already stored in Beacon."
+  },
+  {
+    "name": "Lever",
+    "category": "Structured interviews",
+    "feature": "Allows score or scorecard response formats in interview feedback forms.",
+    "url": "https://help.lever.co/s/article/Defining-and-building-your-interview-criteria-into-feedback-forms",
+    "decision": "Adopt reviewer-facing score anchors beside Beacon’s numeric inputs to reduce interpretation differences."
+  },
+  {
+    "name": "Personio",
+    "category": "Structured interviews",
+    "feature": "Accepts evaluation forms through interviews, feedback requests or the candidate record.",
+    "url": "https://support.personio.de/hc/en-us/articles/360000880057-Use-candidate-evaluation-forms",
+    "decision": "Adopt a feedback request action on Beacon’s report for outstanding rubric items."
+  },
+  {
+    "name": "Manatal",
+    "category": "Structured interviews",
+    "feature": "Offers standardized interview scorecards for comparing hiring-team reviews.",
+    "url": "https://support.manatal.com/docs/candidate-scorecards/",
+    "decision": "Adopt consistent reviewer prompts across Beacon sessions. Defer candidate ranking."
+  }
+]

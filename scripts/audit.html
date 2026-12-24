@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Interview Beacon · Release review</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;background:#f8f7f1;color:#152c30;font:16px/1.55 system-ui,sans-serif}
+header{background:#11363a;color:#f8f7f1}main,header>div{width:min(1140px,91%);margin:auto;padding:32px 0}
+nav,.bar{display:flex;gap:10px 20px;flex-wrap:wrap;align-items:center}nav{border-bottom:1px solid #ffffff44;padding-bottom:20px}nav strong{margin-right:auto}
+a{color:inherit;text-underline-offset:5px}small,b{font:700 13px/1.5 system-ui;letter-spacing:.05em;text-transform:uppercase}
+header small{display:block;color:#a7ebce;margin-top:48px}h1,h2{font:normal clamp(38px,5vw,66px)/1.08 Georgia,serif;margin:14px 0;letter-spacing:-.025em}
+h2{font-size:36px;margin-top:34px}header p{max-width:780px;font-size:19px;color:#def1e9}
+.grid,article{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
+.grid>div,article{border-top:1px solid #b3c5bb;padding:16px 0}
+.metrics{margin-top:32px}.metrics strong{display:block;font:36px Georgia;color:#acefd1}
+p,h3{margin:6px 0 12px}p{overflow-wrap:anywhere}article{grid-template-columns:1fr 1.6fr 1.3fr}
+article p{margin:0}article b{display:block;color:#476363}article small{color:#116249}
+[data-state=Open] small{color:#9f3322}[data-state=Partial] small{color:#895216}
+button,input{padding:10px 15px;border:1px solid #829692;color:inherit;background:white;border-radius:5px;font:inherit;max-width:100%}
+button{cursor:pointer}button[aria-pressed=true]{background:#11363a;color:white}.bar{gap:7px;margin:18px 0}input{flex:1 1 190px}
+output{display:block;padding:8px 0 16px}article[hidden]{display:none}footer{padding:30px 0}
+@media(max-width:750px){.grid,article{grid-template-columns:1fr;gap:10px}nav strong{width:100%}.metrics strong{font-size:28px}header small{margin-top:24px}}
+@media print{nav,.bar,output{display:none}article,article[hidden]{display:grid;break-inside:avoid}header,header p,header small,.metrics strong{background:white;color:black}body{font-size:11pt}}
+</style>
+<header><div><nav><strong>Interview Beacon</strong>
+<a href="#register">{{count}} findings</a><a href="comparison.html">121 products</a>
+<a href="http://127.0.0.1:5173/">Candidate</a><a href="http://127.0.0.1:5173/panel">Panel</a><a href="http://127.0.0.1:5173/panel/discover">Compare applications</a>
+<a href="http://127.0.0.1:8000/docs">API</a></nav>
+<small>Release review &nbsp; / &nbsp; 23 December 2026</small>
+<h1>Reviewer setup required.</h1>
+<p>Use fictional applications. Candidate tokens and reviewer assignments are in place. Before real use, isolate CV parsing, verify deletion across backups and compare model scores with independent human judgments.</p>
+<div class="grid metrics">
+<div><strong>On hold</strong>Live panel demonstration</div>
+<div><strong>539</strong>Passing automated tests</div>
+<div><strong>0 / 108</strong>Evaluation items rated by humans</div>
+</div></div></header>
+<main>
+<h2>What the team can demonstrate</h2>
+<div class="grid">
+<div><h3>Apply and practise</h3><p>Browse positions, submit a profile and CV, review role suggestions, and try a private practice answer with a self-check. Retry an interrupted start from the same draft without creating a duplicate. Reloading loses that protection.</p></div>
+<div><h3>Complete an interview</h3><p>Answer role-specific questions, continue in the original tab and move on while local scoring runs. The system masks answers, saves the rubric, checks evidence and adapts difficulty using completed scores.</p></div>
+<div><h3>Review independently</h3><p>Sign in, page through sessions, filter the current page and search masked answers. Score first voluntarily hides peer and AI marks. Reveal the report to inspect quotes, flags, reviewer scores and the verified CV download.</p></div>
+<div><h3>Recover failed scores</h3><p>Retry a fully failed assessment before anyone scores it, provided a rubric snapshot exists. Reviewers can score manually during an outage. The latest 50 edits, clears and retry requests appear in history.</p></div>
+<div><h3>Inspect retrieval</h3><p>Compare vector, hybrid and reranked question retrieval. On a separate synthetic answer-search set, the target ranked first on 16 of 19 queries. Seven of eight no-match queries returned nothing.</p></div>
+<div><h3>Run locally</h3><p>One API process serves the SQLite database and local scoring queue. Startup recovers pending answers. Preflight checks the bank, 276 indexed records, frontend build, proxy, API and model inventory.</p></div>
+</div>
+<h2>Compare applications</h2>
+<p>Choose a position and review evidence for each requirement, or enter a skill like SQL. Inspect the masked CV and interview excerpts for up to three applications side by side. Each reviewer controls a private shortlist. Applications stay in chronological order.</p>
+<p><strong>8 of 11</strong> relevant excerpts surfaced on a separate synthetic test. All five unrelated queries returned no excerpt. The system missed infrastructure as code, observability and model deployment. Check the original CV and report before drawing conclusions.</p>
+<p>Discovery processes ten applications per page. It reads text from PDF and Word files locally. Scans, extraction limits and masking can leave gaps. The parser has resource limits and lacks malware isolation. Continue using fictional CVs.</p>
+<details><summary style="cursor:pointer">View the tested comparison screen</summary><img src="comparison-screen.png" alt="Two fictional applications showing SQL excerpts from each CV and interview" style="width:100%;height:auto"></details>
+<h2>Independent review of the latest changes</h2>
+<p>New applications store a candidate token digest and application in one transaction. Retries rotate the token within the original 24-hour window. Reloading the interview loses the in-memory token. Panelists see only assigned positions.</p>
+<p>Application intake defaults to 20 per minute per server process. Administrators can disable CV extraction. Reviewers see timeouts and text or passage limits. The purge command previews changes by default and returns a failure code for incomplete file or vector removal.</p>
+<h2>Verification and limits</h2>
+<p>At verification, no active reviewer had an assigned position in the local database. The end-to-end checks used temporary accounts scoped to a fictional job. Have the administrator confirm the reviewer and position before running the panel demo.</p>
+<p>The latest 108-item scoring run accepted 45 rubric items with quotes and 54 zero scores without quotes. Nine items were flagged across six answers. Human agreement remains unknown.</p>
+<p>437 backend tests passed with 94% statement coverage. All 102 frontend tests passed. Type checking and the build passed. Lint reported eight React Fast Refresh warnings. Chrome checks covered mobile practice, submission, two reviewers, reload and history with the model online and offline.</p>
+<h2>Release priorities</h2>
+<div class="grid">
+<div><h3>1 &nbsp; Protect applicants</h3>Add assignment history and per-client limits, scan CVs, test masking and verify deletion across stores and backups.</div>
+<div><h3>2 &nbsp; Validate scoring</h3>Set acceptance thresholds first. Collect two independent ratings per criterion, measure agreement and coverage, and review disagreements. A matching quote can support a wrong conclusion.</div>
+<div><h3>3 &nbsp; Prove recovery</h3>Test repeated write failures, reconcile overdue work and establish durable job ownership. Measure scoring backlog and search latency under realistic load before adding workers.</div>
+</div>
+<h2 id="register">Finding register</h2>
+<p>The original 54 findings and subsequent reviewer checks appear together. Open and partial findings still need work. Fixed applies to the listed scenario. Measured and documented findings record evidence or behavior. Related findings can overlap.</p>
+<div class="bar"><button data-filter="" aria-pressed="true">All · {{count}}</button><!--filters-->
+<input type="search" aria-label="Search findings" placeholder="Search ID, topic or file"></div>
+<output aria-live="polite"></output>
+<!--rows-->
+<footer><a href="#">Back to top</a> &nbsp; · &nbsp; <a href="comparison.html">Open the market comparison</a>
+<p>The comparison covers 45 interview products and 76 adjacent tools through desk research. Application links require local services. Print to include all findings.</p></footer>
+</main>
+<script>
+const buttons=[...document.querySelectorAll('button')], rows=[...document.querySelectorAll('article')]
+const input=document.querySelector('input')
+let state=''
+function filter(){
+  let count=0
+  const query=input.value.trim().toLowerCase()
+  for(const row of rows){
+    row.hidden=!!((state && row.dataset.state!==state) || !row.textContent.toLowerCase().includes(query))
+    if(!row.hidden) count++
+  }
+  document.querySelector('output').textContent=count+' of {{count}} findings'
+}
+for(const button of buttons) button.onclick=()=>{
+  state=button.dataset.filter
+  for(const item of buttons) item.setAttribute('aria-pressed',String(item===button))
+  filter()
+}
+input.oninput=filter
+filter()
+</script></html>

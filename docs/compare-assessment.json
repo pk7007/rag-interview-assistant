@@ -1,0 +1,359 @@
+[
+  {
+    "name": "HackerRank",
+    "category": "Coding",
+    "feature": "Standardized assessments organized by role.",
+    "url": "https://www.hackerrank.com/",
+    "decision": "Adopt fixed core questions per Beacon role to supplement adaptive selection."
+  },
+  {
+    "name": "CodeSignal",
+    "category": "Coding",
+    "feature": "An assessment explorer and certified tests.",
+    "url": "https://codesignal.com/",
+    "decision": "Adopt a searchable preview of Beacon's bank for panelists before interviews."
+  },
+  {
+    "name": "Codility",
+    "category": "Coding",
+    "feature": "Engineering assessments spanning DevOps, hardware and software.",
+    "url": "https://www.codility.com/",
+    "decision": "Defer hardware coverage until Beacon's existing roles have deeper question sets."
+  },
+  {
+    "name": "CoderPad",
+    "category": "Coding",
+    "feature": "Technical interviews include collaborative coding and communication.",
+    "url": "https://coderpad.io/",
+    "decision": "Defer live editing because Beacon's asynchronous text answers require no interviewer scheduling."
+  },
+  {
+    "name": "Coderbyte",
+    "category": "Coding",
+    "feature": "Technical assessments can use either a human or an agent as interviewer.",
+    "url": "https://coderbyte.com/",
+    "decision": "Adopt a panel-led fallback using Beacon's saved questions during service failures."
+  },
+  {
+    "name": "CodeInterview.io",
+    "category": "Coding",
+    "feature": "Coding screens include take-home projects.",
+    "url": "https://codeinterview.io/",
+    "decision": "Adopt a short take-home reasoning exercise using Beacon's existing answer form."
+  },
+  {
+    "name": "TestDome",
+    "category": "Coding",
+    "feature": "Separates subject knowledge from AI skills in reporting.",
+    "url": "https://www.testdome.com/",
+    "decision": "Adopt separate rubric criteria for technical correctness and AI verification when relevant."
+  },
+  {
+    "name": "Qualified",
+    "category": "Coding",
+    "feature": "A development environment with unit testing for assessments.",
+    "url": "https://www.qualified.io/",
+    "decision": "Defer code execution until Beacon can isolate submitted programs."
+  },
+  {
+    "name": "Codejudge",
+    "category": "Coding",
+    "feature": "Small programming projects serve as skill checks.",
+    "url": "https://www.codejudge.io/",
+    "decision": "Adopt compact debugging scenarios with expected reasoning in the Beacon rubric."
+  },
+  {
+    "name": "WeCP",
+    "category": "Skills",
+    "feature": "First-round interviews and AI assessments share a platform.",
+    "url": "https://www.wecreateproblems.com/",
+    "decision": "Adopt a single panel view for Beacon's technical answers and any future work sample."
+  },
+  {
+    "name": "HireVue",
+    "category": "Coding",
+    "feature": "Includes coding challenges and game-based assessment.",
+    "url": "https://www.testgorilla.com/blog/pre-employment-assessment-tools/",
+    "decision": "Defer games because Beacon currently measures technical explanations."
+  },
+  {
+    "name": "TestGorilla",
+    "category": "Skills",
+    "feature": "Provides a skills test catalog alongside AI interviews.",
+    "url": "https://www.testgorilla.com/",
+    "decision": "Adopt an explicit competency index for Beacon's question bank."
+  },
+  {
+    "name": "Criteria",
+    "category": "Pre-employment",
+    "feature": "Uses games to assess cognitive and behavioral skills.",
+    "url": "https://www.testgorilla.com/blog/pre-employment-assessment-tools/",
+    "decision": "Defer cognitive games until there is evidence they help interpret Beacon's technical answers."
+  },
+  {
+    "name": "Vervoe",
+    "category": "Skills",
+    "feature": "Uses customizable work tasks for performance tests.",
+    "url": "https://www.testgorilla.com/blog/pre-employment-assessment-tools/",
+    "decision": "Adopt one role-specific work sample with an independently reviewed scoring guide."
+  },
+  {
+    "name": "iMocha",
+    "category": "Skills",
+    "feature": "Combines tests by role with AI interviewing.",
+    "url": "https://www.imocha.io/",
+    "decision": "Adopt a role coverage checklist before Beacon publishes a position."
+  },
+  {
+    "name": "SHL",
+    "category": "Pre-employment",
+    "feature": "Offers personality and cognitive testing alongside skills assessments.",
+    "url": "https://www.testgorilla.com/blog/pre-employment-assessment-tools/",
+    "decision": "Defer personality testing because Beacon's technical rubric cannot validate these inferences."
+  },
+  {
+    "name": "Mercer Mettl",
+    "category": "Skills",
+    "feature": "Provides domain assessments and aptitude tests.",
+    "url": "https://mettl.com/",
+    "decision": "Adopt domain tags for each Beacon criterion to show what the interview covered."
+  },
+  {
+    "name": "The Predictive Index",
+    "category": "Pre-employment",
+    "feature": "Profiles behavior and cognitive ability.",
+    "url": "https://www.testgorilla.com/blog/pre-employment-assessment-tools/",
+    "decision": "Defer behavioral profiles to keep panel conclusions tied to submitted answers."
+  },
+  {
+    "name": "Testlify",
+    "category": "Skills",
+    "feature": "Offers a skills assessment catalog with applicant tracking integrations.",
+    "url": "https://www.testgorilla.com/blog/pre-employment-assessment-tools/",
+    "decision": "Defer applicant tracking exports until Beacon has access controls and retention rules."
+  },
+  {
+    "name": "Canditech",
+    "category": "Coding",
+    "feature": "Supports coding projects and live interviews with AI tools.",
+    "url": "https://www.canditech.io/",
+    "decision": "Adopt explicit AI-use instructions for each Beacon task before adding projects."
+  },
+  {
+    "name": "Bryq",
+    "category": "Pre-employment",
+    "feature": "A candidate profile combines AI fluency, personality and cognitive measures.",
+    "url": "https://www.bryq.com/",
+    "decision": "Defer a combined profile because Beacon's human scoring agreement is unmeasured."
+  },
+  {
+    "name": "Wonderlic",
+    "category": "Pre-employment",
+    "feature": "Combines cognitive testing with personality assessment.",
+    "url": "https://www.testgorilla.com/blog/pre-employment-assessment-tools/",
+    "decision": "Defer aptitude screening while Beacon validates evidence quality on job questions."
+  },
+  {
+    "name": "Harver",
+    "category": "Pre-employment",
+    "feature": "Offers game-based screening through pymetrics.",
+    "url": "https://harver.com/",
+    "decision": "Defer game-based signals that Beacon reviewers cannot check against written evidence."
+  },
+  {
+    "name": "Xobin",
+    "category": "Skills",
+    "feature": "Offers both identical interview questions and guided follow-up questions.",
+    "url": "https://xobin.com/",
+    "decision": "Adopt a common core followed by optional probes with separate rubric rows."
+  },
+  {
+    "name": "Prevue HR",
+    "category": "Pre-employment",
+    "feature": "Offers a dedicated motivation and interests questionnaire.",
+    "url": "https://www.aihr.com/blog/top-pre-employment-assessment-tools/",
+    "decision": "Defer motivation inference from Beacon's current technical interview."
+  },
+  {
+    "name": "TEST4U",
+    "category": "Skills",
+    "feature": "Hands-on application exercises include video feedback.",
+    "url": "https://www.test4u.eu/",
+    "decision": "Adopt worked explanations for practice tasks only to protect scored questions."
+  },
+  {
+    "name": "ClassMarker",
+    "category": "Skills",
+    "feature": "Allows custom online exams for business users.",
+    "url": "https://www.classmarker.com/",
+    "decision": "Adopt a preview step for panel-authored question sets before bank ingestion."
+  },
+  {
+    "name": "eSkill",
+    "category": "Skills",
+    "feature": "Pairs work samples with structured interview measures.",
+    "url": "https://www.eskill.com/",
+    "decision": "Adopt evidence links from a sample task to the relevant Beacon interview criteria."
+  },
+  {
+    "name": "Equalture",
+    "category": "Pre-employment",
+    "feature": "Game-based assessments use profiles of current top performers.",
+    "url": "https://www.equalture.com/",
+    "decision": "Defer employee benchmarking because it could reproduce prior selection patterns."
+  },
+  {
+    "name": "HighMatch",
+    "category": "Pre-employment",
+    "feature": "Tailors assessments to role competencies and organizational culture.",
+    "url": "https://www.highmatch.com/",
+    "decision": "Adopt job-specific competency mapping while leaving culture judgments out of Beacon."
+  },
+  {
+    "name": "TestInvite",
+    "category": "Skills",
+    "feature": "Offers a lockdown browser and online proctoring.",
+    "url": "https://www.testinvite.com/",
+    "decision": "Defer browser restrictions until accessibility and privacy implications are assessed."
+  },
+  {
+    "name": "ProProfs Quiz Maker",
+    "category": "Skills",
+    "feature": "AI generates and grades quizzes with reports.",
+    "url": "https://www.proprofs.com/quiz-school/",
+    "decision": "Defer automatic publication of generated items to preserve Beacon's vetted question bank."
+  },
+  {
+    "name": "Test Partnership",
+    "category": "Pre-employment",
+    "feature": "Provides situational judgment assessments and custom tests.",
+    "url": "https://www.testpartnership.com/",
+    "decision": "Adopt job scenarios with multiple defensible responses and explicit rubric anchors."
+  },
+  {
+    "name": "Thomas",
+    "category": "Pre-employment",
+    "feature": "Uses assessment insights for hiring and ongoing team development.",
+    "url": "https://www.thomas.co/",
+    "decision": "Defer employee development profiles because Beacon focuses on first-round review."
+  },
+  {
+    "name": "Sova",
+    "category": "Pre-employment",
+    "feature": "Virtual assessment centers support interactive exercises and participant progress tracking.",
+    "url": "https://www.sovaassessment.com/",
+    "decision": "Adopt explicit panel progress states for unanswered, scoring and reviewed questions."
+  },
+  {
+    "name": "Adaface",
+    "category": "Coding",
+    "feature": "Provides coding, aptitude and personality tests as separate categories.",
+    "url": "https://www.adaface.com/",
+    "decision": "Adopt distinct labels for code reasoning and conceptual questions within Beacon."
+  },
+  {
+    "name": "TestTrick",
+    "category": "Skills",
+    "feature": "Offers situational judgment and technical tests.",
+    "url": "https://www.testtrick.com/",
+    "decision": "Adopt an incident response scenario alongside Beacon's factual technical prompts."
+  },
+  {
+    "name": "Test Candidates",
+    "category": "Pre-employment",
+    "feature": "Offers role assessments and a sample report.",
+    "url": "https://www.testcandidates.com/",
+    "decision": "Adopt a dummy report so new Beacon panelists can learn the scoring labels."
+  },
+  {
+    "name": "Traitify",
+    "category": "Pre-employment",
+    "feature": "Uses visual assessments.",
+    "url": "https://www.traitify.com/",
+    "decision": "Defer image-based evaluations because Beacon's evidence checker relies on text."
+  },
+  {
+    "name": "Hire Success",
+    "category": "Skills",
+    "feature": "Separately tests spreadsheet, accounting and grammar skills.",
+    "url": "https://www.hiresuccess.com/",
+    "decision": "Defer office skills catalogs while Beacon concentrates on backend, data and ML roles."
+  },
+  {
+    "name": "Maki",
+    "category": "Skills",
+    "feature": "Separates initial skills screening from later role-calibrated testing.",
+    "url": "https://www.makipeople.com/",
+    "decision": "Adopt stage labels on Beacon reports to prevent reusing preliminary scores as final decisions."
+  },
+  {
+    "name": "FlexiQuiz",
+    "category": "Skills",
+    "feature": "Tests can be restricted to a private group or made available through registration.",
+    "url": "https://www.flexiquiz.com/",
+    "decision": "Adopt invite-only sessions for nonpublic Beacon trials."
+  },
+  {
+    "name": "Questionmark",
+    "category": "Skills",
+    "feature": "Provides configurable proctoring and learning platform integrations.",
+    "url": "https://www.questionmark.com/",
+    "decision": "Defer monitoring and external integrations until Beacon's data handling rules are settled."
+  },
+  {
+    "name": "Skillrobo",
+    "category": "Pre-employment",
+    "feature": "Offers live proctoring during AI-based screening.",
+    "url": "https://www.skillrobo.com/",
+    "decision": "Defer live surveillance in Beacon's text-first pilot."
+  },
+  {
+    "name": "Karat",
+    "category": "Coding",
+    "feature": "Expert interviewers evaluate AI-assisted engineering scenarios.",
+    "url": "https://karat.com/",
+    "decision": "Adopt panel calibration on shared sample answers before measuring model agreement."
+  },
+  {
+    "name": "Codeaid",
+    "category": "Coding",
+    "feature": "Provides specialized tests in deep learning and generative AI.",
+    "url": "https://codeaid.io/",
+    "decision": "Adopt ML subtopic coverage reports before extending the question bank."
+  },
+  {
+    "name": "Skillmeter",
+    "category": "Skills",
+    "feature": "Authors can configure timed and scored tests across question formats.",
+    "url": "https://skillmeter.com/",
+    "decision": "Defer hard time limits because Beacon has no validated speed criterion."
+  },
+  {
+    "name": "Skillsarena",
+    "category": "Pre-employment",
+    "feature": "Includes realistic job previews and situational judgment exercises.",
+    "url": "https://skillsarena.com/",
+    "decision": "Adopt an unscored preview showing the role's task format before submission."
+  },
+  {
+    "name": "Byteboard",
+    "category": "Coding",
+    "feature": "Its customer examples describe blind technical interviews.",
+    "url": "https://www.byteboard.dev/",
+    "decision": "Adopt anonymous first-pass review by hiding candidate details until panel scoring is saved."
+  },
+  {
+    "name": "CodeSubmit",
+    "category": "Coding",
+    "feature": "Offers take-home tasks, focused screens and live coding.",
+    "url": "https://www.codesubmit.io/",
+    "decision": "Adopt a short code review prompt that works with Beacon's text-only response flow."
+  },
+  {
+    "name": "Interview Zen",
+    "category": "Coding",
+    "feature": "Provides a review dashboard with session-specific code solutions and metrics.",
+    "url": "https://www.interviewzen.com/",
+    "decision": "Adopt question-level links to the stored answer, evidence and human scores."
+  }
+]

@@ -1,0 +1,198 @@
+[
+  {
+    "name": "IGotAnOffer",
+    "category": "Interview preparation (adjacent)",
+    "feature": "Coaching by technical discipline",
+    "url": "https://igotanoffer.com/en/advice/best-interview-practice-sites",
+    "decision": "Keep Beacon role filters. Defer a coach directory."
+  },
+  {
+    "name": "Hello Interview",
+    "category": "Interview preparation (adjacent)",
+    "feature": "Engineering self-study resources",
+    "url": "https://igotanoffer.com/en/advice/best-interview-practice-sites",
+    "decision": "Adopt clearer preparation examples before the assessed session."
+  },
+  {
+    "name": "Prepfully",
+    "category": "Interview preparation (adjacent)",
+    "feature": "Anonymous expert mocks with coach selection",
+    "url": "https://igotanoffer.com/en/advice/best-interview-practice-sites",
+    "decision": "Adopt an identity-hidden review view. Coach booking is outside the panel workflow."
+  },
+  {
+    "name": "Interview Query",
+    "category": "Interview preparation (adjacent)",
+    "feature": "SQL and Python practice library",
+    "url": "https://igotanoffer.com/en/advice/best-interview-practice-sites",
+    "decision": "Adopt broader data topics before expanding beyond three roles."
+  },
+  {
+    "name": "Tech Mock Interview",
+    "category": "Interview preparation (adjacent)",
+    "feature": "Technical mock sessions with coaches",
+    "url": "https://igotanoffer.com/en/advice/best-interview-practice-sites",
+    "decision": "Defer live sessions to keep asynchronous submission simple."
+  },
+  {
+    "name": "MeetAPro",
+    "category": "Interview preparation (adjacent)",
+    "feature": "Professional mocks covering multiple sectors",
+    "url": "https://igotanoffer.com/en/advice/best-interview-practice-sites",
+    "decision": "Defer sectors without a vetted question bank."
+  },
+  {
+    "name": "LeetCode",
+    "category": "Interview preparation (adjacent)",
+    "feature": "Difficulty-filtered coding problems",
+    "url": "https://igotanoffer.com/en/advice/best-interview-practice-sites",
+    "decision": "Keep difficulty levels. Defer an execution environment."
+  },
+  {
+    "name": "Wall Street Prep",
+    "category": "Interview preparation (adjacent)",
+    "feature": "Assigned finance interview coaching",
+    "url": "https://igotanoffer.com/en/advice/best-interview-practice-sites",
+    "decision": "Defer matching to coaches. Beacon evaluates technical responses."
+  },
+  {
+    "name": "10X EBITDA",
+    "category": "Interview preparation (adjacent)",
+    "feature": "Staged finance interview coaching",
+    "url": "https://igotanoffer.com/en/advice/best-interview-practice-sites",
+    "decision": "Adopt stage guidance on the prep screen only."
+  },
+  {
+    "name": "Leland",
+    "category": "Interview preparation (adjacent)",
+    "feature": "Marketplace for career coaching",
+    "url": "https://igotanoffer.com/en/advice/best-interview-practice-sites",
+    "decision": "Defer marketplace functions. The panel already owns review."
+  },
+  {
+    "name": "RocketBlocks",
+    "category": "Interview preparation (adjacent)",
+    "feature": "Practice by business role",
+    "url": "https://igotanoffer.com/en/advice/best-interview-practice-sites",
+    "decision": "Adopt role-specific preparation guidance."
+  },
+  {
+    "name": "PrepLounge",
+    "category": "Interview preparation (adjacent)",
+    "feature": "Consulting case coaching",
+    "url": "https://igotanoffer.com/en/advice/best-interview-practice-sites",
+    "decision": "Defer case formats until multi-part rubrics are validated."
+  },
+  {
+    "name": "CaseCoach",
+    "category": "Interview preparation (adjacent)",
+    "feature": "Self-paced case interview study",
+    "url": "https://igotanoffer.com/en/advice/best-interview-practice-sites",
+    "decision": "Adopt an unscored practice step outside live answer history."
+  },
+  {
+    "name": "MyConsultingCoach",
+    "category": "Interview preparation (adjacent)",
+    "feature": "Preparation tracks by experience",
+    "url": "https://igotanoffer.com/en/advice/best-interview-practice-sites",
+    "decision": "Defer experience-based grading to preserve common criteria."
+  },
+  {
+    "name": "Huru",
+    "category": "Interview preparation (adjacent)",
+    "feature": "Recorded practice with feedback",
+    "url": "https://huru.ai/best-ai-mock-interview-tools/",
+    "decision": "Defer video capture to limit personal data."
+  },
+  {
+    "name": "interviewing.io",
+    "category": "Interview preparation (adjacent)",
+    "feature": "Voice-based technical mocks",
+    "url": "https://huru.ai/best-ai-mock-interview-tools/",
+    "decision": "Defer audio storage. Retain text evidence."
+  },
+  {
+    "name": "Aced",
+    "category": "Interview preparation (adjacent)",
+    "feature": "Peer and AI practice",
+    "url": "https://huru.ai/best-ai-mock-interview-tools/",
+    "decision": "Adopt independent human scoring before comparison."
+  },
+  {
+    "name": "Yoodli",
+    "category": "Interview preparation (adjacent)",
+    "feature": "Speech rehearsal with AI roles",
+    "url": "https://huru.ai/best-ai-mock-interview-tools/",
+    "decision": "Defer delivery scoring for technical answers."
+  },
+  {
+    "name": "Big Interview",
+    "category": "Interview preparation (adjacent)",
+    "feature": "Guided lessons plus video practice",
+    "url": "https://huru.ai/best-ai-mock-interview-tools/",
+    "decision": "Adopt a short example in preparation. Defer video."
+  },
+  {
+    "name": "Interviews by AI",
+    "category": "Interview preparation (adjacent)",
+    "feature": "Questions based on a job description",
+    "url": "https://huru.ai/best-ai-mock-interview-tools/",
+    "decision": "Keep approved bank questions and link preparation to the role."
+  },
+  {
+    "name": "Final Round AI",
+    "category": "Interview preparation (adjacent)",
+    "feature": "Real-time interview assistance",
+    "url": "https://huru.ai/best-ai-mock-interview-tools/",
+    "decision": "Defer live hints during evaluated rounds."
+  },
+  {
+    "name": "Interviews.chat",
+    "category": "Interview preparation (adjacent)",
+    "feature": "Spoken and typed mock questions",
+    "url": "https://www.usi.edu/media/ksrfnwpa/finalized_ai_career_toolkit_usi_2026-pdf.pdf#page=70",
+    "decision": "Keep typed responses. Defer voice until transcript review is supported."
+  },
+  {
+    "name": "SmallTalk2Me",
+    "category": "Interview preparation (adjacent)",
+    "feature": "Spoken English fluency feedback",
+    "url": "https://www.usi.edu/media/ksrfnwpa/finalized_ai_career_toolkit_usi_2026-pdf.pdf#page=70",
+    "decision": "Defer fluency judgments in technical scoring."
+  },
+  {
+    "name": "ParakeetAI",
+    "category": "Interview preparation (adjacent)",
+    "feature": "Spoken follow-up prompts",
+    "url": "https://blog.parakeet-ai.com/best-ai-mock-interview-tools/",
+    "decision": "Defer generated probes until each has a rubric."
+  },
+  {
+    "name": "AIApply",
+    "category": "Interview preparation (adjacent)",
+    "feature": "Text mock interviews",
+    "url": "https://blog.parakeet-ai.com/best-ai-mock-interview-tools/",
+    "decision": "Adopt a separate text rehearsal without panel records."
+  },
+  {
+    "name": "VMock",
+    "category": "Interview preparation (adjacent)",
+    "feature": "Custom mock sets from a library",
+    "url": "https://cdn.uconnectlabs.com/wp-content/uploads/sites/257/2024/03/030124-Mock-Interview-User-Guide-FIU.pdf",
+    "decision": "Adopt controlled practice questions outside the assessment bank."
+  },
+  {
+    "name": "Fluently",
+    "category": "Interview preparation (adjacent)",
+    "feature": "Spoken rehearsal in the browser",
+    "url": "https://getfluently.app/blog/best-ai-mock-interview-tools",
+    "decision": "Defer microphone capture. Preserve browser access."
+  },
+  {
+    "name": "Bossed.ai",
+    "category": "Interview preparation (adjacent)",
+    "feature": "Two-way spoken practice",
+    "url": "https://interviewfocus.com/top-12-mock-interview-platforms-to-practice-and-get-hired-faster/",
+    "decision": "Defer two-way audio for the asynchronous prototype."
+  }
+]
