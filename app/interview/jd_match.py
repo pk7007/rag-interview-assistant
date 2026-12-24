@@ -15,6 +15,8 @@ miss to results/jd_requirements.json so people can check them.
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 from pydantic import BaseModel, ConfigDict
 
 from app.jobs import Job
@@ -40,19 +42,30 @@ def _similarities(store: VectorStore, text: str, role: str) -> dict[str, float]:
 
 def requirement_matches(
     store: VectorStore, job: Job, threshold: float = JD_MATCH_THRESHOLD
-) -> list[RequirementMatch]:
-    """For each JD bullet, in order, the questions at or above `threshold`."""
-    return [
+) -> tuple[RequirementMatch, ...]:
+    """For each JD bullet, in order, the questions at or above `threshold`.
+
+    Cached: the answer depends only on the store, the role, the bullets and the threshold, so
+    the bullets are embedded once per position instead of on every page view. A rebuilt index
+    is a new store object, so it never sees an old answer."""
+    return _cached_matches(store, job.role, tuple(job.description), threshold)
+
+
+@lru_cache(maxsize=64)
+def _cached_matches(
+    store: VectorStore, role: str, requirements: tuple[str, ...], threshold: float
+) -> tuple[RequirementMatch, ...]:
+    return tuple(
         RequirementMatch(
             requirement=requirement,
             questions={
                 qid: sim
-                for qid, sim in _similarities(store, requirement, job.role).items()
+                for qid, sim in _similarities(store, requirement, role).items()
                 if sim >= threshold
             },
         )
-        for requirement in job.description
-    ]
+        for requirement in requirements
+    )
 
 
 def closest_questions(

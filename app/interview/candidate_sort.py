@@ -6,18 +6,22 @@ JD performance (decided 2026-12-23/24, replacing the relevance-only answer searc
   accepted AI question score (0-5).
 - A requirement is "scored", "pending" (still scoring), "flagged" (needs human review, never
   counted) or "not_tested" (no matching question was asked).
+- Each asked question counts for one requirement only (the one it matches best), so one broad
+  answer cannot fill several requirements.
 - JD performance is the mean over scored requirements, always shown with its coverage.
 
 Guards: only candidates whose interview is finished, with no pending or flagged requirement and
 at least one scored, are sorted by JD performance. Everyone else is listed after, newest first,
 with the reason. The same holds for the panel-score sort (no panel scores yet -> listed after).
+Inside the sorted group coverage comes first (more requirements scored first), then the score.
 Nobody is hidden and nothing is selected: the panel decides.
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import datetime
+from collections.abc import Sequence
+from datetime import UTC, datetime
 from statistics import mean
 from typing import Literal
 
@@ -40,7 +44,7 @@ SortKey = Literal["jd_performance", "panel_score", "applied", "name", "needs_rev
 Direction = Literal["asc", "desc"]
 RequirementState = Literal["scored", "pending", "flagged", "not_tested"]
 PAGE_SIZE = 25
-DEFAULT_DIRECTION: dict[str, Direction] = {
+DEFAULT_DIRECTION: dict[SortKey, Direction] = {
     "jd_performance": "desc",
     "panel_score": "desc",
     "applied": "desc",
@@ -96,23 +100,46 @@ class CandidatePage(BaseModel):
     rows: list[CandidateRow]
 
 
-def _requirement(match: RequirementMatch, turns: list[Turn]) -> RequirementResult:
-    asked = [t for t in turns if t.qid in match.questions]
-    if not asked:
+def _result(match: RequirementMatch, turn: Turn | None) -> RequirementResult:
+    """The requirement's state from the asked question chosen for it (None: no question)."""
+    if turn is None:
         return RequirementResult(
             requirement=match.requirement, state="not_tested", question=None, score=None
         )
-    best = max(asked, key=lambda t: (match.questions[t.qid], -t.position))
-    if best.status == TurnStatus.SCORING.value:
+    if turn.status == TurnStatus.SCORING.value:
         state: RequirementState = "pending"
-    elif best.needs_human_review or best.question_score is None:
+    elif turn.needs_human_review or turn.question_score is None:
         state = "flagged"
     else:
         state = "scored"
-    score = best.question_score if state == "scored" else None
+    score = turn.question_score if state == "scored" else None
     return RequirementResult(
-        requirement=match.requirement, state=state, question=best.question, score=score
+        requirement=match.requirement, state=state, question=turn.question, score=score
     )
+
+
+def _results(matches: Sequence[RequirementMatch], turns: list[Turn]) -> list[RequirementResult]:
+    """Choose one asked question per requirement, and use each question for one requirement only.
+
+    Pairs are taken best match first (ties: the earlier question, then the earlier bullet), so a
+    broad answer that matches several bullets counts once, for the bullet it matches best. The
+    best available match decides, even when it is flagged or still scoring."""
+    pairs = sorted(
+        (
+            (match.questions[turn.qid], turn.position, index, turn)
+            for index, match in enumerate(matches)
+            for turn in turns
+            if turn.qid in match.questions
+        ),
+        key=lambda pair: (-pair[0], pair[1], pair[2]),
+    )
+    chosen: dict[int, Turn] = {}
+    used: set[int] = set()  # turn positions already given to a requirement
+    for _, position, index, turn in pairs:
+        if index not in chosen and position not in used:
+            chosen[index] = turn
+            used.add(position)
+    return [_result(match, chosen.get(index)) for index, match in enumerate(matches)]
 
 
 def _note(session: InterviewSession, results: list[RequirementResult]) -> str | None:
@@ -132,7 +159,7 @@ def _note(session: InterviewSession, results: list[RequirementResult]) -> str | 
 
 
 def _rows(
-    db: Session, job: Job, matches: list[RequirementMatch], viewer_id: int
+    db: Session, job: Job, matches: Sequence[RequirementMatch], viewer_id: int
 ) -> list[CandidateRow]:
     pairs = list(
         db.exec(
@@ -162,7 +189,7 @@ def _rows(
             for t in turns[session.id]
             if t.status in (TurnStatus.ANSWERED.value, TurnStatus.SCORING.value)
         ]
-        results = [_requirement(m, answered) for m in matches]
+        results = _results(matches, answered)
         scored = [r.score for r in results if r.state == "scored" and r.score is not None]
         note = _note(session, results)
         scores = human[session.id]
@@ -193,38 +220,48 @@ def _rows(
     return rows
 
 
-def _newest_first(rows: list[CandidateRow]) -> list[CandidateRow]:
-    return sorted(rows, key=lambda r: (-r.created_at.timestamp(), r.session_id))
+def _ts(moment: datetime) -> float:
+    """Seconds since the epoch. SQLite gives naive datetimes back; they were written as UTC."""
+    return (moment.replace(tzinfo=UTC) if moment.tzinfo is None else moment).timestamp()
+
+
+def _newest(row: CandidateRow) -> tuple[float, str]:
+    """Tie-break: the newest application first, then the session id."""
+    return (-_ts(row.created_at), row.session_id)
 
 
 def _ordered(rows: list[CandidateRow], sort: SortKey, direction: Direction) -> list[CandidateRow]:
     """Sort `rows`; for score sorts, rows without a usable score come after, newest first."""
     sign = -1 if direction == "desc" else 1
     if sort == "applied":
-        return sorted(rows, key=lambda r: (sign * r.created_at.timestamp(), r.session_id))
+        return sorted(rows, key=lambda r: (sign * _ts(r.created_at), r.session_id))
     if sort == "name":
         return sorted(
             rows, key=lambda r: (r.candidate_name.casefold(), r.session_id), reverse=sign < 0
         )
     if sort == "needs_review":
-        tie = _newest_first(rows)  # stable sort keeps newest-first inside equal counts
-        return sorted(tie, key=lambda r: sign * r.questions_needing_review)
-    if sort == "jd_performance":
-        usable = [r for r in rows if r.jd_complete and r.jd_score is not None]
-        value = {r.session_id: r.jd_score for r in usable}
-    else:  # panel_score
-        usable = [r for r in rows if r.panel_score is not None]
-        value = {r.session_id: r.panel_score for r in usable}
-    # Stable sort over newest-first: equal scores stay newest first, then by session id.
-    ranked = sorted(_newest_first(usable), key=lambda r: sign * (value[r.session_id] or 0.0))
+        return sorted(rows, key=lambda r: (sign * r.questions_needing_review, *_newest(r)))
+    # Score sorts: (coverage, score). Coverage always comes first, most first, so a candidate
+    # scored on 1 of 4 requirements never sits above one scored on 3; the direction applies to
+    # the score inside each coverage group.
+    value: dict[str, tuple[int, float]] = {}
+    for r in rows:
+        if sort == "jd_performance" and r.jd_complete and r.jd_score is not None:
+            value[r.session_id] = (r.jd_scored, r.jd_score)
+        elif sort == "panel_score" and r.panel_score is not None:
+            value[r.session_id] = (r.panel_items, r.panel_score)
+    ranked = sorted(
+        (r for r in rows if r.session_id in value),
+        key=lambda r: (-value[r.session_id][0], sign * value[r.session_id][1], *_newest(r)),
+    )
     rest = [r.model_copy(update={"listed_after": True}) for r in rows if r.session_id not in value]
-    return ranked + _newest_first(rest)
+    return ranked + sorted(rest, key=_newest)
 
 
 def candidate_page(
     db: Session,
     job: Job,
-    matches: list[RequirementMatch],
+    matches: Sequence[RequirementMatch],
     viewer_id: int,
     sort: SortKey = "jd_performance",
     direction: Direction | None = None,

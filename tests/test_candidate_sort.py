@@ -12,8 +12,11 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session
 
+from app.api import app
 from app.auth import create_panelist
-from app.interview.candidate_sort import PAGE_SIZE, CandidatePage, candidate_page
+from app.deps import get_store
+from app.errors import IndexNotBuiltError
+from app.interview.candidate_sort import PAGE_SIZE, CandidatePage, _ts, candidate_page
 from app.interview.jd_match import RequirementMatch
 from app.interview.models import (
     CandidateProfile,
@@ -158,6 +161,53 @@ def test_a_flagged_answer_with_a_score_is_never_counted(db: Session) -> None:
     assert row.jd_score == 2.0 and not row.jd_complete
 
 
+def test_a_flagged_best_match_decides_even_when_a_weaker_match_has_a_score(
+    db: Session,
+) -> None:
+    # q-a (0.6) is flagged; q-b (0.4) has a score. The best match decides: the requirement waits
+    # for a person instead of quietly using the weaker answer.
+    _candidate(db, "Gita Dummy", 0, [("q-a", DONE, None, True), ("q-b", DONE, 4.0, False)])
+    row = _page(db).rows[0]
+    assert row.requirements[0].state == "flagged" and row.requirements[0].question == "Question q-a"
+    assert row.jd_score is None and row.listed_after
+
+
+def test_one_question_counts_for_one_requirement_only(db: Session) -> None:
+    shared = [
+        RequirementMatch(requirement="Write SQL", questions={"q-a": 0.6}),
+        RequirementMatch(requirement="Tune queries", questions={"q-a": 0.5, "q-c": 0.4}),
+    ]
+    _candidate(db, "Hari Dummy", 0, [("q-a", DONE, 5.0, False)])
+    _candidate(db, "Isha Dummy", 1, [("q-a", DONE, 5.0, False), ("q-c", DONE, 2.0, False)])
+    rows = {r.candidate_name: r for r in candidate_page(db, JOB, shared, 0).rows}
+    # Hari's one answer fills "Write SQL" (its best match), not both requirements.
+    hari = rows["Hari Dummy"]
+    assert [r.state for r in hari.requirements] == ["scored", "not_tested"]
+    assert (hari.jd_score, hari.jd_scored) == (5.0, 1)
+    # Isha's q-c answers the second requirement.
+    isha = rows["Isha Dummy"]
+    assert [r.score for r in isha.requirements] == [5.0, 2.0] and isha.jd_scored == 2
+
+
+def test_more_requirements_scored_comes_first_in_either_direction(db: Session) -> None:
+    _candidate(db, "Narrow Dummy", 0, [("q-a", DONE, 5.0, False)])  # 1 of 3 scored, 5.0
+    _candidate(db, "Broad Dummy", 1, [("q-a", DONE, 4.0, False), ("q-c", DONE, 3.0, False)])
+    assert _names(_page(db)) == ["Broad Dummy", "Narrow Dummy"]  # 2 of 3 at 3.5 first
+    assert _names(_page(db, direction="asc")) == ["Broad Dummy", "Narrow Dummy"]
+
+
+def test_a_position_with_no_requirements_lists_everyone_after(db: Session) -> None:
+    _candidate(db, "Jaya Dummy", 0, [("q-a", DONE, 4.0, False)])
+    page = candidate_page(db, JOB, [], 0)
+    row = page.rows[0]
+    assert (row.jd_total, row.jd_scored, row.jd_score) == (0, 0, None)
+    assert row.listed_after and page.sorted_count == 0 and page.requirements == []
+
+
+def test_naive_and_aware_times_compare_as_utc() -> None:
+    assert _ts(datetime(2026, 12, 20, 9, 0)) == _ts(T0)
+
+
 def test_jd_sort_orders_complete_candidates_and_lists_the_rest_after(db: Session) -> None:
     _candidate(db, "Low Dummy", 0, [("q-a", DONE, 1.0, False)])
     _candidate(db, "High Dummy", 1, [("q-a", DONE, 5.0, False)])
@@ -250,10 +300,27 @@ def test_route_needs_sign_in_and_an_assigned_position(
     assert unknown.status_code == 404
 
 
+def test_an_unassigned_position_is_404_even_when_the_index_is_missing(
+    client: TestClient,  # noqa: F811
+    db: Session,
+    panel: dict[str, str],  # noqa: F811
+) -> None:
+    def no_index() -> None:
+        raise IndexNotBuiltError("run make ingest")
+
+    app.dependency_overrides[get_store] = no_index  # the client fixture clears overrides
+    create_panelist(db, "panel.dina", "Dina (dummy)", PASSWORD)
+    dina = _sign_in(client, "panel.dina")  # nothing assigned
+    params = {"req_id": "REQ-0002"}
+    assert client.get("/candidates", params=params, headers=dina).status_code == 404
+    assert client.get("/candidates", params=params, headers=panel).status_code == 503
+
+
 @pytest.mark.parametrize(
     "params",
     [
         {},
+        {"req_id": "REQ-0002", "page": 1001},
         {"req_id": "nope"},
         {"req_id": "REQ-0002", "sort": "ai_rank"},
         {"req_id": "REQ-0002", "direction": "up"},

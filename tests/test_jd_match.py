@@ -55,6 +55,17 @@ def test_threshold_is_the_provisional_value_and_can_be_changed() -> None:
     assert strict[0].questions == {"data-sql-001": 0.62}
 
 
+def test_matches_are_cached_per_store_and_position() -> None:
+    store = StubStore(TABLE)
+    first = requirement_matches(store, JOB)  # type: ignore[arg-type]
+    asked = len(store.calls)
+    assert requirement_matches(store, JOB) == first  # type: ignore[arg-type]
+    assert len(store.calls) == asked  # the second call asked the store nothing
+    rebuilt = StubStore(TABLE)  # a rebuilt index is a new store object: asked again
+    requirement_matches(rebuilt, JOB)  # type: ignore[arg-type]
+    assert len(rebuilt.calls) == asked
+
+
 def test_closest_questions_show_near_misses_best_first() -> None:
     near = closest_questions(StubStore(TABLE), JOB, top=2)  # type: ignore[arg-type]
     assert near == [
