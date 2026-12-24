@@ -21,7 +21,11 @@ _slots = BoundedSemaphore(2)
 log = logging.getLogger(__name__)
 
 
-def extract_cv(data: bytes, kind: str) -> str:
+class ExtractionTimeout(Exception):
+    """The parser hit its time limit before it could return a result."""
+
+
+def extract_cv(data: bytes, kind: str, *, report_timeout: bool = False) -> str:
     """Return local plain text, or an empty string for unsupported or unreadable files."""
     from app.cv import MAX_CV_BYTES
 
@@ -45,6 +49,8 @@ def extract_cv(data: bytes, kind: str) -> str:
         # not look like a batch of corrupt CVs.
         code = getattr(exc, "returncode", None)
         log.warning("CV text extraction failed: %s (exit %s)", type(exc).__name__, code)
+        if report_timeout and isinstance(exc, subprocess.TimeoutExpired):
+            raise ExtractionTimeout from None
         return ""
 
 

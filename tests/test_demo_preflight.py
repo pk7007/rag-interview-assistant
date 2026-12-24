@@ -1,6 +1,8 @@
 """Local files and mocked HTTP only. No demo services or candidate records needed."""
 
+import sqlite3
 import sys
+from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
 
@@ -52,6 +54,25 @@ def test_incomplete_index(tmp_path: Path, real_bank: QuestionBank) -> None:
             checks.check_index(settings)
     finally:
         store._client.close()
+
+
+def test_panel_preflight_requires_active_assignment(tmp_path: Path) -> None:
+    path = tmp_path / "panel demo.sqlite3"
+    with pytest.raises(sqlite3.OperationalError):
+        checks.check_assignments(path)
+    assert not path.exists()
+    with closing(sqlite3.connect(path)) as db:
+        db.executescript(
+            "CREATE TABLE panelist(id INTEGER, active INTEGER);"
+            "CREATE TABLE panelassignment(panelist_id INTEGER);"
+            "INSERT INTO panelist VALUES (1,0),(2,1);"
+            "INSERT INTO panelassignment VALUES (1);"
+        )
+        with pytest.raises(checks.PreflightFailure, match="No active reviewer"):
+            checks.check_assignments(path)
+        db.execute("INSERT INTO panelassignment VALUES (2)")
+        db.commit()
+    assert checks.check_assignments(path).startswith("1 position")
 
 
 def test_ollama_local_inventory_only() -> None:

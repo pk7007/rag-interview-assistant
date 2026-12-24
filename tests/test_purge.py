@@ -91,6 +91,7 @@ def setup(
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
+        _engine(db_path).dispose()  # a restart test may have reopened the file
         _engine.cache_clear()
 
 
@@ -258,3 +259,15 @@ def test_cli_dry_run_prints_counts_only(
     assert purge_cli.main(["--session", sid, "--yes"]) == 0
     assert "removed: 1 session(s)" in capsys.readouterr().out
     assert _rows(_engine(db_path), sid) == 0
+
+
+def test_partial_purge_is_a_failed_command(
+    setup: tuple[Path, TestClient, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db_path, _, _ = setup
+    monkeypatch.setattr(purge_cli, "get_engine", lambda: _engine(db_path))
+    monkeypatch.setattr(purge_cli, "get_answer_index", lambda: None)
+    monkeypatch.setattr(
+        purge_cli, "purge_sessions", lambda *a, **kw: purge_cli.PurgeCounts(file_errors=1)
+    )
+    assert purge_cli.main(["--session", "dummy", "--yes"]) == 1

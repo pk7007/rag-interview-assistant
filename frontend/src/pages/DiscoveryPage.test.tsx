@@ -17,7 +17,8 @@ function setup(fail = false) {
         candidate_name: 'Applicant ' + (offset + i),
         experience: '1-3 years',
         shortlisted: shortlisted_only,
-        cv_status: i ? 'unreadable' : 'ready',
+        cv_status: i === 1 ? 'disabled' : i === 2 ? 'timeout' : i ? 'unreadable' : 'ready',
+        cv_limited: i === 0,
         skills: i ? [] : ['SQL'],
         evidence: i ? [] : [{ requirement: 'Data modeling', source: 'CV', quote: 'I designed SQL schemas.' }],
       }))
@@ -43,6 +44,9 @@ describe('Compare applications', () => {
     await choosePosition()
     await userEvent.click(screen.getByText('Review job requirements'))
     expect(await screen.findAllByRole('article')).toHaveLength(10)
+    expect(screen.getByText(/CV search timed out/)).toBeInTheDocument()
+    expect(screen.getByText(/CV search disabled/)).toBeInTheDocument()
+    expect(screen.getByText(/CV search reached/)).toBeInTheDocument()
     expect(calls.find(c => c.url === '/api/discovery/jobs')?.headers.Authorization).toBe('Bearer token')
     expect(calls.find(c => c.url === '/api/search/candidates')).toMatchObject({
       method: 'POST', body: { req_id: 'REQ-1003', q: '', shortlisted_only: false, offset: 0 },

@@ -2,7 +2,7 @@
 
 Use fictional profiles and documents only. Open [Compare applications](http://127.0.0.1:5173/panel/discover) and sign in as a panelist.
 
-1. Choose a position. The reviewer list includes closed postings still present on the job board.
+1. Choose a position. Only assigned postings are listed, including closed positions still on the board.
 2. Leave the topic empty to check each posted requirement. Alternatively enter a technical query such as SQL query optimization.
 3. Inspect CV excerpts and numbered answers. Use the report to verify context and access the original CV. The terms displayed are literal mentions. A passage can discuss a skill without demonstrating it.
 4. Select two or three applications for side-by-side comparison. Missing evidence appears explicitly. Reviewers can select across pages. Changing the search clears the comparison.
@@ -10,9 +10,9 @@ Use fictional profiles and documents only. Open [Compare applications](http://12
 
 ## Scope and evidence
 
-The database selects ten applications at a time by position and optional shortlist, newest first. A search retrieves relevant passages for each application on that page. Every application on the page stays listed: there is no evidence-only filter, because a search can miss a real skill (an application with no match says to review the original). Profiles for removed postings and historical sessions without a profile remain accessible from the main sessions list. The unit is an application. The system does not merge separate applications from one person.
+The database selects ten applications at a time by position and optional shortlist, newest first. A search retrieves relevant passages for each application on that page. Every application on the page stays listed: there is no evidence-only filter, because a search can miss a real skill (an application with no match says to review the original). The main sessions list also enforces assignments. Historical sessions without profiles are hidden. The unit is an application. The system does not merge separate applications from one person.
 
-The panel verifies the original file length and SHA-256 before extraction. A local child process reads the first eight PDF pages or the main DOCX XML up to 2 MiB. Extraction stops at 16,000 characters. Each parser has a four-second deadline and runs with a 256 MiB limit on Windows and Linux. PDF images require manual review. The parser does not perform OCR or scan for malware. Process limits offer no guarantee against malicious files.
+The panel verifies the original file length and SHA-256 before extraction. A local child process reads the first eight PDF pages or the main DOCX XML up to 2 MiB. Extraction stops at 16,000 characters. Each parser has a four-second deadline and runs with a 256 MiB limit on Windows and Linux. PDF images require manual review. The panel reports timeouts separately and warns about the character and passage limits. Set BEACON_CV_PARSING=0 before server startup to skip CV extraction. The parser does not perform OCR or scan for malware. Process limits offer no guarantee against malicious files.
 
 Known identifiers from the application are removed from extracted text before Presidio masking. Masking is fallible. The CV stays outside the scoring LLM. Original uploads and profiles remain on disk under existing storage rules. Masked excerpts and discovery embeddings exist for the request. The answer index is separate. The UI keeps comparison state in memory and the database stores shortlist membership by reviewer and application.
 

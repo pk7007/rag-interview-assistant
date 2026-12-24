@@ -205,7 +205,8 @@ export interface ApplicationEvidence {
   candidate_name: string
   experience: string
   shortlisted: boolean
-  cv_status: 'ready' | 'unavailable' | 'unreadable'
+  cv_status: 'ready' | 'unavailable' | 'unreadable' | 'disabled' | 'timeout'
+  cv_limited?: boolean
   skills: string[]
   evidence: { source: string; quote: string; requirement: string }[]
 }

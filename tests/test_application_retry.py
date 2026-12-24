@@ -2,6 +2,7 @@
 
 import json
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import Barrier
 from uuid import uuid4
@@ -45,7 +46,12 @@ def test_repeat_and_conflicting_application(
 
     first = apply(key, "Keep this draft")
     assert first.status_code == 201
+    session = db.get(InterviewSession, first.json()["session_id"])
+    assert session is not None
+    expires = session.candidate_token_expires
     replay = apply(key, "Keep this draft").json()
+    db.refresh(session)
+    assert session.candidate_token_expires == expires
     # Same session; a fresh candidate token replaces the one whose response was lost.
     assert replay["candidate_token"] != first.json()["candidate_token"]
     assert {**replay, "candidate_token": ""} == {**first.json(), "candidate_token": ""}
@@ -54,6 +60,9 @@ def test_repeat_and_conflicting_application(
     assert apply("predictable", "Keep this draft").status_code == 422
     assert len(db.exec(select(InterviewSession)).all()) == 1
     assert len(list(cv_dir.glob("*.pdf"))) == 1
+    session.candidate_token_expires = datetime.now(UTC) - timedelta(seconds=1)
+    db.commit()
+    assert apply(key, "Keep this draft").status_code == 409
     assert apply(str(uuid4()), "Keep this draft").json()["session_id"] != first.json()["session_id"]
 
 

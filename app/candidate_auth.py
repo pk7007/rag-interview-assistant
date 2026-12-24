@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 
 from sqlmodel import Session
 
-from app.errors import SessionNotFoundError
+from app.errors import ApplicationConflictError, SessionNotFoundError
 from app.interview.models import InterviewSession
 
 # An interview takes minutes; a day leaves room for a break without keeping access open long.
@@ -26,15 +26,20 @@ def _digest(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-def issue_token(db: Session, session: InterviewSession, now: datetime | None = None) -> str:
-    """Give the session a new token (replacing any earlier one) and return it once."""
-    token = secrets.token_urlsafe(32)
+def new_token() -> str:
+    return secrets.token_urlsafe(32)
+
+
+def attach_token(session: InterviewSession, token: str, *, replay: bool = False) -> None:
+    """Stage the digest in the caller's transaction. Retries keep the original deadline."""
+    now = datetime.now(UTC)
+    if replay:
+        expires = session.candidate_token_expires
+        if expires is None or expires.replace(tzinfo=UTC) <= now:
+            raise ApplicationConflictError("This application has expired. Start a new application.")
+    else:
+        session.candidate_token_expires = now + TOKEN_TTL
     session.candidate_token_hash = _digest(token)
-    session.candidate_token_expires = (now or datetime.now(UTC)) + TOKEN_TTL
-    db.add(session)
-    db.commit()
-    db.refresh(session)
-    return token
 
 
 def check_token(

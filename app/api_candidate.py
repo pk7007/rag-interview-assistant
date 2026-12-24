@@ -19,7 +19,7 @@ from sqlmodel import Session
 
 from app.api_jobs import JobsDep, TodayDep
 from app.api_panel import CvDirDep
-from app.candidate_auth import check_token, issue_token
+from app.candidate_auth import check_token, new_token
 from app.cv import MAX_CV_BYTES, check_cv
 from app.db import get_db
 from app.deps import get_llm, get_masker_dep, get_scoring_worker, get_store
@@ -198,7 +198,6 @@ def start_session(
     jobs: JobsDep,
     on: TodayDep,
     cv_dir: CvDirDep,
-    db: Annotated[Session, Depends(get_db)],
     idempotency_key: Annotated[
         str | None,
         Header(
@@ -226,18 +225,17 @@ def start_session(
         job_title=job.title,
         **body.candidate.model_dump(),
     )
+    token = new_token()
     s = service.start_session(
         job.role,
         job.num_questions,
         profile=profile,
         cv=checked,
         cv_dir=cv_dir,
+        candidate_token=token,
         # A UUID is case-insensitive: one key in either case is one application.
         idempotency_key=idempotency_key.lower() if idempotency_key else None,
     )
-    # A second small commit: if it fails, the client sees a 5xx and retries; with an
-    # Idempotency-Key (the web app always sends one) the retry gets this same session back.
-    token = issue_token(db, s)  # `db` is the service's session: one per request
     return StartOut(
         session_id=s.id,
         role=Role(s.role),

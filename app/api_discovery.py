@@ -11,7 +11,7 @@ from sqlmodel import col, select
 from app.api_jobs import JobsDep
 from app.api_panel import CvDirDep, DbDep, PanelistDep, _id, _no_store
 from app.assignments import allowed_req_ids
-from app.cv_extract import extract_cv
+from app.cv_extract import MAX_CHARS, ExtractionTimeout, extract_cv
 from app.deps import get_cv_parsing, get_masker_dep, get_reranker, get_store
 from app.errors import CvIntegrityError, CvNotFoundError, JobNotFoundError
 from app.interview.discovery import (
@@ -47,7 +47,8 @@ class ApplicationEvidence(BaseModel):
     candidate_name: str
     experience: str
     shortlisted: bool
-    cv_status: Literal["ready", "unavailable", "unreadable"] = "unavailable"
+    cv_status: Literal["ready", "unavailable", "unreadable", "timeout", "disabled"] = "unavailable"
+    cv_limited: bool = False
     skills: list[str] = Field(default_factory=list)
     evidence: list[Evidence] = Field(default_factory=list)
 
@@ -76,7 +77,12 @@ def _cv_passages(
         cv, data = stored_cv(db, folder, person.session_id)
     except (CvNotFoundError, CvIntegrityError, OSError):
         return []
-    text = extract_cv(data, cv.kind)
+    try:
+        text = extract_cv(data, cv.kind, report_timeout=True)
+    except ExtractionTimeout:
+        result.cv_status = "timeout"
+        return []
+    at_limit = len(text) >= MAX_CHARS
     if not text.strip():
         result.cv_status = "unreadable"
         return []
@@ -90,7 +96,9 @@ def _cv_passages(
     masked = masker.mask(text).text
     result.cv_status = "ready"
     result.skills = skills_in(masked)
-    return passages(person.session_id, "CV", masked)[:100]
+    chunks = passages(person.session_id, "CV", masked)
+    result.cv_limited = at_limit or len(chunks) > 100
+    return chunks[:100]
 
 
 @router.post("/search/candidates")
@@ -137,8 +145,10 @@ def discover(
             experience=profile.experience,
             shortlisted=profile.session_id in selected,
         )
-        if cv_parsing:  # BEACON_CV_PARSING=0: CVs are skipped (cv_status stays "unavailable")
+        if cv_parsing:
             items.extend(_cv_passages(db, folder, profile, result, masker))
+        else:
+            result.cv_status = "disabled"
         page.results.append(result)
     turns = db.exec(
         select(Turn)

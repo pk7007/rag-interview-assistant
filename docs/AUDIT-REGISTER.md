@@ -6,7 +6,7 @@
 
 ## Decisions before expanding use
 
-1. Keep real applicants out until candidate access, panel assignments, masking, deletion and CV handling are addressed. Start with A6, A8–A11, A23–A25 and B7–B8.
+1. Keep real applicants out until access oversight, masking, deletion and CV handling have been verified. Start with A6, A8–A11, A23–A25 and B7–B8.
 2. Obtain independent human judgments and define scoring tolerances before interpreting AI grades. See A1–A5, A7, A18 and B22. Quote checks alone establish no grade accuracy.
 3. Keep one local server process. Validate recovery under real database failures and concurrent submissions before increasing concurrency. See A12–A14, A19, A22, B3, B11, B16 and B25.
 
@@ -66,7 +66,7 @@
 | B18 | Cache protection | Fixed | `app/api_panel.py` sets no-store on both routers and explicit CV responses. | Keep response-header checks when adding endpoints. |
 | B19 | Validation privacy | Fixed | `app/api.py` suppresses unknown field names in validation errors, including multipart validation passed by `app/api_candidate.py`. | Test both ordinary and application-form errors. |
 | B20 | CV integrity | Fixed | `app/interview/panel.py` verifies file length and SHA-256. `app/api_panel.py` returns the verified bytes. | Retain the same-length file replacement test in `tests/test_api.py`. |
-| B21 | Evaluation fingerprints | Partial | `scripts/eval_retrieval.py` emits a golden fingerprint. The historical `results/retrieval.json` predates it. | Archive a new fingerprinted result alongside the historical one. |
+| B21 | Evaluation fingerprints | Fixed | The fingerprint in results/retrieval.json matches the 60 current normalized golden queries. | Recheck when the fixture changes. |
 | B22 | Reproducible measurements | Partial | `results/answer_search.json` adds evidence. `results/latency.json` covers asynchronous submissions only. | Capture device provenance, paired HTTP timings and injection results. |
 | B23 | Startup test coverage | Fixed | `tests/test_startup_order.py` enters the actual lifespan with a temporary database and a mock worker. | Test process restart with real queue execution separately. |
 | B24 | Index reuse tests | Fixed | `tests/test_answer_search.py` records embed calls and checks changed-answer indexing. | Preserve call-count tests under index changes. |
@@ -83,14 +83,14 @@ Six reviewer passes (security, RAG pipeline, Python, FastAPI, React, TypeScript)
 | P02 | Rubric snapshot fallback | Fixed | `app/interview/service.py` `_snapshot` no longer stores a turn without its rubric; an index without the rubric gives 503 `index_not_built`. `tests/test_background_scoring.py::test_question_without_a_readable_rubric_is_not_asked`. | Older rows without a snapshot still use the bank check in `scoring_worker._rubric_for`. |
 | P06 | Compare "evidence only" filter | Fixed | Filter removed from `frontend/src/pages/DiscoveryPage.tsx`; every application stays listed with "Review the original application". `DiscoveryPage.test.tsx`. | None. |
 | C1 | Skill badges from ordinary words | Fixed | `skills_in` needs exact spelling for Go, REST, React, Rust, Spark, Flask, Git. `tests/test_discovery.py::test_ordinary_words_do_not_earn_skill_badges`. | Badges stay literal mentions, never competence. |
-| C2 | Non-ASCII words dropped by search | Fixed | `app/retrieval/hybrid.py` tokenizes with Unicode `\w`. `tests/test_hybrid.py::test_tokenize_keeps_non_ascii_words`. | Re-run `make eval` and the answer-search evals (tokenizer changed). |
+| C2 | Non-ASCII words dropped by search | Fixed | `app/retrieval/hybrid.py` tokenizes with Unicode `\w`. `tests/test_hybrid.py::test_tokenize_keeps_non_ascii_words`. | The December 23 retrieval and answer-search results include the updated tokenizer. Preserve their provenance. |
 | C3 | Retry route wiring | Fixed | Moved to `app/api_review.py`: worker injected, attempt number from the database, queue failure is 503 `scoring_unavailable`, unknown session history is 404. `tests/test_review_workflow.py`. | None. |
-| C4 | Silent CV extraction failures | Partial | `app/cv_extract.py` logs the error type and exit code (no content). The panel still sees "unreadable". | Show a distinct "could not read now" status for timeouts. |
+| C4 | Silent CV extraction failures | Partial | The comparison screen now distinguishes timeouts, disabled parsing and unreadable files. Parser errors log the error type and exit code. | Distinguish a missing parser dependency from an unreadable document. |
 | C5 | Shortlist table registration | Fixed | `ShortlistEntry` moved to `app/interview/models.py`, created by every process. | None. |
 | C6 | Stale answer vectors | Partial | `VectorStore.delete` exists and the purge removes a session's vectors. Older revisions of a still-stored answer remain until that session is purged. | Prune ids not in the current rows during search sync. |
 | C7 | Compare request cost | Open | One `/search/candidates` page extracts and masks up to 10 CVs in the request thread (up to 4 s each, two at a time). | Cache masked CV text per session and CV hash, or lower the page size. |
 | C8 | Threshold tuning vs holdout | Open | Discovery (0.35/0.40/0.46) and answer-search (0.30/0.40) cutoffs were tuned on the sets they are reported on; holdout is 8/11 for discovery. `scripts/eval_discovery.py` now records provenance. | Quote holdout numbers only; freeze a holdout baseline before more tuning. |
-| C9 | CV passage cap | Open | `app/api_discovery.py` searches the first 100 passages; skill badges see the whole text. | Flag truncation, or pick passages by section. |
+| C9 | CV passage cap | Fixed | The comparison page warns when the 100-passage or character limit is reached. CV terms can cover more text than the passage search. | Keep the separate eight-page PDF cap in mind. |
 | C10 | Front-end robustness | Fixed | Idempotency key works on plain http (`newRequestKey`), highlight regex is guarded for old Safari, position page resets on change, retry button cannot stay stuck, Score-first view no longer mentions AI notes. | Focus handling on Compare paging and live-region announcements remain small a11y items. |
 
 ## D · P03–P07 reviewer follow-up (23 December)
@@ -103,16 +103,16 @@ Security, FastAPI/Python and React reviewers read `cb574b1..817ea0e` (candidate 
 | D2 | Purge orphans after a failed file step | Fixed | `--older-than` also sweeps CV files (over an hour old) and answer vectors with no session row (`app/purge.py` `orphan_ids`). `tests/test_purge.py::test_orphan_ids_finds_files_and_vectors_without_a_session`. | None. |
 | D3 | Purge racing a submit | Fixed | Purge skips sessions with an answer being scored and, for `--older-than`, interviews the candidate can still continue (active, token not expired). `tests/test_purge.py::test_interview_the_candidate_can_continue_is_skipped_until_its_token_expires`. | `--session` deletes a live interview on purpose; its next request gets 404. |
 | D4 | Token response cacheable | Fixed | `POST /sessions` sends `Cache-Control: no-store`. Same test as D1. | None. |
-| D5 | Token replaced on replay; 24-hour hard expiry | Open | An Idempotency-Key replay issues a fresh token; the token cannot be extended. Documented in HANDOVER. | Decide whether a replay after first use should still issue a token. |
-| D6 | Session and token in two commits | Partial | The token commit follows session creation; a keyless retry after a failure there leaves an extra session. The web app always sends a key. | Move the token into the session's own commit if keyless clients appear. |
+| D5 | Token replaced on replay; 24-hour hard expiry | Partial | A matching retry replaces the previous token within the original 24-hour window. After expiry the request returns 409. | Decide whether to stop rotation after the first interview answer. |
+| D6 | Session and token in two commits | Fixed | The token digest and original session now commit together, including for keyless clients. The token test counts commits. | A keyless client can still create duplicates after a lost response. |
 | D7 | Interview screen after a refused token | Fixed | A 401/403/404 shows the no-access screen (focused heading, link to positions) instead of "Try again"; `tokenFor` reads own keys only. `InterviewPage.test.tsx`. | Add the no-access screen to the render snapshots. |
-| D8 | Purge details | Fixed | Ids chunked by 500, dry-run uses `COUNT`, failed deletes logged by error type; `panelist assign` warns about an unknown position. | `app/interview/panel.py` is 311 lines, slightly over the 300-line guide. |
+| D8 | Purge details | Fixed | The purge command previews deletions by default and now exits with code 1 after partial file or vector deletion. A regression test covers the exit status. | Monitor failure counts and retry incomplete purges. |
 
 ## Verification on 23 December
 
-- After P03–P07 and the D fixes: backend 432 passed (1 slow real-model test deselected), ruff checks and formatting passed; frontend 102 tests passed, the production build passed, and `make ui-check` reported 0 FAIL.
-- Earlier the same day: backend suite passed 398 tests with 94% statement coverage. Ruff checks and formatting passed.
-- Frontend passed 98 tests, type checking and the production build. Seven Fast Refresh warnings remain in modules that mix components and other exports.
+- Independent review of commit 1532d46 and subsequent working-tree fixes passed 437 backend tests with 94% statement coverage and 102 frontend tests. Python lint and formatting, frontend type checking and production build passed. Eight React Fast Refresh warnings remain.
+- The live panel setup check failed. At review time, no active reviewer had an assignment. No permissions were changed. Temporary reviewers were assigned REQ-1003 for isolated browser verification.
+- The December 23 agreement report now matches the latest scoring run. It counted 45 accepted items with checked quotes, 54 accepted zero scores without quotes and nine flagged items. No human scores have been recorded.
 - Local Chrome exercised a 390-pixel application, private practice, a one-question dummy interview and two desktop reviewers. Both reviewers saved, signed in again, verified persistence and opened the full report and history. Both live Ollama and a simulated unavailable endpoint passed. These checks exercised workflow behavior. The model's numeric output received no expert assessment.
 - Additional scope limits include page-only filtering, voluntary score concealment, in-memory application retry keys, history limited to 50 displayed events, and no complete record of access or model versions. Concurrent starts with one key are tested. Reloading creates a fresh draft, so two different keys can still create separate applications.
 - The 22 December build review records the earlier research and decision process. This register supersedes its test counts. The original 54 rows track the audit baseline. Additional observations above are outside those counts.

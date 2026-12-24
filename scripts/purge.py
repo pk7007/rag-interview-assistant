@@ -76,7 +76,7 @@ def main(argv: list[str]) -> int:
         print(f"Error: {type(exc).__name__}", file=sys.stderr)  # no ids or text in the output
         return 1
     _report(counts, dry_run=not args.yes)
-    return 0
+    return 1 if counts.file_errors else 0
 
 
 if __name__ == "__main__":

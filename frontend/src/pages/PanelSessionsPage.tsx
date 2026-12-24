@@ -112,7 +112,7 @@ function Sessions({ page }: { page: number }) {
           </div>
         ) : null}
         {sessions !== null && sessions.length === 0 ? (
-          <p className="text-ink-muted">{page === 1 ? 'No interviews yet. Start one from the candidate screen.' : 'No sessions on this page. Return to the newest sessions.'}</p>
+          <p className="text-ink-muted">{page === 1 ? 'No interviews yet for your assigned positions. If you expected applications, check your assignments with the panel administrator.' : 'No sessions on this page. Return to the newest sessions.'}</p>
         ) : null}
 
         {reviewOnly && rows.length > 0 && !visible.length ? (

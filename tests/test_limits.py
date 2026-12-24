@@ -100,6 +100,6 @@ def test_compare_skips_cvs_when_parsing_is_off(signed: TestClient) -> None:  # n
         result = signed.post(URL, json=REQ).json()["results"][0]
     finally:
         app.dependency_overrides.pop(get_cv_parsing, None)
-    assert result["cv_status"] == "unavailable"
+    assert result["cv_status"] == "disabled"
     assert result["skills"] == []
     assert all(not e["source"].startswith("CV") for e in result["evidence"])

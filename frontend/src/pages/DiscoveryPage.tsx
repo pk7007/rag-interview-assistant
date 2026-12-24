@@ -102,7 +102,7 @@ export function DiscoveryPage() {
       {jobs === null ? error
         ? <Button onClick={() => { setError(null); setRetry(retry + 1) }}>Retry loading positions</Button>
         : <p role="status">Loading positions…</p>
-        : jobs.length === 0 ? <p>No positions are available.</p> :
+        : jobs.length === 0 ? <p>No positions are assigned to you on this job board. Ask your panel administrator to check your assignments.</p> :
         <form role="search" onSubmit={event => {
           event.preventDefault()
           if (busy || !req) return
@@ -167,7 +167,10 @@ export function DiscoveryPage() {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h3 className="text-lg font-semibold">{row.candidate_name}</h3>
-                  <p className="text-sm text-ink-muted">{row.experience} experience · CV {row.cv_status}</p>
+                  <p className="text-sm text-ink-muted">{row.experience} experience · {row.cv_status === 'disabled'
+                    ? 'CV search disabled by administrator' : row.cv_status === 'timeout'
+                      ? 'CV search timed out. Retry the search.' : 'CV ' + row.cv_status}</p>
+                  {row.cv_limited && <p className="text-sm">CV search reached its text or passage limit. Check the full document in the report.</p>}
                 </div>
                 <Link className={link} to={'/panel/' + id}>Open report</Link>
               </div>

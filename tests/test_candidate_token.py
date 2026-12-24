@@ -56,6 +56,24 @@ def test_token_opens_its_own_session_only(client: TestClient, db: Session) -> No
     assert other_sid != sid
 
 
+def test_application_and_token_commit_together(
+    client: TestClient,  # noqa: F811
+    db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    commits = []
+    commit = db.commit
+
+    def record_commit() -> None:
+        commit()
+        commits.append(True)
+
+    monkeypatch.setattr(db, "commit", record_commit)
+    sid, token = _apply_plain(client)
+    assert len(commits) == 1
+    assert check_token(db, sid, token).id == sid
+
+
 def test_only_the_hash_is_stored(client: TestClient, db: Session) -> None:  # noqa: F811
     sid, token = _apply_plain(TestClient(app))
     row = db.get(InterviewSession, sid)

@@ -95,6 +95,20 @@ def check_model(client: httpx.Client, settings: Settings) -> str:
     return f"{model} installed (inference untested)"
 
 
+def check_assignments(path: Path) -> str:
+    """Check the configured demo DB without creating tables or reading candidate details."""
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        count = db.execute(
+            "SELECT COUNT(*) FROM panelassignment a JOIN panelist p ON p.id = a.panelist_id "
+            "WHERE p.active = 1"
+        ).fetchone()[0]
+    if not count:
+        raise PreflightFailure(
+            "No active reviewer has an assignment. Check python tasks.py panelist list."
+        )
+    return f"{count} position assignment(s) for active reviewers"
+
+
 def check_api(client: httpx.Client, base: str) -> str:
     if fetch(client, base + "/health").json() != {"status": "ok"}:
         raise PreflightFailure("Unexpected health response.")
@@ -151,6 +165,7 @@ def main() -> int:
             checks += [
                 run("Live API", lambda: check_api(client, API)),
                 run("Live frontend", lambda: check_ui(client)),
+                run("Panel access", lambda: check_assignments(settings.db_path)),
                 run("Ollama", lambda: check_model(client, settings)),
             ]
     return 0 if all(checks) else 1

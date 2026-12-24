@@ -1,17 +1,19 @@
 {
   "script": "scripts/eval_scoring.py",
-  "generated_at": "2026-12-10T10:39:12+00:00",
-  "git_commit": "8fe8f39",
+  "generated_at": "2026-12-23T09:52:33+00:00",
+  "git_commit": "1532d46",
   "scoring_run": {
-    "generated_at": "2026-12-10T10:29:28+00:00",
-    "git_commit": "8fe8f39",
-    "model": "qwen2.5:7b"
+    "generated_at": "2026-12-23T09:03:06+00:00",
+    "git_commit": "7ae0e30",
+    "model": "qwen2.5:7b",
+    "prompt_sha256": "e6ac23701dc6acd1dff366e5b3b97e92b4a32a5d7a38cc97e796d54352b2b72e",
+    "matches_current_prompt": true
   },
   "grounding_in_scoring_run": {
     "rubric_items": 108,
-    "accepted_with_quotes_checked": 47,
-    "accepted_score_0_no_quote_needed": 60,
-    "flagged": 1
+    "accepted_with_quotes_checked": 45,
+    "accepted_score_0_no_quote_needed": 54,
+    "flagged": 9
   },
   "human_scores": "human_scores.csv",
   "sheet_rows": 108,

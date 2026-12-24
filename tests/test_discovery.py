@@ -118,3 +118,19 @@ def test_ordinary_words_do_not_earn_skill_badges() -> None:
     parts = passages("s", "CV", "<PERSON_1>\n" + "JavaScript " * 100)
     assert parts and all(len(p.quote) <= 360 for p in parts)
     assert not match_passages(["Java"], parts, FakeEmbedder(), FakeReranker())
+
+
+def test_compare_distinguishes_partial_cv_and_timeout(
+    signed: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app import api_discovery
+
+    _start(signed, 1)
+    reader = Mock(return_value="SQL processing\n" * 101)
+    monkeypatch.setattr(api_discovery, "extract_cv", reader)
+    result = signed.post(URL, json=REQ).json()["results"][0]
+    assert result["cv_limited"] and result["cv_status"] == "ready"
+    reader.side_effect = api_discovery.ExtractionTimeout
+    result = signed.post(URL, json=REQ).json()["results"][0]
+    assert result["cv_status"] == "timeout"
+    assert result["skills"] == []

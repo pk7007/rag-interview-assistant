@@ -21,6 +21,7 @@ from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, select
 
+from app.candidate_auth import attach_token
 from app.cv import CvFile, save_cv
 from app.errors import (
     AnswerMismatchError,
@@ -96,6 +97,7 @@ class InterviewService:
         cv: CvFile | None = None,
         cv_dir: Path | None = None,
         idempotency_key: str | None = None,
+        candidate_token: str | None = None,
     ) -> InterviewSession:
         """Create a session; with `profile` (and `cv`), save the application in the same commit.
 
@@ -109,6 +111,8 @@ class InterviewService:
             current_difficulty=start_difficulty,
             seed=random.SystemRandom().randrange(2**31),
         )
+        if candidate_token is not None:
+            attach_token(session, candidate_token)
         self.db.add(session)
         if idempotency_key is not None:
             if profile is None or cv is None:
@@ -116,7 +120,12 @@ class InterviewService:
             self.db.flush()  # the session row must exist before the receipt points at it
             earlier = reserve_or_replay(self.db, session.id, idempotency_key, profile, cv)
             if earlier is not None:  # the same application, sent again: answer with it
-                return self.get_session(earlier)
+                original = self.get_session(earlier)
+                if candidate_token is not None:
+                    attach_token(original, candidate_token, replay=True)
+                    self.db.commit()
+                    self.db.refresh(original)
+                return original
         if profile is not None:
             profile.session_id = session.id
             self.db.add(profile)
