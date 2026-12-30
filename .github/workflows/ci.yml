@@ -8,10 +8,12 @@ on:
 permissions:
   contents: read
 
+# Pull requests share one group per branch, so a new push cancels the superseded run.
+# Pushes to main get a group per run, so every commit on main keeps its own result
+# (a shared group would hold only one pending run and drop the older queued ones).
 concurrency:
-  group: ci-${{ github.ref }}
-  # Cancel superseded runs on pull requests only; every push to main keeps its own result.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   backend:
