@@ -1,7 +1,7 @@
 {
   "script": "scripts/regrade_scoring_run.py",
-  "generated_at": "2027-01-02T05:30:36+00:00",
-  "git_commit": "b25be11",
+  "generated_at": "2027-01-02T05:43:27+00:00",
+  "git_commit": "19b3b06",
   "scoring_run": {
     "git_commit": "7ae0e30",
     "model": "qwen2.5:7b"
