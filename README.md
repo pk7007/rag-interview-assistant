@@ -146,9 +146,9 @@ Run on 2 January 2027:
 
 | Suite | Command | Result |
 |---|---|---|
-| Backend | `make test` | 497 passed, 1 slow test deselected |
+| Backend | `make test` | 504 passed, 1 slow test deselected |
 | Backend lint | `make lint` | ruff check and format: clean |
-| Front end | `make ui-test` | 111 passed (13 files) |
+| Front end | `make ui-test` | 112 passed (13 files) |
 | Front end types and build | `make ui-build` | `tsc` clean, Vite build succeeds |
 
 - Tests never call a real model: `FakeLLMClient` plays scripted replies (including invalid JSON and exceptions) and `FakeEmbedder` replaces the embedding model. The one test that loads the real embedder is marked `slow` (`make test-all`).

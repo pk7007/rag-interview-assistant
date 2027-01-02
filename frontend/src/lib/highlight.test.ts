@@ -60,6 +60,15 @@ describe('findQuoteRanges', () => {
     expect(findQuoteRanges(ANSWER, ["'matching rows.'"])).toEqual([])
     expect(findQuoteRanges(ANSWER, ["'keeps only matching rows"])).toEqual([])
   })
+
+  it('does not let a stripped quote end inside a number or a word', () => {
+    expect(findQuoteRanges('the p99 latency is 2.5 ms', ["'p99 latency is 2.'"])).toEqual([])
+    expect(findQuoteRanges('safe for production-grade work', ['safe for production.'])).toEqual([])
+    expect(findQuoteRanges('latency is 2. Then', ["'p99 latency is 2.'", "'latency is 2.'"]))
+      .toEqual([[0, 12]])
+    expect(findQuoteRanges('keeps all rows and drops rows', ['"keeps all rows" and "drops rows"']))
+      .toEqual([])
+  })
 })
 
 describe('stripQuoteEdges', () => {
@@ -70,6 +79,8 @@ describe('stripQuoteEdges', () => {
     expect(stripQuoteEdges("the users'")).toBe("the users'")
     expect(stripQuoteEdges("'lone opening")).toBe("'lone opening")
     expect(stripQuoteEdges('rows. left join')).toBe('rows. left join')
+    expect(stripQuoteEdges('"a" and "b"')).toBe('"a" and "b"')
+    expect(stripQuoteEdges("'don't block the loop'")).toBe("don't block the loop")
   })
 })
 

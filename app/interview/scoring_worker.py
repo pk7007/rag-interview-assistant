@@ -72,28 +72,14 @@ def _rubric_for(turn: Turn, store: StoreSource) -> RetrievedRubric:
     never swap in a different rubric. Older turns (no snapshot) fall back to the store, and
     only if the bank still has the same question text."""
     if turn.rubric_json:
-        return _with_reference(turn, _validated_snapshot(turn))
+        # A snapshot stored before reference answers were kept has none. It is scored from
+        # the rubric alone, as when it was asked: taking today's reference from the bank
+        # could grade it against a model answer edited since.
+        return _validated_snapshot(turn)
     bank = load_bank(get_settings().bank_path)
     if not any(q.id == turn.qid and q.question == turn.question for q in bank.questions):
         raise RubricMismatchError(f"question changed in the bank since turn {turn.id}")
     return get_rubric(store() if callable(store) else store, turn.qid)
-
-
-def _with_reference(turn: Turn, rubric: RetrievedRubric) -> RetrievedRubric:
-    """Snapshots stored before reference answers were kept have none. Take it from the bank
-    only while the bank still has the same question text and the same rubric ids; otherwise
-    the scorer works from the rubric alone (as it did before), rather than against a model
-    answer written for a different question."""
-    if rubric.reference_answer is not None:
-        return rubric
-    bank = load_bank(get_settings().bank_path)
-    question = next(
-        (q for q in bank.questions if q.id == turn.qid and q.question == turn.question), None
-    )
-    if question is None or {r.id for r in question.rubric} != set(rubric.ids):
-        log.info("turn %s: old rubric snapshot, bank changed; scoring without reference", turn.id)
-        return rubric
-    return rubric.model_copy(update={"reference_answer": question.reference_answer})
 
 
 def score_turn(db: Session, store: StoreSource, llm: LLMClient, turn_id: int) -> Turn | None:

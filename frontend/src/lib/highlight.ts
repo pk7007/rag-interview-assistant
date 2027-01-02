@@ -61,13 +61,17 @@ const WRAPPING_QUOTES = ['"', "'", '`']
 const TRAILING_PUNCTUATION = /[.,;:!?\u2026]+$/u
 
 /** Like the backend's strip_quote_edges: drop quote marks wrapped around the whole quote and
- * punctuation at its end, repeatedly. A lone mark is kept ("the users'"). */
+ * punctuation at its end, repeatedly. A lone mark is kept ("the users'"), and so are double
+ * quotes or backticks that do not wrap the whole quote ('"a" and "b"'). An apostrophe inside
+ * single quotes is allowed ("'don't block'"). */
 export function stripQuoteEdges(normalizedQuote: string): string {
   let q = normalizedQuote.trim()
   for (;;) {
     const before = q
     q = q.replace(TRAILING_PUNCTUATION, '').trimEnd()
-    if (q.length >= 2 && q[0] === q.at(-1) && WRAPPING_QUOTES.includes(q[0]!)) {
+    const mark = q[0] ?? ''
+    const wraps = q.length >= 2 && mark === q.at(-1) && WRAPPING_QUOTES.includes(mark)
+    if (wraps && (mark === "'" || !q.slice(1, -1).includes(mark))) {
       q = q.slice(1, -1).trim()
     }
     if (q === before) return q
@@ -81,11 +85,18 @@ export function findQuoteRanges(text: string, quotes: readonly string[]): Array<
   const ranges: Array<[number, number]> = []
   // Python's Unicode \w matches letters, numbers and underscores.
   const word = '[\\p{L}\\p{N}_]'
-  const find = (q: string): Array<[number, number]> | null => {
+  // After stripping, the quote must also start after a space, an opening bracket or a quote
+  // mark, and end at a space, the end, or punctuation followed by one ("is 2." never matches
+  // "is 2.5"; "production." never matches "production-grade"). Same rule as the backend.
+  const beforeStripped = '(?<![^\\s(\\[\'"`])'
+  const afterStripped = '(?=$|\\s|[.,;:!?)\\]\'"`\u2026]+(?:\\s|$))'
+  const find = (q: string, stripped = false): Array<[number, number]> | null => {
     if (q.split(' ').length < MIN_QUOTE_WORDS) return []
+    const before = stripped ? beforeStripped : '(?<!' + word + ')'
+    const after = stripped ? afterStripped : '(?!' + word + ')'
     let pattern: RegExp
     try { // lookbehind needs Safari 16.4+; an older engine shows the answer unhighlighted
-      pattern = new RegExp('(?<!' + word + ')' + escapeRegExp(q) + '(?!' + word + ')', 'gu')
+      pattern = new RegExp(before + escapeRegExp(q) + after, 'gu')
     } catch {
       return null
     }
@@ -97,7 +108,10 @@ export function findQuoteRanges(text: string, quotes: readonly string[]): Array<
     let found = find(q)
     if (found === null) return []
     // Same second chance as the backend: wrapping quote marks and end punctuation forgiven.
-    if (found.length === 0) found = find(stripQuoteEdges(q))
+    if (found.length === 0) {
+      const stripped = stripQuoteEdges(q)
+      if (stripped !== q) found = find(stripped, true)
+    }
     if (found === null) return []
     ranges.push(...found)
   }

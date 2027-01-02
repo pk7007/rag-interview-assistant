@@ -223,6 +223,41 @@ def test_altered_or_invented_quote_is_still_rejected_after_edge_stripping(quote:
     assert status is Status.QUOTE_NOT_FOUND
 
 
+@pytest.mark.parametrize(
+    ("quote", "answer"),
+    [
+        ("'p99 latency is 2.'", "the p99 latency is 2.5 ms"),  # a full stop inside a number
+        ("safe for production.", "it is safe for production-grade work"),  # inside a word
+        ("'safe for production'", "it is safe for production-grade work"),
+        ('"keeps all rows" and "drops rows"', 'a left join "keeps all rows" and "drops rows"'),
+    ],
+)
+def test_edge_stripping_does_not_let_a_quote_end_inside_a_word_or_number(
+    quote: str, answer: str
+) -> None:
+    reply = ScoreReply.model_validate_json(_reply(_item("data-sql-001-r1", 4, quote)))
+    status = check_grounding(reply, RUBRIC, answer)[0].status
+    if quote.startswith('"keeps'):
+        # Not stripped (the marks do not wrap the whole quote), so it only matches as written.
+        assert status is Status.ACCEPTED
+        reply = ScoreReply.model_validate_json(
+            _reply(_item("data-sql-001-r1", 4, '"keeps all rows" and "drops rows"'))
+        )
+        assert check_grounding(reply, RUBRIC, "keeps all rows and drops rows")[0].status is (
+            Status.QUOTE_NOT_FOUND
+        )
+    else:
+        assert status is Status.QUOTE_NOT_FOUND
+
+
+def test_edge_stripping_accepts_a_quote_before_end_punctuation_or_a_closing_bracket() -> None:
+    for answer in ("the p99 latency is 2. Then", "(the p99 latency is 2)", "the p99 latency is 2!"):
+        reply = ScoreReply.model_validate_json(
+            _reply(_item("data-sql-001-r1", 4, "'the p99 latency is 2.'"))
+        )
+        assert check_grounding(reply, RUBRIC, answer)[0].status is Status.ACCEPTED, answer
+
+
 def test_edge_stripping_does_not_let_a_quote_start_inside_a_word() -> None:
     reply = ScoreReply.model_validate_json(
         _reply(_item("data-sql-001-r1", 4, "'safe for production.'"))
@@ -242,6 +277,8 @@ def test_edge_stripping_does_not_let_a_quote_start_inside_a_word() -> None:
         ("the users'", "the users'"),  # a possessive apostrophe stays
         ("'lone opening", "'lone opening"),
         ("rows. left join", "rows. left join"),  # inner punctuation stays
+        ('"a" and "b"', '"a" and "b"'),  # marks that do not wrap the whole quote stay
+        ("'don't block the loop'", "don't block the loop"),  # an apostrophe inside is fine
     ],
 )
 def test_strip_quote_edges(quote: str, expected: str) -> None:

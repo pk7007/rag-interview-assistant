@@ -221,14 +221,17 @@ def _answered_turn_with_old_snapshot(
     return service, turn, queued
 
 
-def test_old_snapshot_takes_the_reference_from_an_unchanged_bank(
+def test_old_snapshot_is_scored_from_the_rubric_alone_even_if_the_bank_is_unchanged(
     db: Session, fake_store: VectorStore, masker: Masker, real_bank: QuestionBank
 ) -> None:
+    # Today's bank may hold an edited model answer, so it is never used for an old turn.
     _, turn, queued = _answered_turn_with_old_snapshot(db, fake_store, masker)
     llm = FakeLLMClient([grounded_reply(4)])
     scored = scoring_worker.score_turn(db, fake_store, llm, queued[0])
     assert scored is not None and scored.status == TurnStatus.ANSWERED.value
-    assert _bank_reference(real_bank, turn.qid) in llm.calls[0]["user"]
+    user = llm.calls[0]["user"]
+    assert NO_REFERENCE in user
+    assert _bank_reference(real_bank, turn.qid) not in user
 
 
 def test_old_snapshot_of_a_changed_question_is_scored_without_a_reference(

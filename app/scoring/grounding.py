@@ -77,21 +77,36 @@ _TRAILING_PUNCTUATION = ".,;:!?…"
 
 def strip_quote_edges(normalised_quote: str) -> str:
     """Remove matching quote marks around the whole quote and punctuation at its end,
-    repeatedly ('"Keeps rows."' -> 'keeps rows'). A lone mark is kept ("the users'")."""
+    repeatedly ('"Keeps rows."' -> 'keeps rows'). A lone mark is kept ("the users'"), and so
+    are double quotes or backticks that do not wrap the whole quote ('"a" and "b"'). An
+    apostrophe inside single quotes is allowed ("'don't block'"), as contractions need it."""
     q = normalised_quote.strip()
     while True:
         before = q
         q = q.rstrip(_TRAILING_PUNCTUATION).rstrip()
-        if len(q) >= 2 and q[0] == q[-1] and q[0] in _WRAPPING_QUOTES:
+        mark = q[0] if q else ""
+        wraps = len(q) >= 2 and mark == q[-1] and mark in _WRAPPING_QUOTES
+        if wraps and (mark == "'" or mark not in q[1:-1]):
             q = q[1:-1].strip()
         if q == before:
             return q
 
 
-def _found(q: str, normalised_answer: str) -> bool:
+# After the edges are stripped, the quote must sit between clear separators in the answer:
+# whitespace, the start or end, or punctuation that itself ends there. Otherwise a stripped
+# "latency is 2." would match inside "latency is 2.5", and "safe for production." inside
+# "safe for production-grade".
+_BEFORE_STRIPPED = r"(?<![^\s(\[\"'`])"
+_AFTER_STRIPPED = r"(?=$|\s|[.,;:!?)\]\"'`\u2026]+(?:\s|$))"
+
+
+def _found(q: str, normalised_answer: str, *, stripped: bool = False) -> bool:
     if len(q.split()) < MIN_QUOTE_WORDS:
         return False
-    pattern = rf"(?<!\w){re.escape(q)}(?!\w)"
+    if stripped:
+        pattern = rf"{_BEFORE_STRIPPED}{re.escape(q)}{_AFTER_STRIPPED}"
+    else:
+        pattern = rf"(?<!\w){re.escape(q)}(?!\w)"
     return re.search(pattern, normalised_answer) is not None
 
 
@@ -99,9 +114,13 @@ def quote_in_answer(quote: str, normalised_answer: str) -> bool:
     """The quote must appear as whole words: "safe for production" is NOT found in "unsafe
     for production", which would reverse the meaning. Punctuation inside the quote must match
     exactly (it can carry meaning in code); only wrapping quote marks and end punctuation are
-    forgiven, and what is left must still be at least MIN_QUOTE_WORDS words."""
+    forgiven, and what is left must still be at least MIN_QUOTE_WORDS words and stand between
+    clear separators in the answer."""
     q = normalise(quote)
-    return _found(q, normalised_answer) or _found(strip_quote_edges(q), normalised_answer)
+    if _found(q, normalised_answer):
+        return True
+    stripped = strip_quote_edges(q)
+    return stripped != q and _found(stripped, normalised_answer, stripped=True)
 
 
 def check_grounding(
