@@ -26,7 +26,9 @@ def bank_to_records(bank: QuestionBank) -> list[Record]:
 
     The question record *embeds* the question plus its reference answer, because a short
     question alone gives the embedder little to match a paraphrased search against. The bare
-    question is kept separately in metadata, so search results never expose the answer.
+    question and the reference answer are also kept in metadata: search results return only
+    the question, and get_rubric() hands the reference answer to the scorer (never to a
+    candidate).
     """
     records: list[Record] = []
     for q in bank.questions:
@@ -34,7 +36,8 @@ def bank_to_records(bank: QuestionBank) -> list[Record]:
             Record(
                 id=q.id,
                 text=f"{q.question}\n{q.reference_answer}",
-                metadata=_metadata(q, KIND_QUESTION) | {"question": q.question},
+                metadata=_metadata(q, KIND_QUESTION)
+                | {"question": q.question, "reference_answer": q.reference_answer},
             )
         )
         records.extend(

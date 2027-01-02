@@ -2,7 +2,7 @@
 
 Usage: python tasks.py <target>
   Python: install, ingest, run, test, test-all, lint, eval, eval-scoring-run, eval-scoring,
-          jd-requirements
+          regrade-scoring-run, jd-requirements
   Panel accounts: panelist add <username> "<Name>" | disable | enable | list
                   | assign <username> <REQ-id> | unassign <username> <REQ-id>
   Delete applications: purge --session <id> | --older-than <days>  (add --yes to delete)
@@ -51,6 +51,7 @@ TASKS: dict[str, list[list[str]]] = {
     "eval": [[PY, "scripts/eval_retrieval.py"]],
     "eval-scoring-run": [[PY, "scripts/eval_scoring_run.py"]],  # needs Ollama
     "eval-scoring": [[PY, "scripts/eval_scoring.py"]],
+    "regrade-scoring-run": [[PY, "scripts/regrade_scoring_run.py"]],  # no model needed
     "jd-requirements": [[PY, "scripts/jd_requirements.py"]],  # JD bullet -> question matches
     "panelist": [[PY, "scripts/panelist.py"]],  # extra arguments are passed through
     "purge": [[PY, "scripts/purge.py"]],  # extra arguments are passed through

@@ -72,6 +72,9 @@ def _rubric_for(turn: Turn, store: StoreSource) -> RetrievedRubric:
     never swap in a different rubric. Older turns (no snapshot) fall back to the store, and
     only if the bank still has the same question text."""
     if turn.rubric_json:
+        # A snapshot stored before reference answers were kept has none. It is scored from
+        # the rubric alone, as when it was asked: taking today's reference from the bank
+        # could grade it against a model answer edited since.
         return _validated_snapshot(turn)
     bank = load_bank(get_settings().bank_path)
     if not any(q.id == turn.qid and q.question == turn.question for q in bank.questions):

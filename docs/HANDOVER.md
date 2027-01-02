@@ -116,6 +116,7 @@ Re-running `eval-scoring-run` never overwrites or drops a row someone has scored
 ## 5. Known gaps (carried forward)
 
 - **Scoring accuracy is unmeasured** until people fill in the sheet.
+  - `results/scoring_run.json` was made on 23 December with the scoring prompt that had no reference answer. Since 2 January the prompt includes it, so that file (and the blind sheet built from it) describes the old prompt; `make eval-scoring` reports the prompt mismatch. Re-run `make eval-scoring-run` with Ollama before quoting scoring numbers. `results/scoring_regrade.json` (`make regrade-scoring-run`) re-checks the stored replies with today's grounding rule only.
   - The answer set was written by the same author as the bank, so it shares the rubric's vocabulary. Agreement and the grounding-acceptance rate on it will likely be optimistic.
   - It is small: 30 answers, 108 rubric items, clustered by answer. There are no confidence intervals, and the per-role and per-quality figures are anecdotal.
   - There is one human score per row, so there's no human-to-human reference to compare the AI against.

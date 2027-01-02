@@ -1,6 +1,11 @@
 Interview question:
 $question
 
+Reference answer (use it to judge what a correct answer covers; never quote from it):
+<reference_answer>
+$reference
+</reference_answer>
+
 Rubric items (score each one, using these exact ids):
 $rubric
 

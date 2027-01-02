@@ -57,25 +57,63 @@ function normalizeWithOffsets(text: string) {
   return { normalized: normalized.trimEnd(), starts, ends }
 }
 
+const WRAPPING_QUOTES = ['"', "'", '`']
+const TRAILING_PUNCTUATION = /[.,;:!?\u2026]+$/u
+
+/** Like the backend's strip_quote_edges: drop quote marks wrapped around the whole quote and
+ * punctuation at its end, repeatedly. A lone mark is kept ("the users'"), and so are double
+ * quotes or backticks that do not wrap the whole quote ('"a" and "b"'). An apostrophe inside
+ * single quotes is allowed ("'don't block'"). */
+export function stripQuoteEdges(normalizedQuote: string): string {
+  let q = normalizedQuote.trim()
+  for (;;) {
+    const before = q
+    q = q.replace(TRAILING_PUNCTUATION, '').trimEnd()
+    const mark = q[0] ?? ''
+    const wraps = q.length >= 2 && mark === q.at(-1) && WRAPPING_QUOTES.includes(mark)
+    if (wraps && (mark === "'" || !q.slice(1, -1).includes(mark))) {
+      q = q.slice(1, -1).trim()
+    }
+    if (q === before) return q
+  }
+}
+
 /** [start, end) ranges where any quote occurs, sorted and merged. */
 export function findQuoteRanges(text: string, quotes: readonly string[]): Array<[number, number]> {
   if (quotes.length === 0) return []
   const { normalized, starts, ends } = normalizeWithOffsets(text)
   const ranges: Array<[number, number]> = []
-  for (const quote of quotes) {
-    const q = normalizeWithOffsets(quote).normalized
-    if (q.split(' ').length < MIN_QUOTE_WORDS) continue
-    // Python's Unicode \w matches letters, numbers and underscores.
-    const word = '[\\p{L}\\p{N}_]'
+  // Python's Unicode \w matches letters, numbers and underscores.
+  const word = '[\\p{L}\\p{N}_]'
+  // After stripping, the quote must also start after a space, an opening bracket or a quote
+  // mark, and end at a space, the end, or punctuation followed by one ("is 2." never matches
+  // "is 2.5"; "production." never matches "production-grade"). Same rule as the backend.
+  const beforeStripped = '(?<![^\\s(\\[\'"`])'
+  const afterStripped = '(?=$|\\s|[.,;:!?)\\]\'"`\u2026]+(?:\\s|$))'
+  const find = (q: string, stripped = false): Array<[number, number]> | null => {
+    if (q.split(' ').length < MIN_QUOTE_WORDS) return []
+    const before = stripped ? beforeStripped : '(?<!' + word + ')'
+    const after = stripped ? afterStripped : '(?!' + word + ')'
     let pattern: RegExp
     try { // lookbehind needs Safari 16.4+; an older engine shows the answer unhighlighted
-      pattern = new RegExp('(?<!' + word + ')' + escapeRegExp(q) + '(?!' + word + ')', 'gu')
+      pattern = new RegExp(before + escapeRegExp(q) + after, 'gu')
     } catch {
-      return []
+      return null
     }
-    for (const match of normalized.matchAll(pattern)) {
-      ranges.push([starts[match.index]!, ends[match.index + q.length - 1]!])
+    return Array.from(normalized.matchAll(pattern), (match) =>
+      [starts[match.index]!, ends[match.index + q.length - 1]!] as [number, number])
+  }
+  for (const quote of quotes) {
+    const q = normalizeWithOffsets(quote).normalized
+    let found = find(q)
+    if (found === null) return []
+    // Same second chance as the backend: wrapping quote marks and end punctuation forgiven.
+    if (found.length === 0) {
+      const stripped = stripQuoteEdges(q)
+      if (stripped !== q) found = find(stripped, true)
     }
+    if (found === null) return []
+    ranges.push(...found)
   }
   ranges.sort((a, b) => a[0] - b[0])
   const merged: Array<[number, number]> = []

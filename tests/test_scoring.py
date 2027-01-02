@@ -11,7 +11,13 @@ from app.errors import LLMUnavailableError
 from app.llm.client import FakeLLMClient
 from app.masking import MaskedText
 from app.retrieval.retriever import RetrievedRubric, RetrievedRubricItem
-from app.scoring.grounding import MIN_QUOTE_WORDS, Status, check_grounding, normalise
+from app.scoring.grounding import (
+    MIN_QUOTE_WORDS,
+    Status,
+    check_grounding,
+    normalise,
+    strip_quote_edges,
+)
 from app.scoring.scorer import RubricScore, ScoreReply, sanitize_answer, score_answer
 
 RUBRIC = RetrievedRubric(
@@ -176,6 +182,107 @@ def test_good_scores_accepted_despite_case_and_whitespace() -> None:
 )
 def test_grounding_rules(item: dict[str, Any], expected: Status) -> None:
     assert _ground(item)["data-sql-001-r1"] is expected
+
+
+# The answer is: "INNER JOIN keeps only matching rows.\nLEFT  JOIN keeps all left rows."
+@pytest.mark.parametrize(
+    "quote",
+    [
+        "'keeps only matching rows'",  # wrapped in single quotes
+        '"keeps only matching rows"',  # wrapped in double quotes
+        "\u201ckeeps only matching rows\u201d",  # wrapped in curly quotes
+        "`keeps only matching rows`",  # wrapped in backticks
+        "INNER JOIN keeps only matching rows,",  # comma where the answer has a full stop
+        "'keeps only matching rows.'",  # wrapped, with a full stop inside
+        '"keeps only matching rows".',  # wrapped, with a full stop outside
+        "keeps only matching rows!?",  # several end marks
+    ],
+)
+def test_quote_differing_only_by_wrapping_marks_or_end_punctuation_is_accepted(
+    quote: str,
+) -> None:
+    assert _ground(_item("data-sql-001-r1", 4, quote))["data-sql-001-r1"] is Status.ACCEPTED
+
+
+@pytest.mark.parametrize(
+    "quote",
+    [
+        "'keeps only the matching rows'",  # a word added inside
+        "'keeps all matching rows'",  # a word changed inside
+        '"INNER JOIN keeps only matching rows, always"',  # words added at the end
+        "'keeps rows only matching'",  # words reordered
+        "'rows. LEFT JOIN keeps' extra",  # marks not around the whole quote
+        "'matching rows.'",  # under 3 words once the edges go
+        "'keeps only matching rows",  # a lone opening mark is not forgiven
+        "keeps only matching rows; left join",  # punctuation inside must match exactly
+        '""',  # nothing left at all
+    ],
+)
+def test_altered_or_invented_quote_is_still_rejected_after_edge_stripping(quote: str) -> None:
+    status = _ground(_item("data-sql-001-r1", 4, quote))["data-sql-001-r1"]
+    assert status is Status.QUOTE_NOT_FOUND
+
+
+@pytest.mark.parametrize(
+    ("quote", "answer"),
+    [
+        ("'p99 latency is 2.'", "the p99 latency is 2.5 ms"),  # a full stop inside a number
+        ("safe for production.", "it is safe for production-grade work"),  # inside a word
+        ("'safe for production'", "it is safe for production-grade work"),
+        ('"keeps all rows" and "drops rows"', 'a left join "keeps all rows" and "drops rows"'),
+    ],
+)
+def test_edge_stripping_does_not_let_a_quote_end_inside_a_word_or_number(
+    quote: str, answer: str
+) -> None:
+    reply = ScoreReply.model_validate_json(_reply(_item("data-sql-001-r1", 4, quote)))
+    status = check_grounding(reply, RUBRIC, answer)[0].status
+    if quote.startswith('"keeps'):
+        # Not stripped (the marks do not wrap the whole quote), so it only matches as written.
+        assert status is Status.ACCEPTED
+        reply = ScoreReply.model_validate_json(
+            _reply(_item("data-sql-001-r1", 4, '"keeps all rows" and "drops rows"'))
+        )
+        assert check_grounding(reply, RUBRIC, "keeps all rows and drops rows")[0].status is (
+            Status.QUOTE_NOT_FOUND
+        )
+    else:
+        assert status is Status.QUOTE_NOT_FOUND
+
+
+def test_edge_stripping_accepts_a_quote_before_end_punctuation_or_a_closing_bracket() -> None:
+    for answer in ("the p99 latency is 2. Then", "(the p99 latency is 2)", "the p99 latency is 2!"):
+        reply = ScoreReply.model_validate_json(
+            _reply(_item("data-sql-001-r1", 4, "'the p99 latency is 2.'"))
+        )
+        assert check_grounding(reply, RUBRIC, answer)[0].status is Status.ACCEPTED, answer
+
+
+def test_edge_stripping_does_not_let_a_quote_start_inside_a_word() -> None:
+    reply = ScoreReply.model_validate_json(
+        _reply(_item("data-sql-001-r1", 4, "'safe for production.'"))
+    )
+    assert check_grounding(reply, RUBRIC, "unsafe for production")[0].status is (
+        Status.QUOTE_NOT_FOUND
+    )
+
+
+@pytest.mark.parametrize(
+    ("quote", "expected"),
+    [
+        ("'keeps only rows'", "keeps only rows"),
+        ('"keeps rows."', "keeps rows"),
+        ('"keeps rows".', "keeps rows"),
+        ("'\"nested marks\"'", "nested marks"),
+        ("the users'", "the users'"),  # a possessive apostrophe stays
+        ("'lone opening", "'lone opening"),
+        ("rows. left join", "rows. left join"),  # inner punctuation stays
+        ('"a" and "b"', '"a" and "b"'),  # marks that do not wrap the whole quote stay
+        ("'don't block the loop'", "don't block the loop"),  # an apostrophe inside is fine
+    ],
+)
+def test_strip_quote_edges(quote: str, expected: str) -> None:
+    assert strip_quote_edges(quote) == expected
 
 
 def test_unretrieved_rubric_id_is_flagged_and_missing_item_reported() -> None:

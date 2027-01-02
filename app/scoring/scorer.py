@@ -22,10 +22,14 @@ log = logging.getLogger(__name__)
 
 MAX_ATTEMPTS = 2  # first try + one retry
 
-# Remove our delimiter tags from candidate text so an answer cannot "close" the data block
-# and smuggle instructions outside it.
+# Remove our delimiter tags from candidate text so an answer cannot "close" the data block and
+# smuggle instructions outside it, or open a fake <reference_answer> block of its own.
 # The closing ">" is optional, so a half tag ("</candidate_answer") is removed too.
-_DELIMITER_RE = re.compile(r"</?\s*candidate_answer\s*>?", re.IGNORECASE)
+_DELIMITER_RE = re.compile(r"</?\s*(?:candidate|reference)_answer\s*>?", re.IGNORECASE)
+
+# Shown in place of the reference for a rubric snapshot stored before reference answers were
+# kept (an answer asked before the upgrade whose question has since changed in the bank).
+NO_REFERENCE = "(No reference answer is available for this question. Score from the rubric.)"
 
 
 class RubricScore(BaseModel):
@@ -70,10 +74,20 @@ def sanitize_answer(text: str) -> str:
 
 
 def build_messages(question: str, rubric: RetrievedRubric, answer: MaskedText) -> tuple[str, str]:
-    """System and user prompts. The answer goes inside <candidate_answer> delimiters."""
+    """System and user prompts. The answer goes inside <candidate_answer> delimiters.
+
+    The rubric's reference answer (trusted text from our own bank) goes in its own
+    <reference_answer> block, so the model can tell it apart from the candidate's words, the
+    only place evidence quotes may come from. The grounding check enforces that: a quote
+    copied from the reference is not in the answer and is flagged.
+    """
     rubric_lines = "\n".join(f"- [{item.id}] {item.criterion}" for item in rubric.items)
+    reference = (rubric.reference_answer or "").strip() or NO_REFERENCE
     user = load_prompt("score_user").substitute(
-        question=question, rubric=rubric_lines, answer=sanitize_answer(answer.text)
+        question=question,
+        reference=reference,
+        rubric=rubric_lines,
+        answer=sanitize_answer(answer.text),
     )
     return load_prompt("score_system").template, user
 
