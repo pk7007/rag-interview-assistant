@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findQuoteRanges, segmentText, splitPlaceholders } from './highlight'
+import { findQuoteRanges, segmentText, splitPlaceholders, stripQuoteEdges } from './highlight'
 
 const ANSWER = 'INNER JOIN keeps only matching rows.\nLEFT  JOIN keeps all left rows.'
 
@@ -45,6 +45,31 @@ describe('findQuoteRanges', () => {
 
   it('merges overlapping quotes', () => {
     expect(findQuoteRanges(ANSWER, ['keeps only matching', 'only matching rows'])).toEqual([[11, 35]])
+  })
+
+  it('highlights a quote that differs only by wrapping marks or end punctuation', () => {
+    for (const quote of ["'keeps only matching rows'", '"keeps only matching rows".', 'INNER JOIN keeps only matching rows,']) {
+      const [range] = findQuoteRanges(ANSWER, [quote])
+      expect(range, quote).toBeDefined()
+      expect(ANSWER.slice(...range!)).toMatch(/keeps only matching rows$/)
+    }
+  })
+
+  it('does not highlight an altered quote after stripping its edges', () => {
+    expect(findQuoteRanges(ANSWER, ["'keeps only the matching rows'"])).toEqual([])
+    expect(findQuoteRanges(ANSWER, ["'matching rows.'"])).toEqual([])
+    expect(findQuoteRanges(ANSWER, ["'keeps only matching rows"])).toEqual([])
+  })
+})
+
+describe('stripQuoteEdges', () => {
+  it('matches the backend rules', () => {
+    expect(stripQuoteEdges("'keeps only rows'")).toBe('keeps only rows')
+    expect(stripQuoteEdges('"keeps rows."')).toBe('keeps rows')
+    expect(stripQuoteEdges('"keeps rows".')).toBe('keeps rows')
+    expect(stripQuoteEdges("the users'")).toBe("the users'")
+    expect(stripQuoteEdges("'lone opening")).toBe("'lone opening")
+    expect(stripQuoteEdges('rows. left join')).toBe('rows. left join')
   })
 })
 

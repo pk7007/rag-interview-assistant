@@ -57,25 +57,49 @@ function normalizeWithOffsets(text: string) {
   return { normalized: normalized.trimEnd(), starts, ends }
 }
 
+const WRAPPING_QUOTES = ['"', "'", '`']
+const TRAILING_PUNCTUATION = /[.,;:!?\u2026]+$/u
+
+/** Like the backend's strip_quote_edges: drop quote marks wrapped around the whole quote and
+ * punctuation at its end, repeatedly. A lone mark is kept ("the users'"). */
+export function stripQuoteEdges(normalizedQuote: string): string {
+  let q = normalizedQuote.trim()
+  for (;;) {
+    const before = q
+    q = q.replace(TRAILING_PUNCTUATION, '').trimEnd()
+    if (q.length >= 2 && q[0] === q.at(-1) && WRAPPING_QUOTES.includes(q[0]!)) {
+      q = q.slice(1, -1).trim()
+    }
+    if (q === before) return q
+  }
+}
+
 /** [start, end) ranges where any quote occurs, sorted and merged. */
 export function findQuoteRanges(text: string, quotes: readonly string[]): Array<[number, number]> {
   if (quotes.length === 0) return []
   const { normalized, starts, ends } = normalizeWithOffsets(text)
   const ranges: Array<[number, number]> = []
-  for (const quote of quotes) {
-    const q = normalizeWithOffsets(quote).normalized
-    if (q.split(' ').length < MIN_QUOTE_WORDS) continue
-    // Python's Unicode \w matches letters, numbers and underscores.
-    const word = '[\\p{L}\\p{N}_]'
+  // Python's Unicode \w matches letters, numbers and underscores.
+  const word = '[\\p{L}\\p{N}_]'
+  const find = (q: string): Array<[number, number]> | null => {
+    if (q.split(' ').length < MIN_QUOTE_WORDS) return []
     let pattern: RegExp
     try { // lookbehind needs Safari 16.4+; an older engine shows the answer unhighlighted
       pattern = new RegExp('(?<!' + word + ')' + escapeRegExp(q) + '(?!' + word + ')', 'gu')
     } catch {
-      return []
+      return null
     }
-    for (const match of normalized.matchAll(pattern)) {
-      ranges.push([starts[match.index]!, ends[match.index + q.length - 1]!])
-    }
+    return Array.from(normalized.matchAll(pattern), (match) =>
+      [starts[match.index]!, ends[match.index + q.length - 1]!] as [number, number])
+  }
+  for (const quote of quotes) {
+    const q = normalizeWithOffsets(quote).normalized
+    let found = find(q)
+    if (found === null) return []
+    // Same second chance as the backend: wrapping quote marks and end punctuation forgiven.
+    if (found.length === 0) found = find(stripQuoteEdges(q))
+    if (found === null) return []
+    ranges.push(...found)
   }
   ranges.sort((a, b) => a[0] - b[0])
   const merged: Array<[number, number]> = []

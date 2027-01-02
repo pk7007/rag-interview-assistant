@@ -2,7 +2,8 @@
 
 A rubric score is ACCEPTED only if:
   1. its rubric_id is one of the ids retrieved for this question, and
-  2. every evidence quote appears in the masked answer (whitespace- and case-normalised), and
+  2. every evidence quote appears in the masked answer (whitespace- and case-normalised; a
+     quote may differ only by quote marks wrapped around it or punctuation at its end), and
   3. a score above 0 has at least one quote (no evidence, no credit).
 Anything else is flagged with a reason and does not count towards the totals.
 """
@@ -68,15 +69,39 @@ def normalise(text: str) -> str:
     return " ".join(text.split()).casefold()
 
 
-def quote_in_answer(quote: str, normalised_answer: str) -> bool:
-    """The quote must appear as whole words: "safe for production" is NOT found in "unsafe
-    for production", which would reverse the meaning. Punctuation inside the quote must match
-    exactly (it can carry meaning in code)."""
-    q = normalise(quote)
+# Models often wrap a correct quote in quote marks or end it with a full stop where the
+# answer has a comma. Only these edges are forgiven; every other character must match.
+_WRAPPING_QUOTES = ('"', "'", "`")
+_TRAILING_PUNCTUATION = ".,;:!?…"
+
+
+def strip_quote_edges(normalised_quote: str) -> str:
+    """Remove matching quote marks around the whole quote and punctuation at its end,
+    repeatedly ('"Keeps rows."' -> 'keeps rows'). A lone mark is kept ("the users'")."""
+    q = normalised_quote.strip()
+    while True:
+        before = q
+        q = q.rstrip(_TRAILING_PUNCTUATION).rstrip()
+        if len(q) >= 2 and q[0] == q[-1] and q[0] in _WRAPPING_QUOTES:
+            q = q[1:-1].strip()
+        if q == before:
+            return q
+
+
+def _found(q: str, normalised_answer: str) -> bool:
     if len(q.split()) < MIN_QUOTE_WORDS:
         return False
     pattern = rf"(?<!\w){re.escape(q)}(?!\w)"
     return re.search(pattern, normalised_answer) is not None
+
+
+def quote_in_answer(quote: str, normalised_answer: str) -> bool:
+    """The quote must appear as whole words: "safe for production" is NOT found in "unsafe
+    for production", which would reverse the meaning. Punctuation inside the quote must match
+    exactly (it can carry meaning in code); only wrapping quote marks and end punctuation are
+    forgiven, and what is left must still be at least MIN_QUOTE_WORDS words."""
+    q = normalise(quote)
+    return _found(q, normalised_answer) or _found(strip_quote_edges(q), normalised_answer)
 
 
 def check_grounding(
