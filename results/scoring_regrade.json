@@ -1,0 +1,53 @@
+{
+  "script": "scripts/regrade_scoring_run.py",
+  "generated_at": "2027-01-02T05:30:36+00:00",
+  "git_commit": "b25be11",
+  "scoring_run": {
+    "git_commit": "7ae0e30",
+    "model": "qwen2.5:7b"
+  },
+  "note": "Today's grounding check applied to the model replies stored in scoring_run.json. Same replies, made with the old prompt (no reference answer): this measures the grounding rule change only, not scoring accuracy.",
+  "rubric_items": 108,
+  "status_before": {
+    "accepted": 99,
+    "quote_not_found": 9
+  },
+  "status_after": {
+    "accepted": 104,
+    "quote_not_found": 4
+  },
+  "answers_needing_review_before": 6,
+  "answers_needing_review_after": 4,
+  "changed_items": [
+    {
+      "answer_id": "ans-002",
+      "rubric_id": "backend-api_design-003-r1",
+      "before": "quote_not_found",
+      "after": "accepted"
+    },
+    {
+      "answer_id": "ans-025",
+      "rubric_id": "ml-fundamentals-007-r1",
+      "before": "quote_not_found",
+      "after": "accepted"
+    },
+    {
+      "answer_id": "ans-027",
+      "rubric_id": "ml-deep_learning-005-r1",
+      "before": "quote_not_found",
+      "after": "accepted"
+    },
+    {
+      "answer_id": "ans-027",
+      "rubric_id": "ml-deep_learning-005-r2",
+      "before": "quote_not_found",
+      "after": "accepted"
+    },
+    {
+      "answer_id": "ans-028",
+      "rubric_id": "ml-deep_learning-008-r1",
+      "before": "quote_not_found",
+      "after": "accepted"
+    }
+  ]
+}
