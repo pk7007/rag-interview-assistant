@@ -14,8 +14,9 @@ from __future__ import annotations
 
 import json
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import UTC, datetime
+from typing import Any
 
 from app.config import get_settings
 from app.deps import get_masker_dep
@@ -24,7 +25,7 @@ from app.kb.schema import Question
 from app.provenance import git_commit
 from app.retrieval.retriever import RetrievedRubric, RetrievedRubricItem
 from app.scoring.evaluation import load_answer_set, text_fingerprint
-from app.scoring.grounding import Status, check_grounding
+from app.scoring.grounding import GroundedItem, Status, check_grounding
 from app.scoring.scorer import RubricScore, ScoreReply
 
 
@@ -34,6 +35,21 @@ def _rubric(question: Question) -> RetrievedRubric:
         for n, r in enumerate(question.rubric, start=1)
     )
     return RetrievedRubric(qid=question.id, items=items)
+
+
+def item_statuses(grounded: list[GroundedItem], items: list[dict[str, Any]]) -> list[str]:
+    """The new status of each stored item, in order. A reply can score one rubric id twice:
+    the first keeps its own status and later ones are duplicates, so statuses are handed out
+    per occurrence, in reply order, never looked up by rubric id alone."""
+    queues: dict[str, list[str]] = defaultdict(list)
+    for g in grounded:
+        if g.status is not Status.MISSING:
+            queues[g.rubric_id].append(g.status.value)
+    out = []
+    for item in items:
+        queue = queues[item["rubric_id"]] if item["ai_score"] is not None else []
+        out.append(queue.pop(0) if queue else Status.MISSING.value)
+    return out
 
 
 def main() -> int:
@@ -68,10 +84,8 @@ def main() -> int:
             ]
         )
         grounded = check_grounding(reply, _rubric(questions[case["qid"]]), masked)
-        statuses = {g.rubric_id: g.status.value for g in grounded}
         flagged = False
-        for item in case["items"]:
-            new = statuses.get(item["rubric_id"], Status.MISSING.value)
+        for item, new in zip(case["items"], item_statuses(grounded, case["items"]), strict=True):
             before[item["ai_status"]] += 1
             after[new] += 1
             flagged = flagged or new != Status.ACCEPTED.value
